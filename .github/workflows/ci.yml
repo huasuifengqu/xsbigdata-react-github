@@ -17,6 +17,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # API 工程编译期链接兄弟仓的 ETL 契约(<Compile Include> ..\..\..\xsbigdata-migrator\Contracts):
+      # 检出到 workspace 的兄弟目录,目录名必须为 xsbigdata-migrator(与 csproj 相对路径一致)
+      - uses: actions/checkout@v4
+        with:
+          repository: huasuifengqu/xsbigdata-migrator-github
+          path: ../xsbigdata-migrator
+
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
