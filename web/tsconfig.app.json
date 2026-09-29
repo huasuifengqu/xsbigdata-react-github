@@ -33,5 +33,7 @@
     "exactOptionalPropertyTypes": true,
     "noImplicitReturns": true
   },
-  "include": ["src", "../shared/src"]
+  "include": ["src", "../shared/src"],
+  /* shared 用例归 vitest/oxlint 管(shared/vitest.config.ts),不进应用构建 */
+  "exclude": ["../shared/src/**/*.test.ts"]
 }

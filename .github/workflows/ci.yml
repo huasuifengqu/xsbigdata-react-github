@@ -1,0 +1,42 @@
+name: CI
+
+# 门禁流水线(与本地同一套口径):lint / 双端构建 / knip 死代码巡检 /
+# 四口径覆盖率与服务端集成测试(Testcontainers 自起 postgres,不依赖外部 service 容器),
+# 最后由 scripts/coverage-summary.mjs --check 做区域级阈值拦截,跌破即红。
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  gates:
+    name: lint + build + knip + 四口径覆盖率阈值
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: Lint(oxlint)
+        run: npm run lint
+
+      - name: 构建(tsc -b + vite,双端)
+        run: npm run build
+
+      - name: 死代码巡检(knip)
+        run: npx knip
+
+      - name: 四口径覆盖率与阈值拦截(dotnet 集成测试经 Testcontainers 起 postgres:18-alpine)
+        run: npm run coverage -- --check

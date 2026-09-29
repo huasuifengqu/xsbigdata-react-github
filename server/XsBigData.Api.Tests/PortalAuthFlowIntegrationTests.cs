@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -141,7 +143,7 @@ public class PortalAuthFlowIntegrationTests(ServerFixture fixture)
     [Fact]
     public async Task 附件上传_magic_number与配额双重闸()
     {
-        // 门户写路径:独立 Host(共享 Host 的 /state 签发序列与多用例顺序存在耦合,见 fixture 注释)
+        // 门户写路径:共享门户写客户端(ServerFixture 进程级单客户端,专家身份)
         var client = await fixture.NewIsolatedPortalWriteClientAsync($"quota-{Guid.NewGuid():N}"[..16]);
 
         // 伪 .jpg(文本字节,Content-Type 伪造 image/jpeg)过不了 magic number
@@ -153,7 +155,7 @@ public class PortalAuthFlowIntegrationTests(ServerFixture fixture)
         Assert.Contains("内容与声明的类型不符", (await fakeRes.ReadEnvelopeAsync()).Message);
 
         // 合法 JPEG 头(FF D8 FF):签名闸放行,上传成功
-        var jpeg = new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46 };
+        var jpeg = new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01 };
         var okContent = new MultipartFormDataContent
         {
             { new ByteArrayContent(jpeg) { Headers = { ContentType = new("image/jpeg") } }, "file", "a.jpg" },
@@ -161,15 +163,17 @@ public class PortalAuthFlowIntegrationTests(ServerFixture fixture)
         var ok = await client.PostMultipartAsync("/api/portal/attachments", okContent);
         var okBody = await ok.ReadEnvelopeAsync();
         Assert.True(okBody.Success, okBody.Message);
-        Assert.StartsWith("/portal-files/", okBody.Data.GetProperty("url").GetString());
+        var okUrl = okBody.Data.GetProperty("url").GetString();
+        Assert.StartsWith("/portal-files/", okUrl);
 
         // 直插配额行顶满 100MB → 再传即配额闸
+        int portalUserId = 0;
         await using (var scope = fixture.Factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<XsBigData.Api.Infrastructure.Data.XsBigDataDbContext>();
             var me = await client.GetAsync("/api/portal/auth/me");
             var meBody = await me.ReadEnvelopeAsync();
-            var portalUserId = meBody.Data.GetProperty("id").GetInt32();
+            portalUserId = meBody.Data.GetProperty("id").GetInt32();
             db.PortalDocFiles.Add(new XsBigData.Api.Domain.Portal.PortalDocFile
             {
                 Url = $"/portal-files/docs/202601/{Guid.NewGuid():N}.pdf",
@@ -183,6 +187,28 @@ public class PortalAuthFlowIntegrationTests(ServerFixture fixture)
         var again = new MultipartFormDataContent { { new ByteArrayContent(jpeg), "file", "b.jpg" } };
         var quota = await client.PostMultipartAsync("/api/portal/attachments", again);
         Assert.Contains("存储空间不足", (await quota.ReadEnvelopeAsync()).Message);
+
+        // 清理:共享客户端的用户配额被本用例顶满,必须还原,否则同进程后续上传全部被配额闸拦截
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<XsBigData.Api.Infrastructure.Data.XsBigDataDbContext>();
+            await db.PortalDocFiles
+                .Where(f => f.OwnerUserId == portalUserId)
+                .ExecuteDeleteAsync();
+        }
+
+        DeletePhysicalFile(okUrl!);
+    }
+
+    /// <summary>按站点内 URL 删除上传副产物(相对 wwwroot)。</summary>
+    private void DeletePhysicalFile(string url)
+    {
+        var env = fixture.Factory.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.IWebHostEnvironment>();
+        var path = Path.Combine(env.WebRootPath, url.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
+        if (File.Exists(path))
+        {
+            File.Delete(path);
+        }
     }
 
     [Fact]

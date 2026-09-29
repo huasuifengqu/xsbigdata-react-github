@@ -5,8 +5,9 @@ import { afterEach } from 'vitest'
 afterEach(() => cleanup())
 
 /**
- * 组件测试集中 jsdom 桩(F1):antd 控件在 jsdom 下依赖的浏览器 API 缺失会直接抛错,
- * 集中在此一处装配,vitest 经 setupFiles 引入;新增桩先看这里是否已有。
+ * 组件测试集中 jsdom 桩:antd 控件在 jsdom 下依赖的浏览器 API 缺失会直接抛错,
+ * 集中在此一份由 web/portal 两端 vitest 的 setupFiles 共用(防两处漂移),
+ * 各桩均带 typeof 守卫,node 环境下的 shared 口径引入也无副作用;新增桩先看这里是否已有。
  */
 
 // antd 弹层/表格测量依赖 ResizeObserver(jsdom 未实现)

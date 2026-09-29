@@ -1,0 +1,145 @@
+import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ReactElement } from 'react'
+
+import { IndustryDetailScreen } from './IndustryDetailScreen'
+
+import { renderScreenPage } from '../../test/screen'
+import { stubScreenDefaults } from '../../test/screenMock'
+
+/**
+ * 产业详情大屏冒烟(mock 数据挂载不抛 + 关键读数出现在 DOM):
+ * useChart / useHlsPlayer / xishanMap 以桩替(既定不测清单),七个产业码各一条
+ * 挂载用例(通用模板/种业系/粮油专用三条支线的面板差异各自断言),外加
+ * 非法产业码重定向与粮油"无人农机"页签整幅代登两个分支。
+ * 数据依赖断言一律 findBy/findAllBy 等待落定,静态标题用同步 getBy。
+ */
+
+vi.mock('@/api/screen', async () => {
+  const { INDUSTRY_META } = await import('@shared/domain/industries')
+  const { screenApiStub } = await import('../../test/screenMock')
+  return { INDUSTRY_META, screenApi: screenApiStub() }
+})
+
+vi.mock('@/hooks/useChart', () => ({
+  useChart: () => ({ containerRef: () => {}, chartRef: { current: null } }),
+}))
+
+vi.mock('@/hooks/useHlsPlayer', () => ({
+  useHlsPlayer: () => ({
+    videoRef: { current: null },
+    error: null,
+    autoplayBlocked: false,
+    resume: () => {},
+  }),
+}))
+
+vi.mock('@/lib/xishanMap', () => ({
+  registerXishanMap: () => Promise.resolve({ features: [] }),
+}))
+
+beforeEach(() => {
+  stubScreenDefaults()
+})
+
+/** 详情页统一装配:控制权限放开,读数行/历史曲线/远程控制随数据齐出。 */
+function renderDetail(type: string, industryFallback?: ReactElement) {
+  return renderScreenPage(`/screen/industry/${type}`, <IndustryDetailScreen />, {
+    permissions: ['controller:control'],
+    industryFallback,
+  })
+}
+
+describe('产业详情大屏:七产业码挂载冒烟', () => {
+  it('liangyou(粮油专用):双统计表 + 打点页签 + 历史曲线 + 远程控制齐出', async () => {
+    renderDetail('liangyou')
+
+    // 地图区未配置底图占位、环境统计行、历史曲线(默认选中传感器)各自落定
+    expect(await screen.findByText('该产业暂未配置农田底图(可到 贴图标定 页配置)')).toBeTruthy()
+    expect((await screen.findAllByText('空气温度')).length).toBeGreaterThanOrEqual(1)
+    expect(await screen.findByText('历史数据曲线')).toBeTruthy()
+    expect(await screen.findByText('移动5G+智慧农业')).toBeTruthy()
+    expect(await screen.findByText('泵控器')).toBeTruthy()
+
+    // 静态面板标题与打点页签条
+    expect(screen.getByText('种植种类占比')).toBeTruthy()
+    expect(screen.getByText('设备状态统计')).toBeTruthy()
+    expect(screen.getByText('报警月统计')).toBeTruthy()
+    expect(screen.getByText('环境实时数据(近 24h)')).toBeTruthy()
+    expect(screen.getByText('水土数据月统计(本月)')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '物联设备分布' })).toBeTruthy()
+  })
+
+  it('liangyou 切"无人农机"页签:整幅代登 iframe 挂载', async () => {
+    renderDetail('liangyou')
+    await screen.findByText('环境实时数据(近 24h)')
+
+    await userEvent.click(screen.getByRole('button', { name: '无人农机' }))
+    expect(await screen.findByText('刷新')).toBeTruthy()
+    expect(await screen.findByTitle('无人农机监控')).toBeTruthy()
+  })
+
+  it('shucai(通用模板):读数表 + 品种产量预测,无设备状态/历史面板', async () => {
+    renderDetail('shucai')
+
+    expect(await screen.findByText('土壤温度')).toBeTruthy()
+    expect(await screen.findByText('泵控器')).toBeTruthy()
+    expect(screen.getByText('21.50')).toBeTruthy()
+    expect(screen.getByText('种植种类占比')).toBeTruthy()
+    expect(screen.getByText('环境实时数据')).toBeTruthy()
+    expect(screen.getByText('品种产量预测(吨)')).toBeTruthy()
+    expect(screen.queryByText('设备状态统计')).toBeNull()
+    expect(screen.queryByText('历史数据曲线')).toBeNull()
+  })
+
+  it('chaguo(通用模板):挂载不抛,底图缺省占位可见', async () => {
+    renderDetail('chaguo')
+
+    expect(await screen.findByText('该产业暂未配置农田底图(可到 贴图标定 页配置)')).toBeTruthy()
+    expect(screen.getByText('种植种类占比')).toBeTruthy()
+    expect(screen.getByText('品种产量预测(吨)')).toBeTruthy()
+  })
+
+  it('huahui(种业系):设备状态/报警月/历史曲线齐出,无产量预测', async () => {
+    renderDetail('huahui')
+
+    expect(await screen.findByText('历史数据曲线')).toBeTruthy()
+    expect(screen.getByText('土壤温度')).toBeTruthy()
+    expect(screen.getByText('种植种类占比')).toBeTruthy()
+    expect(screen.getByText('设备状态统计')).toBeTruthy()
+    expect(screen.getByText('报警月统计')).toBeTruthy()
+    expect(screen.queryByText('品种产量预测(吨)')).toBeNull()
+  })
+
+  it('shuichan(种业系):左栏标题落"养殖种类占比"', async () => {
+    renderDetail('shuichan')
+
+    expect(await screen.findByText('养殖种类占比')).toBeTruthy()
+    expect(await screen.findByText('土壤温度')).toBeTruthy()
+    expect(screen.getByText('历史数据曲线')).toBeTruthy()
+  })
+
+  it('zhongye(种业系):读数行与历史曲线面板齐出', async () => {
+    renderDetail('zhongye')
+
+    expect(await screen.findByText('土壤温度')).toBeTruthy()
+    expect(await screen.findByText('泵控器')).toBeTruthy()
+    expect(screen.getByText('历史数据曲线')).toBeTruthy()
+  })
+
+  it('zhongcaoyao(种业系):设备状态与报警月统计挂载不抛', async () => {
+    renderDetail('zhongcaoyao')
+
+    expect(await screen.findByText('土壤温度')).toBeTruthy()
+    expect(screen.getByText('设备状态统计')).toBeTruthy()
+    expect(screen.getByText('报警月统计')).toBeTruthy()
+  })
+
+  it('非法产业码:重定向回产业大屏入口,详情不渲染', async () => {
+    renderDetail('buzhi', <div>产业入口占位</div>)
+
+    expect(await screen.findByText('产业入口占位')).toBeTruthy()
+    expect(screen.queryByText('土壤温度')).toBeNull()
+  })
+})

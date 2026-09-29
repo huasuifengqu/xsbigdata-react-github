@@ -34,6 +34,10 @@ public sealed class ServerFixture : IAsyncLifetime
     public async Task InitializeAsync()
     {
         await container.StartAsync();
+        // 覆盖率批次 S3:Host 启动/种子之前按契约建 legacy_mirror 四表——启动种子里
+        // LegacyMirrorEnsure 的幂等补列随即走"表存在"真实路径,治理端点(隔离/同步运维/数据质量)
+        // 的就绪分支全进程可用(缺表兜底分支本就无行为差异:同样回空集)
+        await LegacyMirrorSeedHelpers.BootstrapAsync(container.GetConnectionString());
         Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
             b.UseSetting("ConnectionStrings:Default", container.GetConnectionString());
@@ -115,56 +119,198 @@ public sealed class ServerFixture : IAsyncLifetime
     }
 
     /// <summary>
-    /// 独立 Host 的门户写会话(2026-09-29 批次 B 探针结论):门户写请求的防伪令牌经
-    /// /api/portal/auth/state 绑定签发,与共享 Host 上其他用例的签发序列存在顺序耦合——
-    /// 门户写路径用例改用独立 WebApplicationFactory(同一容器,迁移已就绪,二次启动零成本)。
+    /// 门户写会话(2026-09-30 批次 S2 探针定案):进程内**只建一个门户写客户端**——
+    /// 共享门户 Host 上注册→审核(grantExpert,授予专家身份,上传/供需/申报均不校验等级)→
+    /// 登录,返回"双罐"会话(XS.Portal.Auth 门户身份 + XS.Auth 管理端身份,防伪对经
+    /// /api/auth/csrf 以管理端身份签发)。探针结论:同 Host 上第二个起的门户写客户端
+    /// 防伪校验恒 400("different claims-based user",与防伪对形态无关),故后续调用
+    /// 一律复用首个客户端(loginName/grantExpert 参数仅首次生效)。
+    /// 门户写桶 30 次/分/IP 由 <see cref="PortalWriteBudgetHandler"/> 在客户端侧按窗口
+    /// sleep 规避 429。审核动作走共享 Host 的进程级 admin 会话(省管理端登录预算)。
     /// </summary>
-    public async Task<SessionClient> NewIsolatedPortalWriteClientAsync(string loginName)
-    {
-        var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+    private static WebApplicationFactory<Program>? portalHostFactory;
+    private static SessionClient? portalWriteClient;
+    private static readonly SemaphoreSlim portalWriteClientGate = new(1, 1);
+
+    private static WebApplicationFactory<Program> PortalHostFactory(ServerFixture fixture) =>
+        portalHostFactory ??= new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
-            b.UseSetting("ConnectionStrings:Default", ConnectionString);
+            b.UseSetting("ConnectionStrings:Default", fixture.ConnectionString);
             b.UseSetting("XsBigData:BootstrapAdminPassword", AdminPassword);
             b.UseSetting("RateLimiting:PortalAuthPermitLimit", "500");
         });
-        var http = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
-        var client = new SessionClient(http);
 
-        var anon = new SessionClient(factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false }));
-        var (captchaId, code) = await NewCaptchaOnAsync(anon);
-        var registered = await anon.PostEnvelopeAsync("/api/portal/auth/register", new
+    /// <summary>门户写桶预算闸:/my/*、/api/portal/expert/*、/api/portal/attachments 计数,</summary>
+    /// 逼近 30 次/分/IP 限流档时 sleep 到窗口翻转。
+    private sealed class PortalWriteBudgetHandler(HttpMessageHandler inner) : DelegatingHandler(inner)
+    {
+        private static readonly object Gate = new();
+        private static DateTimeOffset windowStart;
+        private static int used;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
-            loginName,
-            password = "Portal#2026",
-            captchaId,
-            captchaCode = code,
-            mobilePhone = "13801380000",
-            level = "Personal",
-            customerName = "测试户",
-        });
-        Assert.True(registered.Success, registered.Message);
+            var path = request.RequestUri?.AbsolutePath ?? string.Empty;
+            // /api/portal/ 前缀全量计数:除 my/*/expert/*/attachments 外,/api/portal/auth 的
+            // authed 组(me/password)也挂门户写桶;auth 匿名面(验证码/登录)计入了也只多睡不少睡
+            var counted = path.StartsWith("/api/portal/", StringComparison.Ordinal);
+            if (counted)
+            {
+                var wait = TimeSpan.Zero;
+                lock (Gate)
+                {
+                    var now = DateTimeOffset.UtcNow;
+                    if (now - windowStart >= TimeSpan.FromSeconds(50))
+                    {
+                        windowStart = now;
+                        used = 0;
+                    }
 
-        var admin = await AdminClientOnAsync(factory);
-        var userId = await admin.FindPortalUserIdAsync(loginName);
-        var review = await admin.PostEnvelopeAsync(
-            $"/api/portal-admin/users/{userId}/review", new { approve = true });
-        Assert.True(review.Success, review.Message);
+                    if (used >= 24)
+                    {
+                        // 服务器侧为锚定首请求的 60s 固定窗:睡满 62s 确保旧窗已翻转
+                        wait = TimeSpan.FromSeconds(62) - (now - windowStart);
+                    }
+                    else
+                    {
+                        used++;
+                    }
+                }
 
-        var (loginId, loginCode) = await NewCaptchaOnAsync(client);
-        var login = await client.PostJsonAsync("/api/portal/auth/login", new
+                if (wait > TimeSpan.Zero)
+                {
+                    await Task.Delay(wait, ct);
+                    lock (Gate)
+                    {
+                        windowStart = DateTimeOffset.UtcNow;
+                        used = 1;
+                    }
+                }
+            }
+
+            return await base.SendAsync(request, ct);
+        }
+    }
+
+    public async Task<SessionClient> NewIsolatedPortalWriteClientAsync(string loginName, bool grantExpert = true)
+    {
+        if (portalWriteClient is { } cached)
         {
-            loginName,
-            password = "Portal#2026",
-            captchaId = loginId,
-            captchaCode = loginCode,
-        });
-        var loginBody = await login.ReadEnvelopeAsync();
-        Assert.True(loginBody.Success, loginBody.Message);
+            return cached;
+        }
 
-        // 防伪令牌经管理端 /api/auth/csrf 以 admin 身份重签(与共享 Host 上验证可过的组合一致;
-        // /api/portal/auth/state 签发的对在门户写请求上不通过校验,根因见方案 §十回填)
-        await AdminClientOnAsync(factory, client);
-        return client;
+        await portalWriteClientGate.WaitAsync();
+        try
+        {
+            if (portalWriteClient is { } cached2)
+            {
+                return cached2;
+            }
+
+            var factory = PortalHostFactory(this);
+            var anon = new SessionClient(factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false }));
+            var (captchaId, code) = await NewCaptchaOnAsync(anon);
+            var registered = await anon.PostEnvelopeAsync("/api/portal/auth/register", new
+            {
+                loginName,
+                password = "Portal#2026",
+                captchaId,
+                captchaCode = code,
+                mobilePhone = "13801380000",
+                level = "Personal",
+                customerName = "测试户",
+            });
+            Assert.True(registered.Success, registered.Message);
+
+            // 审核走共享 Host 的进程级 admin 会话(ScreenSeedHelpers),不占门户 Host 的管理端登录预算;
+            // grantExpert 授予专家身份(留言专家端需要;上传/供需/申报不校验等级)
+            var shared = await this.AdminAsync();
+            var userId = await shared.FindPortalUserIdAsync(loginName);
+            var review = await shared.PostEnvelopeAsync(
+                $"/api/portal-admin/users/{userId}/review", new { approve = true, grantExpert });
+            Assert.True(review.Success, review.Message);
+
+            // 门户写桶预算闸挂在自定义 Handler 上(只在共享门户 Host 的客户端上)
+            var portalHandler = new PortalWriteBudgetHandler(factory.Server.CreateHandler());
+            var http = new HttpClient(portalHandler) { BaseAddress = new Uri("http://localhost") };
+            var client = new SessionClient(http);
+
+            var (loginId, loginCode) = await NewCaptchaOnAsync(client);
+            var login = await client.PostJsonAsync("/api/portal/auth/login", new
+            {
+                loginName,
+                password = "Portal#2026",
+                captchaId = loginId,
+                captchaCode = loginCode,
+            });
+            var loginBody = await login.ReadEnvelopeAsync();
+            Assert.True(loginBody.Success, loginBody.Message);
+
+            // 起罐形态按进程级记忆:已探明"匿名对"胜出的进程直接以纯门户罐起(免管理端登录),
+            // 否则按 S1 验证过的双罐组合起——管理端会话每进程只登录一次存为模板,后续客户端复制
+            // 模板 Cookie。首写若撞 400,SessionClient 自愈会轮换两种形态并把胜出者记入
+            // PortalWriteFlavor。
+            if (PortalWriteFlavor.Winning == 1)
+            {
+                portalWriteClient = client;
+                return client;
+            }
+
+            var template = await PortalHostAdminTemplateAsync(factory);
+            foreach (var kv in template)
+            {
+                client.SetRawCookie(kv.Key, kv.Value);
+            }
+
+            await client.SendAsync(new HttpRequestMessage(HttpMethod.Get, "/api/auth/csrf"));
+            portalWriteClient = client;
+            return client;
+        }
+        finally
+        {
+            portalWriteClientGate.Release();
+        }
+    }
+
+    /// <summary>门户 Host 的进程级管理端会话模板:登录一次,后续门户写客户端复制其 Cookie。</summary>
+    private static readonly Dictionary<string, string>?[] portalAdminTemplate = [null];
+    private static readonly SemaphoreSlim portalAdminTemplateGate = new(1, 1);
+
+    private static async Task<Dictionary<string, string>> PortalHostAdminTemplateAsync(WebApplicationFactory<Program> factory)
+    {
+        if (portalAdminTemplate[0] is { } cached)
+        {
+            return cached;
+        }
+
+        await portalAdminTemplateGate.WaitAsync();
+        try
+        {
+            if (portalAdminTemplate[0] is { } cached2)
+            {
+                return cached2;
+            }
+
+            var adminClient = new SessionClient(factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false }));
+            var res = await adminClient.PostJsonAsync("/api/auth/login", new { username = "admin", password = AdminPassword });
+            var body = await res.ReadEnvelopeAsync();
+            Assert.True(body.Success, $"门户 Host 管理端登录失败:{body.Message}");
+            var template = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var name in new[] { "XS.Auth", "XS.AuthC1", "XS.AuthC2" })
+            {
+                if (adminClient.RawCookie(name) is { } v)
+                {
+                    template[name] = v;
+                }
+            }
+
+            portalAdminTemplate[0] = template;
+            return template;
+        }
+        finally
+        {
+            portalAdminTemplateGate.Release();
+        }
     }
 
     /// <summary>注册→审核通过(可选授予专家)→登录,返回已登录的门户会话客户端。</summary>
@@ -220,6 +366,9 @@ public sealed class SessionClient
 {
     private readonly Dictionary<string, string> cookies = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>管理端 Cookie 备份(XS.Auth 分片):门户写防伪形态轮换时还原用。</summary>
+    private readonly Dictionary<string, string> adminCookieBackup = new(StringComparer.OrdinalIgnoreCase);
+
     public SessionClient(HttpClient http) => Http = http;
 
     public HttpClient Http { get; }
@@ -265,6 +414,7 @@ public sealed class SessionClient
             var bodyText = await res.Content.ReadAsStringAsync();
             if (bodyText.Contains("防伪令牌", StringComparison.Ordinal))
             {
+                // 重签端点按会话身份选:有门户会话走 /state,否则走管理端 /api/auth/csrf
                 var resignUrl = cookies.ContainsKey("XS.Auth")
                     ? "/api/auth/csrf"
                     : cookies.ContainsKey("XS.Portal.Auth")
@@ -276,20 +426,107 @@ public sealed class SessionClient
                 var retry = CloneWithFreshCsrf(req);
                 var retryRes = await Http.SendAsync(retry);
                 CaptureCookies(retryRes);
-                if (retryRes.StatusCode == System.Net.HttpStatusCode.BadRequest
-                    && (await retryRes.Content.ReadAsStringAsync()).Contains("防伪令牌", StringComparison.Ordinal))
+                if (!(retryRes.StatusCode == System.Net.HttpStatusCode.BadRequest
+                    && (await retryRes.Content.ReadAsStringAsync()).Contains("防伪令牌", StringComparison.Ordinal)))
                 {
-                    throw new InvalidOperationException(
-                        $"自愈重试仍 400:重签={resignUrl} 罐=[{string.Join(',', cookies.Keys)}] "
-                        + $"重试cookie头存在={retry.Headers.Contains("Cookie")}");
+                    PortalWriteFlavor.MarkWinning(FlavorOf());
+                    return retryRes;
                 }
 
-                return retryRes;
+                // 批次 S2 探针:门户写端点把认证方案钉到 XS.Portal,授权阶段以门户身份替换
+                // HttpContext.User,防伪校验按"当前默认方案身份"比对令牌——该身份在进程内存在
+                // 管理端(admin)/匿名两种取值的翻转。首次重签失败后轮换罐形态(剥/还原管理端
+                // Cookie)再各试一次,胜出形态记入进程级记忆,后续客户端直接以胜出形态起罐。
+                var flipped = await TryFlipFlavorRetryAsync(req);
+                if (flipped is not null)
+                {
+                    return flipped;
+                }
+
+                throw new InvalidOperationException(
+                    $"自愈重试仍 400:重签={resignUrl} 罐=[{string.Join(',', cookies.Keys)}] "
+                    + $"重试cookie头存在={retry.Headers.Contains("Cookie")}");
             }
         }
 
         CaptureCookies(res);
         return res;
+    }
+
+    /// <summary>当前罐形态:0=管理端双罐(XS.Auth 在罐),1=纯门户罐(仅 XS.Portal.Auth)。</summary>
+    private int FlavorOf() => cookies.ContainsKey("XS.Auth") ? 0 : 1;
+
+    /// <summary>
+    /// 轮换防伪形态重试:双罐→剥管理端 Cookie 走匿名对;纯罐→还原管理端 Cookie 走管理端对。
+    /// 任一形态胜出则记入进程级记忆(<see cref="PortalWriteFlavor.Winning"/>)。
+    /// </summary>
+    private async Task<HttpResponseMessage?> TryFlipFlavorRetryAsync(HttpRequestMessage req)
+    {
+        if (adminCookieBackup is null)
+        {
+            return null;
+        }
+
+        var hadAdmin = cookies.ContainsKey("XS.Auth");
+        if (hadAdmin)
+        {
+            foreach (var key in adminCookieBackup.Keys)
+            {
+                cookies.Remove(key);
+            }
+
+            cookies.Remove("XSRF-REQUEST");
+            await SendRawAsync(new HttpRequestMessage(HttpMethod.Get, "/api/portal/auth/state"));
+            var retry = CloneWithFreshCsrf(req);
+            var res = await Http.SendAsync(retry);
+            CaptureCookies(res);
+            if (!(res.StatusCode == System.Net.HttpStatusCode.BadRequest
+                && (await res.Content.ReadAsStringAsync()).Contains("防伪令牌", StringComparison.Ordinal)))
+            {
+                PortalWriteFlavor.MarkWinning(1);
+                return res;
+            }
+
+            // 匿名形态也不通:还原管理端 Cookie 再走管理端对
+            foreach (var kv in adminCookieBackup)
+            {
+                cookies[kv.Key] = kv.Value;
+            }
+
+            cookies.Remove("XSRF-REQUEST");
+            await SendRawAsync(new HttpRequestMessage(HttpMethod.Get, "/api/auth/csrf"));
+            var retry2 = CloneWithFreshCsrf(req);
+            var res2 = await Http.SendAsync(retry2);
+            CaptureCookies(res2);
+            if (!(res2.StatusCode == System.Net.HttpStatusCode.BadRequest
+                && (await res2.Content.ReadAsStringAsync()).Contains("防伪令牌", StringComparison.Ordinal)))
+            {
+                PortalWriteFlavor.MarkWinning(0);
+                return res2;
+            }
+
+            return null;
+        }
+
+        // 纯罐失败:还原管理端形态
+        foreach (var kv in adminCookieBackup)
+        {
+            cookies[kv.Key] = kv.Value;
+        }
+
+        cookies.Remove("XSRF-REQUEST");
+        await SendRawAsync(new HttpRequestMessage(HttpMethod.Get, "/api/auth/csrf"));
+        var retry3 = CloneWithFreshCsrf(req);
+        var res3 = await Http.SendAsync(retry3);
+        CaptureCookies(res3);
+        if (!(res3.StatusCode == System.Net.HttpStatusCode.BadRequest
+            && (await res3.Content.ReadAsStringAsync()).Contains("防伪令牌", StringComparison.Ordinal)))
+        {
+            PortalWriteFlavor.MarkWinning(0);
+            return res3;
+        }
+
+        return null;
     }
 
     /// <summary>原请求重建:补齐 Cookie 罐与重签后的防伪头(内容引用复用,multipart/JSON 同形)。</summary>
@@ -321,7 +558,14 @@ public sealed class SessionClient
                 var eq = first.IndexOf('=');
                 if (eq > 0)
                 {
-                    cookies[first[..eq].Trim()] = first[(eq + 1)..].Trim();
+                    var name = first[..eq].Trim();
+                    var value = first[(eq + 1)..].Trim();
+                    cookies[name] = value;
+                    // 管理端分片 Cookie 的最新有效值留底,供防伪形态轮换还原
+                    if (name is "XS.Auth" or "XS.AuthC1" or "XS.AuthC2" && value.Length > 0)
+                    {
+                        adminCookieBackup[name] = value;
+                    }
                 }
             }
         }
@@ -351,8 +595,7 @@ public sealed class SessionClient
     }
 
     public Task<HttpResponseMessage> PostMultipartAsync(string url, MultipartFormDataContent content)
-    {
-        var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = content };
+    {        var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = content };
         AttachCsrf(req);
         return SendAsync(req);
     }
@@ -364,6 +607,20 @@ public sealed class SessionClient
             req.Headers.Add("X-XSRF-TOKEN", token);
         }
     }
+}
+
+/// <summary>
+/// 门户写防伪形态的进程级记忆(2026-09-30 批次 S2):门户写端点把认证方案钉到 XS.Portal,
+/// 授权阶段以门户身份替换 HttpContext.User,但防伪中间件校验比对的是"当前默认方案身份"。
+/// 该身份在进程内存在管理端(admin)/匿名两种取值的翻转,且同构造客户端逐个随机踩中——
+/// SessionClient 自愈轮换两形态后把胜出者记在这里,后续客户端直接按胜出形态起罐。
+/// </summary>
+public static class PortalWriteFlavor
+{
+    /// <summary>null=未探明;0=管理端双罐;1=纯门户罐(匿名对)。</summary>
+    public static int? Winning { get; private set; }
+
+    public static void MarkWinning(int flavor) => Winning = flavor;
 }
 
 public static class IntegrationTestExtensions

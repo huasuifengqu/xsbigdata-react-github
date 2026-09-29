@@ -11,9 +11,16 @@ export default defineConfig(({ mode }) => {
   return {
     test: {
       environment: 'jsdom',
-      include: ['src/**/*.test.{ts,tsx}', '../shared/src/**/*.test.ts'],
-      setupFiles: ['src/test/setup.ts'],
+      // shared 用例归 shared 独立口径(shared/vitest.config.ts),此处不再双执行
+      include: ['src/**/*.test.{ts,tsx}'],
+      setupFiles: ['../shared/src/test/setup.ts'],
       passWithNoTests: true,
+      coverage: {
+        all: true,
+        include: ['src/**'],
+        exclude: ['src/test/**'],
+        reporter: ['text', 'json-summary'],
+      },
     },
     plugins: [
       react({

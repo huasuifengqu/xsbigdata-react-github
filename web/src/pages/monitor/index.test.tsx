@@ -1,0 +1,202 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { MonitorPage } from './index'
+
+import { renderPage } from '../../test/ui'
+
+/**
+ * 监控中心直测(外部 SDK 面 useChart/useHlsPlayer 以桩替,既定不测清单):
+ * 默认节点选择与节点切换、摄像机清单与播放弹窗、阀门指令二次确认状态机、
+ * 历史曲线联动与空/错态、可控设备空态。
+ */
+
+const mocks = vi.hoisted(() => ({
+  mapNodes: vi.fn(),
+  cameras: vi.fn(),
+  controlDevices: vi.fn(),
+  sensorHistory: vi.fn(),
+  valveCommand: vi.fn(),
+  success: vi.fn(),
+  warning: vi.fn(),
+  error: vi.fn(),
+}))
+
+vi.mock('@/api/devices', () => ({
+  devicesApi: {
+    cameras: { list: mocks.cameras },
+    screen: {
+      mapNodes: mocks.mapNodes,
+      controlDevices: mocks.controlDevices,
+      sensorHistory: mocks.sensorHistory,
+      valveCommand: mocks.valveCommand,
+    },
+  },
+}))
+
+vi.mock('@/hooks/useChart', () => ({
+  useChart: () => ({ containerRef: () => {}, chartRef: { current: null } }),
+}))
+
+vi.mock('@/hooks/useHlsPlayer', () => ({
+  useHlsPlayer: () => ({
+    videoRef: { current: null },
+    error: null,
+    autoplayBlocked: false,
+    resume: vi.fn(),
+  }),
+}))
+
+vi.mock('@/stores/toast', () => ({
+  toast: { success: mocks.success, warning: mocks.warning, error: mocks.error },
+}))
+
+const NODES = [
+  {
+    name: '一号塘',
+    lng: 120.1,
+    lat: 31.2,
+    sensors: [
+      {
+        id: 101,
+        name: '水温计',
+        className: '水温',
+        unit: '℃',
+        latest: 24.5,
+        time: '2026-09-30T08:00:00',
+        online: true,
+      },
+    ],
+  },
+  {
+    name: '二号田',
+    lng: 120.2,
+    lat: 31.3,
+    sensors: [
+      {
+        id: 102,
+        name: '土壤墒情',
+        className: '墒情',
+        unit: '%',
+        latest: null,
+        time: null,
+        online: false,
+      },
+    ],
+  },
+]
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mocks.mapNodes.mockResolvedValue(NODES)
+  mocks.cameras.mockResolvedValue({
+    items: [
+      { id: 1, name: '塘口北', videoUrl: 'http://media/live.m3u8' },
+      { id: 2, name: '园区南', videoUrl: null },
+    ],
+    total: 2,
+  })
+  mocks.controlDevices.mockResolvedValue([
+    { id: 9, name: '泵控器', plotName: '一号塘', onOff: false },
+  ])
+  mocks.sensorHistory.mockResolvedValue({ unit: '℃', points: [] })
+  mocks.valveCommand.mockResolvedValue({ id: 9 })
+})
+
+describe('监控中心:节点与读数', () => {
+  it('默认选中第一个有读数的节点,读数行含数值/单位/在线状态', async () => {
+    renderPage(<MonitorPage />, { permissions: ['controller:control'] })
+
+    await waitFor(() => expect(screen.getByText('水温计')).toBeTruthy())
+    expect(screen.getByText('24.50')).toBeTruthy()
+    expect(screen.getByText('在线')).toBeTruthy()
+    // 节点页签齐全(一号塘同时出现在可控设备的地块名里)
+    expect(screen.getAllByText('一号塘').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText('二号田')).toBeTruthy()
+  })
+
+  it('点击节点页签切换读数表', async () => {
+    renderPage(<MonitorPage />, { permissions: ['controller:control'] })
+    await waitFor(() => expect(screen.getByText('水温计')).toBeTruthy())
+
+    await userEvent.click(screen.getByText('二号田'))
+    await waitFor(() => expect(screen.getByText('土壤墒情')).toBeTruthy())
+    expect(screen.queryByText('水温计')).toBeNull()
+  })
+
+  it('点击读数行联动历史曲线,无数据呈现空态文案', async () => {
+    renderPage(<MonitorPage />, { permissions: ['controller:control'] })
+    await waitFor(() => expect(screen.getByText('水温计')).toBeTruthy())
+
+    await userEvent.click(screen.getByText('水温计'))
+    expect(await screen.findByText('历史曲线:水温计')).toBeTruthy()
+    expect(await screen.findByText('暂无历史数据')).toBeTruthy()
+    expect(mocks.sensorHistory).toHaveBeenCalledWith(101, expect.anything())
+  })
+
+  it('节点读数加载失败:读数卡降级为错误提示', async () => {
+    mocks.mapNodes.mockRejectedValueOnce(new Error('boom'))
+    renderPage(<MonitorPage />, { permissions: ['controller:control'] })
+    expect(await screen.findByText('节点读数加载失败')).toBeTruthy()
+  })
+})
+
+describe('监控中心:视频监控', () => {
+  it('仅列出已配置拉流地址的摄像机;点击打开实时视频弹窗', async () => {
+    renderPage(<MonitorPage />, { permissions: ['controller:control'] })
+    await waitFor(() => expect(screen.getByText('塘口北')).toBeTruthy())
+    expect(screen.queryByText('园区南')).toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: /塘口北/ }))
+    expect(await screen.findByText('实时视频')).toBeTruthy()
+  })
+
+  it('无可用拉流地址时给出空态文案', async () => {
+    mocks.cameras.mockResolvedValue({
+      items: [{ id: 3, name: '仓库口', videoUrl: null }],
+      total: 1,
+    })
+    renderPage(<MonitorPage />, { permissions: ['controller:control'] })
+    expect(await screen.findByText('暂无已配置拉流地址的摄像机')).toBeTruthy()
+  })
+})
+
+describe('监控中心:设备远程控制', () => {
+  it('阀门指令先确认后下发:开阀走 AC-OPEN', async () => {
+    renderPage(<MonitorPage />, { permissions: ['controller:control'] })
+    await waitFor(() => expect(screen.getByText('泵控器')).toBeTruthy())
+
+    await userEvent.click(screen.getByRole('button', { name: '开' }))
+    expect(await screen.findByText(/确认向「泵控器」下发开阀指令/)).toBeTruthy()
+
+    const dialog = screen.getByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: /确\s*认\s*开\s*阀/ }))
+    await waitFor(() => expect(mocks.valveCommand).toHaveBeenCalledWith(9, 'AC-OPEN'))
+    await waitFor(() => expect(mocks.success).toHaveBeenCalledWith('控制命令已提交'))
+  })
+
+  it('关阀走 AC-CLOSE,确认文案随动作切换', async () => {
+    renderPage(<MonitorPage />, { permissions: ['controller:control'] })
+    await waitFor(() => expect(screen.getByText('泵控器')).toBeTruthy())
+
+    await userEvent.click(screen.getByRole('button', { name: '关' }))
+    expect(await screen.findByText(/下发关阀指令/)).toBeTruthy()
+    const dialog = screen.getByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: /确\s*认\s*关\s*阀/ }))
+    await waitFor(() => expect(mocks.valveCommand).toHaveBeenCalledWith(9, 'AC-CLOSE'))
+  })
+
+  it('无 controller:control 权限:不渲染开/关入口', async () => {
+    renderPage(<MonitorPage />, { permissions: [] })
+    await waitFor(() => expect(screen.getByText('泵控器')).toBeTruthy())
+    expect(screen.queryByRole('button', { name: '开' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '关' })).toBeNull()
+  })
+
+  it('暂无可控设备时空态呈现', async () => {
+    mocks.controlDevices.mockResolvedValue([])
+    renderPage(<MonitorPage />, { permissions: ['controller:control'] })
+    expect(await screen.findByText('暂无可控设备')).toBeTruthy()
+  })
+})

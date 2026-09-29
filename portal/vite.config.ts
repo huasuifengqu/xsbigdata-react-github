@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { fileURLToPath, URL } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
@@ -8,6 +9,18 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_')
   const apiBase = env.VITE_API_BASE_URL ?? 'http://127.0.0.1:5210'
   return {
+    test: {
+      environment: 'jsdom',
+      // jsdom 桩与 web 共用 shared/src/test/setup.ts 单份(防两处漂移)
+      setupFiles: ['../shared/src/test/setup.ts'],
+      passWithNoTests: true,
+      coverage: {
+        all: true,
+        include: ['src/**'],
+        exclude: ['src/test/**'],
+        reporter: ['text', 'json-summary'],
+      },
+    },
     plugins: [
       react({
         compiler: true,

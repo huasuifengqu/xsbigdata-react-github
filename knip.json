@@ -3,7 +3,8 @@
   "workspaces": {
     ".": {
       "entry": [
-        "scripts/*.mjs"
+        "scripts/*.mjs",
+        "shared/vitest.config.ts"
       ],
       "ignoreDependencies": [
         "@tanstack/react-query",

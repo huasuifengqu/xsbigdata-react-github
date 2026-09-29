@@ -9,7 +9,7 @@ import { ErrorBoundary } from './ErrorBoundary'
  * console.error 由边界自身打印,测试中静音避免噪音。
  */
 
-function Bomb({ message }: { message: string }) {
+function Bomb({ message }: { message: string }): never {
   throw new Error(message)
 }
 
