@@ -1,0 +1,84 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- 特性利用审查 #15(2026-09-10):显式锁定 C# 14——CurrentUser.extension(...) 等已依赖新语法,
+         不锁版本时 SDK 降级/配置漂移会以难懂的错误暴露 -->
+    <LangVersion>14</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>098cd2eb-f47e-4914-9814-d0df2dde1ed1</UserSecretsId>
+    <!--
+      AD0001 已修复(2026-09-03):根因是 LedgerCrud 泛型骨架把 body 参数为类型参数 TReq 的
+      handler 方法组直接传给 MapPost,触发 RouteHandlerAnalyzer 对 ITypeParameterSymbol 的
+      NullReferenceException。已将 Add/Edit 改为 Delegate 静态类型传入(见 LedgerCrud.cs),
+      崩溃消除,故不再需要 NoWarn。若未来重新出现 AD0001,先检查是否有新的"含类型参数的
+      方法组直接传 MapXxx"形态,而非再次全局压制。
+    -->
+
+  <!-- 构建期契约生成的总闸:仅在契约模式环境变量 XS_CONTRACT_GEN=1 时启用
+       (GenerateOpenApiDocuments 目标会在构建进程里完整执行 Program.cs——本应用有迁移/
+       种子/后台服务,不允许在无开关的日常构建里被顺手拉起)。未设开关时取 false,
+       包 .targets 里"缺省即 true"的默认值因此永不生效。显式传 /p:OpenApiGenerateDocuments=true
+       而未设开关的兜底拦截见下方 _XsOpenApiContractGenGuard 目标 -->
+  <OpenApiGenerateDocuments Condition=" '$(OpenApiGenerateDocuments)' == '' and '$(XS_CONTRACT_GEN)' == '1' ">true</OpenApiGenerateDocuments>
+  <OpenApiGenerateDocuments Condition=" '$(OpenApiGenerateDocuments)' == '' ">false</OpenApiGenerateDocuments>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- M-1:与 xsbigdata-migrator 共享的 ETL 契约(编译链接而非复制,改契约两侧同时生效) -->
+    <Compile Include="..\..\..\xsbigdata-migrator\Contracts\**\*.cs" LinkBase="Contracts" />
+    <!-- 测试项目可见 internal(产业字典纯函数等,不做大规模公开化重构) -->
+    <InternalsVisibleTo Include="XsBigData.Api.Tests" />
+    <PackageReference Include="HtmlSanitizer" Version="9.2.1039" />
+    <!-- 审查 N-9:禁用宿主本地时间直读(见仓库根 BannedSymbols.txt 与 .editorconfig) -->
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="4.14.0" PrivateAssets="all" />
+    <PackageReference Include="BCrypt.Net-Next" Version="4.2.0" />
+    <!-- 审查 D-14 复核:10.0.3 不存在(各包独立发版),10.0.1 即该包最新;不同包补丁号不同属正常 -->
+    <PackageReference Include="EFCore.NamingConventions" Version="10.0.1" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.11" />
+    <!-- 构建期契约生成的 MSBuild 侧(GenerateOpenApiDocuments 目标与进程拉起逻辑)。
+         运行期文档管线只靠上面的 Microsoft.AspNetCore.OpenApi;本包 PrivateAssets=all,
+         不进发布产物。构建期生成必须配契约模式开关 XS_CONTRACT_GEN=1(防呆见下方 Target) -->
+    <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" Version="10.0.11">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.11">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="10.10.0" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
+    <!-- R6 复审 M-1:验证码改服务端栅格化出图(拍板 §九-5 的"不引第三方"指外部验证码服务
+         可达性,本地渲染库不在其列;已拍板选 SkiaSharp)。原 SVG 的 <text> 节点明文含答案,
+         脚本可 100% 提取;Linux 部署需配套 NativeAssets(Windows/mac 随主包自带) -->
+    <PackageReference Include="SkiaSharp" Version="3.116.1" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="3.116.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="BannedSymbols.txt" />
+  </ItemGroup>
+
+  <!-- 审查 2026-09-08 D-1:跨仓链接依赖"两仓为兄弟目录"的本机布局——目录缺失时构建即失败
+       并给出明确指引,不再让 Contracts 类型静默解析失败(CI 只检出本仓时必然命中此报错) -->
+  <!-- 构建期契约生成的兜底拦截:显式要求生成却未设契约模式开关时构建即失败——
+       该模式会执行 Program.cs,未设开关时不允许拉起应用入口(防构建期触碰数据库/后台服务)。
+       用法:XS_CONTRACT_GEN=1 dotnet build /p:OpenApiGenerateDocuments=true -->
+  <Target Name="_XsOpenApiContractGenGuard" BeforeTargets="GenerateOpenApiDocuments">
+    <Error Condition=" '$(OpenApiGenerateDocuments)' == 'true' and '$(XS_CONTRACT_GEN)' != '1' "
+        Text="构建期 OpenAPI 文档生成需要契约模式开关 XS_CONTRACT_GEN=1(该模式会执行 Program.cs;未设开关时不允许拉起应用入口,防止构建期触碰数据库)。用法:XS_CONTRACT_GEN=1 dotnet build /p:OpenApiGenerateDocuments=true" />
+  </Target>
+
+  <Target Name="VerifyLinkedContracts" BeforeTargets="BeforeBuild">
+    <Error Condition="!Exists('..\..\..\xsbigdata-migrator\Contracts\EtlSchema.cs')" Text="跨仓链接缺失:..\..\..\xsbigdata-migrator\Contracts 不存在。请将 xsbigdata-migrator 克隆为 xsbigdata 的兄弟目录(CI 需额外 checkout 该仓)。" />
+  </Target>
+
+  <ItemGroup>
+    <!-- 农田底图/田块边界(产业子页农田图层,运维可替换的运行时内容):构建/发布随产物携带;
+         PreserveNewest 使运维替换过的新图(生产目录 mtime 更新)不会被发布包里的旧图覆盖 -->
+    <None Include="farmland-images\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

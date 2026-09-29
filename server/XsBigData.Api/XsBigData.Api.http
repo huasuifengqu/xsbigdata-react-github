@@ -1,0 +1,26 @@
+@XsBigData.Api_HostAddress = http://localhost:5210
+
+### 健康检查
+GET {{XsBigData.Api_HostAddress}}/api/health
+Accept: application/json
+
+###
+
+### 登录(密码按实际填写;连续失败 5 次会触发锁定,见安全加固记录)
+POST {{XsBigData.Api_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "<改为真实密码>"
+}
+
+###
+
+### 未认证访问受保护接口 → 应回 401 JSON
+GET {{XsBigData.Api_HostAddress}}/api/users/?page=1&pageSize=10
+
+###
+
+### 未认证访问下拉接口 → 应回 401 JSON
+GET {{XsBigData.Api_HostAddress}}/api/dvrs/items

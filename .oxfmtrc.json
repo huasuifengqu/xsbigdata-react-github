@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "ignorePatterns": [
+    "dist/**",
+    "coverage/**",
+    ".claude/**",
+    "server/**",
+    // 契约产物入库勿手改(R1):生成文本有自己的确定性分层,格式化器不得经手
+    "shared/src/api/contracts/**",
+    // 契约生成器的逐字节基线(scripts/gen-contracts.test.mjs 的 expected/):格式化会改写产物文本
+    "scripts/__fixtures__/**",
+    "package-lock.json"
+  ],
+  "semi": false,
+  "singleQuote": true,
+  "printWidth": 100
+}

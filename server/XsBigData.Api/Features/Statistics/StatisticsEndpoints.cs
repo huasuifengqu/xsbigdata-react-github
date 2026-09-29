@@ -1,0 +1,221 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore;
+using XsBigData.Api.Infrastructure;
+using XsBigData.Api.Infrastructure.Data;
+
+namespace XsBigData.Api.Features.Statistics;
+
+/// <summary>
+/// 大屏统计接口(直译老 _ZZW 存储过程口径,读普查新模型 census_*)。
+/// 数据为公开普查汇总,组级要求 screen:view 权限(审查 W-2:原仅要求登录,现以权限码区分大屏账号)。
+/// 口径出处:old/老库提取/kyzhty_new_ddl.sql 的 BI_*_ZZW 定义体。
+/// </summary>
+/// <remarks>
+/// 各口径的查询内核集中在"查询内核"区,单端点与首页聚合端点共用,口径只此一处,不会两套漂移。
+///
+/// /screen-overview 聚合端点存在的原因:大屏首页原本在 onMounted 里并发拉 5 个统计端点,
+/// 而浏览器对同一 origin 的 HTTP/1.1 连接上限是 6,页面首载时这些请求要与 echarts /
+/// element-plus 等大块静态资源争抢连接(开发态还要叠加大屏并不需要的 DevTools sourcemap 下载),
+/// 冷启动时表现为个别请求排队到 2 秒上下。聚合为一个请求后争抢面缩小 80%,
+/// 并省去 4 次往返、4 次鉴权与 4 次 DbContext 创建。
+/// </remarks>
+public static class StatisticsEndpoints
+{
+    // A-P2-13:产业字典已迁 system_settings(键 statistics.industry_names),
+    // 解析/缓存/数字码 ↔ 中文翻译统一在 IndustryDictionary,本文件只按需取字典再翻译。
+
+    public static IEndpointRouteBuilder MapStatisticsEndpoints(this IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/statistics").WithTags("大屏统计")
+            .RequireAuthorization(AppPermissions.ScreenView);
+
+        group.MapGet("/industry-areas", IndustryAreasAsync)
+            .ProducesEnvelope<object>();
+        group.MapGet("/output-rankings", OutputRankingsAsync)
+            .ProducesEnvelope<object>();
+        group.MapGet("/land-proportions", LandProportionsAsync)
+            .ProducesEnvelope<object>();
+        group.MapGet("/entities-distribution", EntitiesDistributionAsync)
+            .ProducesEnvelope<object>();
+        group.MapGet("/entities-stats", EntitiesStatsAsync)
+            .ProducesEnvelope<object>();
+        group.MapGet("/annual-trends", AnnualTrendsAsync)
+            .ProducesEnvelope<object>();
+        group.MapGet("/latest-year", LatestYearAsync)
+            .ProducesEnvelope<object>();
+        // 首页聚合:一次取全,替代上面前五个端点的并发拉取(理由见类注释)
+        group.MapGet("/screen-overview", ScreenOverviewAsync)
+            .ProducesEnvelope<object>();
+
+        return app;
+    }
+
+    // ---------- 查询内核:单端点与聚合端点共用 ----------
+
+    /// <summary>产业面积汇总(可按镇域过滤)。</summary>
+    private static async Task<object> QueryIndustryAreasAsync(
+        XsBigDataDbContext db, int? geographyId, CancellationToken ct)
+    {
+        var query = db.CensusIndustrialAreas.AsNoTracking().Where(a => a.State);
+        if (geographyId.HasValue)
+        {
+            query = query.Where(a => a.GeographyId == geographyId.Value);
+        }
+
+        return await query
+            .GroupBy(a => a.Industry)
+            .Select(g => new { Industry = g.Key, Area = g.Sum(x => x.Area) })
+            .OrderByDescending(x => x.Area)
+            .ToListAsync(ct);
+    }
+
+    /// <summary>产值排行(倒序)。</summary>
+    private static async Task<object> QueryOutputRankingsAsync(XsBigDataDbContext db, CancellationToken ct) =>
+        await db.CensusOutputRankings.AsNoTracking().Where(r => r.State)
+            .OrderByDescending(r => r.OutputValue)
+            .Select(r => new { r.Industry, r.OutputValue })
+            .ToListAsync(ct);
+
+    /// <summary>经营土地占比(按镇,面积倒序)。</summary>
+    private static async Task<object> QueryLandProportionsAsync(XsBigDataDbContext db, CancellationToken ct) =>
+        await db.CensusLandProportions.AsNoTracking().Where(l => l.State)
+            .OrderByDescending(l => l.Area)
+            .Select(l => new { Town = l.TownName, l.Area })
+            .ToListAsync(ct);
+
+    /// <summary>经营主体六卡计数(entity_type 字典码直接计数)。</summary>
+    private static async Task<object> QueryEntitiesStatsAsync(XsBigDataDbContext db, CancellationToken ct) =>
+        await db.CensusEntities.AsNoTracking().Where(e => e.State && e.EntityType != null)
+            .GroupBy(e => e.EntityType)
+            .Select(g => new { EntityType = g.Key!, Count = g.Count() })
+            .OrderBy(x => x.EntityType)
+            .ToListAsync(ct);
+
+    /// <summary>经营主体分布两段结果集:按产业计数 + 按镇域×产业计数(产业码经字典翻译中文名)。</summary>
+    private static async Task<object> QueryEntitiesDistributionAsync(
+        XsBigDataDbContext db, string[] names, CancellationToken ct)
+    {
+        var byIndustry = await db.CensusEntities.AsNoTracking().Where(e => e.State && e.Industry != null)
+            .GroupBy(e => e.Industry)
+            .Select(g => new { Industry = g.Key!, Count = g.Count() })
+            .ToListAsync(ct);
+
+        var byGeography = await db.CensusEntities.AsNoTracking()
+            .Where(e => e.State && e.GeographyId != null && e.Industry != null)
+            .GroupBy(e => new { e.GeographyId, Name = e.Geography!.Name, e.Industry })
+            .Select(g => new { g.Key.GeographyId, g.Key.Name, Industry = g.Key.Industry, Count = g.Count() })
+            .ToListAsync(ct);
+
+        return new
+        {
+            byIndustry = byIndustry
+                .Select(x => new { Industry = IndustryDictionary.ToName(names, x.Industry), x.Count })
+                .OrderByDescending(x => x.Count)
+                .ToList(),
+            byGeography = byGeography
+                .Select(x => new
+                {
+                    x.GeographyId,
+                    x.Name,
+                    Industry = IndustryDictionary.ToName(names, x.Industry),
+                    x.Count,
+                })
+                .OrderBy(x => x.GeographyId)
+                .ToList(),
+        };
+    }
+
+    // ---------- 单端点 ----------
+
+    /// <summary>产业面积(原 BI_chanyemianji_ZZW:census_industrial_areas 按产业汇总,面积倒序;可按镇域过滤)。</summary>
+    private static async Task<IResult> IndustryAreasAsync(XsBigDataDbContext db, CancellationToken ct, int? geographyId = null)
+        => Results.Ok(ApiResponse<object>.Ok(await QueryIndustryAreasAsync(db, geographyId, ct)));
+
+    /// <summary>产值排行(原 BI_chanyechanzhi_ZZW:census_output_rankings 产值倒序)。</summary>
+    private static async Task<IResult> OutputRankingsAsync(XsBigDataDbContext db, CancellationToken ct)
+        => Results.Ok(ApiResponse<object>.Ok(await QueryOutputRankingsAsync(db, ct)));
+
+    /// <summary>经营土地占比(原 BI_jingyingtudizhanbi_ZZW:census_land_proportions 面积倒序)。</summary>
+    private static async Task<IResult> LandProportionsAsync(XsBigDataDbContext db, CancellationToken ct)
+        => Results.Ok(ApiResponse<object>.Ok(await QueryLandProportionsAsync(db, ct)));
+
+    /// <summary>
+    /// 经营主体六卡计数(老版右栏统计卡):entity_type 字典码 COMPANY1~7 直接计数。
+    /// 口径对账(2026-09-01 与老版大屏实拍数字吻合):COMPANY1=高新企业/COMPANY2=龙头企业/
+    /// COMPANY3=家庭农场/COMPANY4=农业合作社/COMPANY6=有机认证;COMPANY5(绿色食品)与
+    /// COMPANY7 口径待按图收口,前端暂不展示这两码的精确语义。
+    /// </summary>
+    private static async Task<IResult> EntitiesStatsAsync(XsBigDataDbContext db, CancellationToken ct)
+        => Results.Ok(ApiResponse<object>.Ok(await QueryEntitiesStatsAsync(db, ct)));
+
+    /// <summary>经营主体分布(原 BI_jingyingzhuti_ZZW 的两段结果集:按产业计数 + 按镇域×产业计数)。</summary>
+    private static async Task<IResult> EntitiesDistributionAsync(IMemoryCache cache, XsBigDataDbContext db, IServiceScopeFactory scopeFactory, CancellationToken ct)
+    {
+        var names = await IndustryDictionary.GetNamesAsync(cache, scopeFactory);
+        return Results.Ok(ApiResponse<object>.Ok(await QueryEntitiesDistributionAsync(db, names, ct)));
+    }
+
+    /// <summary>历年产值趋势(原 BI_liniannongyechanzhi_ZZW:年度统计按年汇总,可按产业过滤;含产量序列供"产业产量"折线)。</summary>
+    private static async Task<IResult> AnnualTrendsAsync(IMemoryCache cache, XsBigDataDbContext db, IServiceScopeFactory scopeFactory, CancellationToken ct, string? industry = null)
+    {
+        var query = db.CensusAnnualStats.AsNoTracking().Where(a => a.State);
+        var code = IndustryDictionary.ToCode(await IndustryDictionary.GetNamesAsync(cache, scopeFactory), industry);
+        if (!string.IsNullOrWhiteSpace(code))
+        {
+            query = query.Where(a => a.Industry == code);
+        }
+
+        var items = await query
+            .GroupBy(a => a.Year)
+            .Select(g => new { Year = g.Key, OutputValue = g.Sum(x => x.OutputValue), Yield = g.Sum(x => x.Yield) })
+            .OrderBy(x => x.Year)
+            .ToListAsync(ct);
+        return Results.Ok(ApiResponse<object>.Ok(items));
+    }
+
+    /// <summary>最新年度各产业三数(原 BI_chanyechanliang/chanzhi 家族取最新年份):面积/产量/产值。</summary>
+    private static async Task<IResult> LatestYearAsync(IMemoryCache cache, XsBigDataDbContext db, IServiceScopeFactory scopeFactory, CancellationToken ct)
+    {
+        var names = await IndustryDictionary.GetNamesAsync(cache, scopeFactory);
+        var latest = await db.CensusAnnualStats.AsNoTracking().Where(a => a.State)
+            .MaxAsync(a => (int?)a.Year, ct);
+        if (latest is null)
+        {
+            return Results.Ok(ApiResponse<object>.Ok(new { year = (int?)null, items = Array.Empty<object>() }));
+        }
+
+        var rawItems = await db.CensusAnnualStats.AsNoTracking()
+            .Where(a => a.State && a.Year == latest)
+            .GroupBy(a => a.Industry)
+            .Select(g => new { g.Key, Area = g.Sum(x => x.Area), Yield = g.Sum(x => x.Yield), OutputValue = g.Sum(x => x.OutputValue) })
+            .ToListAsync(ct);
+        var items = rawItems
+            .Select(x => new { Industry = IndustryDictionary.ToName(names, x.Key), x.Area, x.Yield, x.OutputValue })
+            .OrderBy(x => x.Industry)
+            .ToList();
+        return Results.Ok(ApiResponse<object>.Ok(new { year = latest, items }));
+    }
+
+    // ---------- 首页聚合 ----------
+
+    /// <summary>
+    /// 大屏首页一次性取全部统计口径:土地占比 / 产业面积 / 产值排行 / 主体分布 / 主体六卡。
+    /// 串行 await 而非并发:DbContext 非线程安全,不能在同一上下文上并行执行查询;
+    /// 各查询均为千行级且命中索引,串行总耗时仍在毫秒级,远小于省下的 4 次往返与排队等待。
+    /// </summary>
+    private static async Task<IResult> ScreenOverviewAsync(IMemoryCache cache, XsBigDataDbContext db, IServiceScopeFactory scopeFactory, CancellationToken ct)
+    {
+        var names = await IndustryDictionary.GetNamesAsync(cache, scopeFactory);
+        var payload = new
+        {
+            landProportions = await QueryLandProportionsAsync(db, ct),
+            industryAreas = await QueryIndustryAreasAsync(db, null, ct),
+            outputRankings = await QueryOutputRankingsAsync(db, ct),
+            entitiesDistribution = await QueryEntitiesDistributionAsync(db, names, ct),
+            entitiesStats = await QueryEntitiesStatsAsync(db, ct),
+        };
+        return Results.Ok(ApiResponse<object>.Ok(payload));
+    }
+}

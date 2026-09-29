@@ -1,0 +1,293 @@
+import type { MachineryConfig, MachineryViewUrl } from '@shared/api/contracts/guards/devices.guards'
+import type { MapNodeRow, MapPointRow } from '@shared/api/contracts/guards/screen.guards'
+import type {
+  AuditRow,
+  ExternalSettings,
+  MapSettings,
+  ProxyProbeResult,
+  RoleRow,
+  UserRow,
+} from '@shared/api/contracts/guards/system.guards'
+import { withSignal } from '@shared/api/http'
+import { idempotencyKeyHeaders as withIdempotencyKey } from '@shared/api/idempotencyKey'
+import { withGuard } from '@shared/api/schemas-loader'
+import type { MenuNode, PagedResult } from '@shared/api/types'
+import { http } from '../app/http'
+
+/**
+ * 系统管理域 API(用户/角色/菜单授权/审计日志/系统设置/贴图标定)。
+ * 行类型全部来自生成契约(R1-4 行类型退役),别名保历史名;
+ * FarmlandConfig 保留手写:生成侧无此 schema(farmland-config 端点文档返回匿名 Object 形状)。
+ * GET 读路径载荷经 withGuard 过对应域生成守卫(跨域端点各归其域,装载见 @shared/api/schemas-loader);
+ * 写路径生成器只发读闭包守卫,直通豁免。
+ */
+
+export type {
+  AuditRow,
+  ExternalSettings,
+  MapSettings,
+  RoleRow,
+  UserRow,
+} from '@shared/api/contracts/guards/system.guards'
+
+/** 第三方平台凭据(machinery/device-info 共用)= 生成契约 MachineryConfig,别名保历史名。 */
+export type PlatformConfig = MachineryConfig
+
+/** 贴图标定配置(GET /api/industry-screen/farmland-config)。生成侧无此 schema(后端该响应是匿名形状)。 */
+export interface FarmlandConfig {
+  image: string | null
+  bounds: [number, number, number, number] | null
+  blocks: string | null
+}
+
+/** 贴图标定锚点:通讯节点(GET /api/industry-screen/map-nodes)= 生成契约 MapNodeRow。 */
+export type MapNode = MapNodeRow
+
+/** 贴图标定锚点:地图打点(GET /api/industry-screen/map-points)= 生成契约 MapPointRow。 */
+export type MapPoint = MapPointRow
+
+/** 用户新增/编辑请求视图(对账见 ./request-align;EOPT 下可选项显式 | undefined)。 */
+export interface UserAddBody {
+  username: string
+  displayName: string
+  password: string
+  remark: string
+}
+
+export interface UserEditBody {
+  displayName: string
+  state: boolean
+  remark: string
+}
+
+/** 平台代理配置保存(农机/农联网两处同形,分别对账 SaveMachineryConfig/NonglianwangConfigRequest)。 */
+export interface MachinerySaveBody {
+  baseUrl: string | null
+  username: string | null
+  password?: string | undefined
+}
+
+export const adminApi = {
+  users: {
+    list: (q: { page: number; pageSize: number; keyword?: string }, signal?: AbortSignal) =>
+      withGuard(
+        http.get<never, PagedResult<UserRow>>(
+          `/api/users?page=${q.page}&pageSize=${q.pageSize}&keyword=${encodeURIComponent(q.keyword ?? '')}`,
+          withSignal(signal),
+        ),
+        'system',
+        '/api/users',
+        'PagedResultOfUserRow',
+        (g) => g.isUsersData,
+      ),
+    add: (body: UserAddBody, idempotencyKey?: string) =>
+      http.post<never, number | null>('/api/users', body, withIdempotencyKey(idempotencyKey)),
+    edit: (id: number, body: UserEditBody) => http.put<never, null>(`/api/users/${id}`, body),
+    remove: (id: number) => http.delete<never, null>(`/api/users/${id}`),
+    resetPassword: (id: number, password: string) =>
+      http.put<never, null>(`/api/users/${id}/password`, { password }),
+    assignRoles: (id: number, roleIds: number[]) =>
+      http.put<never, null>(`/api/users/${id}/roles`, { roleIds }),
+    baseIds: (id: number, signal?: AbortSignal) =>
+      withGuard(
+        http.get<never, number[] | null>(`/api/users/${id}/bases`, withSignal(signal)),
+        'system',
+        '/api/users/{id}/bases',
+        'number[]',
+        (g) => g.isUsersByIdBasesData,
+      ),
+    assignBases: (id: number, baseIds: number[]) =>
+      http.put<never, null>(`/api/users/${id}/bases`, { baseIds }),
+  },
+  roles: {
+    list: (signal?: AbortSignal) =>
+      withGuard(
+        http.get<never, RoleRow[] | null>('/api/roles', withSignal(signal)),
+        'system',
+        '/api/roles',
+        'RoleRow[]',
+        (g) => g.isRolesData,
+      ),
+    add: (body: { name: string; remark: string; state: boolean; dataScopeAll: boolean }) =>
+      http.post<never, number | null>('/api/roles', body),
+    edit: (
+      id: number,
+      body: { name: string; remark: string; state: boolean; dataScopeAll: boolean },
+    ) => http.put<never, null>(`/api/roles/${id}`, body),
+    remove: (id: number) => http.delete<never, null>(`/api/roles/${id}`),
+    menuIds: (id: number, signal?: AbortSignal) =>
+      withGuard(
+        http.get<never, number[] | null>(`/api/roles/${id}/menus`, withSignal(signal)),
+        'system',
+        '/api/roles/{id}/menus',
+        'number[]',
+        (g) => g.isRolesByIdMenusData,
+      ),
+    assignMenus: (id: number, menuIds: number[]) =>
+      http.put<never, null>(`/api/roles/${id}/menus`, { menuIds }),
+  },
+  menus: {
+    tree: (signal?: AbortSignal) =>
+      withGuard(
+        http.get<never, MenuNode[] | null>('/api/menus', withSignal(signal)),
+        'system',
+        '/api/menus',
+        'MenuNode[]',
+        (g) => g.isMenusData,
+      ),
+  },
+  bases: {
+    // 豁免直通:生成侧无此 schema(后端 /items 端点 ProducesEnvelope<object> 匿名形状),无可核守卫
+    items: (signal?: AbortSignal) =>
+      http.get<never, { id: number; name: string }[] | null>('/api/bases/items', withSignal(signal)),
+  },
+  auditLogs: {
+    list: (
+      q: {
+        page: number
+        pageSize: number
+        eventType?: string
+        keyword?: string
+        start?: string
+        end?: string
+      },
+      signal?: AbortSignal,
+    ) => {
+      const sp = new URLSearchParams({
+        page: String(q.page),
+        pageSize: String(q.pageSize),
+        eventType: q.eventType ?? '',
+        keyword: q.keyword ?? '',
+      })
+      if (q.start) sp.set('start', q.start)
+      if (q.end) sp.set('end', q.end)
+      return withGuard(
+        http.get<never, PagedResult<AuditRow>>(`/api/audit-logs?${sp}`, withSignal(signal)),
+        'system',
+        '/api/audit-logs',
+        'PagedResultOfAuditRow',
+        (g) => g.isAuditLogsData,
+      )
+    },
+  },
+  settings: {
+    map: {
+      get: (signal?: AbortSignal) =>
+        withGuard(
+          http.get<never, MapSettings | null>('/api/settings/map', withSignal(signal)),
+          'system',
+          '/api/settings/map',
+          'MapSettings',
+          (g) => g.isSettingsMapData,
+        ),
+    },
+    external: {
+      get: (signal?: AbortSignal) =>
+        withGuard(
+          http.get<never, Partial<ExternalSettings> | null>(
+            '/api/settings/external',
+            withSignal(signal),
+          ),
+          'system',
+          '/api/settings/external',
+          'ExternalSettings',
+          (g) => g.isSettingsExternalData,
+        ),
+      save: (body: ExternalSettings) => http.put<never, null>('/api/settings/external', body),
+      probe: (service: string, signal?: AbortSignal) =>
+        withGuard(
+          http.get<never, ProxyProbeResult | null>(
+            `/api/settings/proxy/${service}/probe`,
+            withSignal(signal),
+          ),
+          'system',
+          '/api/settings/proxy/{service}/probe',
+          'ProxyProbeResult',
+          (g) => g.isSettingsProxyByServiceProbeData,
+        ),
+    },
+  },
+  machinery: {
+    config: {
+      get: (signal?: AbortSignal) =>
+        withGuard(
+          http.get<never, PlatformConfig | null>('/api/machinery/config', withSignal(signal)),
+          'devices',
+          '/api/machinery/config',
+          'MachineryConfig',
+          (g) => g.isMachineryConfigData,
+        ),
+      save: (body: MachinerySaveBody) => http.put<never, null>('/api/machinery/config', body),
+      viewUrl: (signal?: AbortSignal) =>
+        withGuard(
+          http.get<never, MachineryViewUrl | null>('/api/machinery/view-url', withSignal(signal)),
+          'devices',
+          '/api/machinery/view-url',
+          'MachineryViewUrl',
+          (g) => g.isMachineryViewUrlData,
+        ),
+    },
+  },
+  deviceInfo: {
+    config: {
+      // 豁免直通:后端 ProducesEnvelope<object> 匿名形状,生成侧无可核守卫
+      get: (signal?: AbortSignal) =>
+        http.get<never, PlatformConfig | null>('/api/device-info/config', withSignal(signal)),
+      save: (body: MachinerySaveBody) => http.put<never, null>('/api/device-info/config', body),
+      collectPoints: (signal?: AbortSignal) =>
+        withGuard(
+          http.get<never, unknown>('/api/device-info/collect-points', withSignal(signal)),
+          'devices',
+          '/api/device-info/collect-points',
+          'JsonElement',
+          (g) => g.isDeviceInfoCollectPointsData,
+        ),
+    },
+  },
+  industryScreen: {
+    farmlandConfig: {
+      // 豁免直通:后端 ProducesEnvelope<object> 匿名形状,生成侧无可核守卫(手写 FarmlandConfig 承载)
+      get: (industry: string, signal?: AbortSignal) =>
+        http.get<never, FarmlandConfig | null>(
+          `/api/industry-screen/farmland-config?industry=${encodeURIComponent(industry)}`,
+          withSignal(signal),
+        ),
+      save: (body: { industry: string; bounds: [number, number, number, number] }) =>
+        http.put<never, unknown>('/api/industry-screen/farmland-config', body),
+    },
+    mapNodes: (industry: string, signal?: AbortSignal) =>
+      withGuard(
+        http.get<never, MapNode[] | null>(
+          `/api/industry-screen/map-nodes?industry=${encodeURIComponent(industry)}`,
+          withSignal(signal),
+        ),
+        'screen',
+        '/api/industry-screen/map-nodes',
+        'MapNodeRow[]',
+        (g) => g.isIndustryScreenMapNodesData,
+      ),
+    mapPoints: (industry: string, signal?: AbortSignal) =>
+      withGuard(
+        http.get<never, MapPoint[] | null>(
+          `/api/industry-screen/map-points?industry=${encodeURIComponent(industry)}`,
+          withSignal(signal),
+        ),
+        'screen',
+        '/api/industry-screen/map-points',
+        'MapPointRow[]',
+        (g) => g.isIndustryScreenMapPointsData,
+      ),
+  },
+}
+
+/** 审计事件类型选项(与后端 AuditService 写入的字面量一致)。 */
+export const AUDIT_EVENT_TYPES = [
+  '系统登录',
+  '用户管理',
+  '角色管理',
+  '菜单管理',
+  '权限管理',
+] as const
+
+/** 贴图标定产业白名单(单点在 @shared/domain/industries)。 */
+export { INDUSTRY_NAMES as FARMLAND_INDUSTRIES } from '@shared/domain/industries'

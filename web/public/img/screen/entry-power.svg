@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 84 84">
+  <!-- 电力入口:闪电圆环 + "电力"(对齐老版 images/index/eletricity_icon.png) -->
+  <!-- 外圈(带缺口的圆环) -->
+  <path d="M42 4 A38 38 0 1 1 41.9 4" fill="none" stroke="#3fbfae" stroke-width="4.5"/>
+  <!-- 闪电(贯穿圆环) -->
+  <path d="M48 6 L28 44 L40 44 L34 78 L58 34 L45 34 L52 6 Z" fill="#3fbfae" stroke="#e8f6f0" stroke-width="1.5"/>
+  <!-- 电力二字 -->
+  <g fill="#e8574f">
+    <text x="26" y="52" font-size="20" font-weight="700" font-family="'Microsoft YaHei', sans-serif" paint-order="stroke" stroke="#0b2b26" stroke-width="3">电力</text>
+  </g>
+</svg>

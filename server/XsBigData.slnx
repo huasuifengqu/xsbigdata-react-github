@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="XsBigData.Api/XsBigData.Api.csproj" />
+  <Project Path="XsBigData.Api.Tests/XsBigData.Api.Tests.csproj" />
+</Solution>

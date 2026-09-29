@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 84">
+  <!-- 设备信息入口:显示器 + 温湿度计(对齐老版 images/index/device_icon.png) -->
+  <g fill="none" stroke="#3fbfae" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+    <!-- 显示器外壳(圆角横矩形) -->
+    <rect x="4" y="4" width="88" height="64" rx="8"/>
+    <!-- 底座 -->
+    <path d="M38 76 L58 76"/>
+    <path d="M48 68 L48 76"/>
+  </g>
+  <g fill="#3fbfae">
+    <!-- 太阳(左上) -->
+    <circle cx="34" cy="34" r="9"/>
+    <g stroke="#3fbfae" stroke-width="3.5" stroke-linecap="round">
+      <path d="M34 19 L34 23"/>
+      <path d="M34 45 L34 49"/>
+      <path d="M19 34 L23 34"/>
+      <path d="M45 34 L49 34"/>
+      <path d="M23.5 23.5 L26.5 26.5"/>
+      <path d="M41.5 41.5 L44.5 44.5"/>
+      <path d="M23.5 44.5 L26.5 41.5"/>
+    </g>
+    <!-- 温度计(右,叠在太阳前) -->
+    <path d="M62 22 A9 9 0 0 1 71 31 L71 46 A10 10 0 1 1 53 46 L53 31 A9 9 0 0 1 62 22 Z"/>
+    <rect x="60" y="24" width="4" height="26" rx="2" fill="#0b2b26"/>
+    <circle cx="62" cy="52" r="5" fill="#0b2b26"/>
+  </g>
+</svg>

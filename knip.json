@@ -1,0 +1,27 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": [
+        "scripts/*.mjs"
+      ],
+      "ignoreDependencies": [
+        "@tanstack/react-query",
+        "antd",
+        "dayjs",
+        "react-router",
+        "valibot"
+      ]
+    },
+    "web": {},
+    "portal": {}
+  },
+  "ignore": [
+    "shared/src/api/contracts/**",
+    "web/src/api/request-align.ts",
+    "portal/src/api/request-align.ts",
+    "scripts/__fixtures__/**",
+    "shared/src/api/request-align.ts"
+  ],
+  "ignoreExportsUsedInFile": true
+}

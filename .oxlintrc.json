@@ -1,0 +1,59 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // 分工口径:zones 拓扑/import 排序/裸 fetch 闸等结构性约束由 scripts/check-lint-boundaries.mjs
+  // 承接(ESLint 整体退役后它是那批约束的唯一载体),本文件只承担 oxlint 原生能力面:
+  // 正确性 recommended + react-hooks(exhaustive-deps/unsupported-syntax 是编译器 bailout 信号)
+  // + jsx-a11y + import 面正确性(排序除外——oxlint 未移植 order,由守卫脚本补)。
+  // correctness 类别全开即 recommended 语义(oxlint 不支持 extends 共享配置,用 categories 表达)
+  "plugins": [
+    "react",
+    "react-hooks",
+    "jsx-a11y",
+    "import",
+    "typescript",
+    "unicorn",
+    "promise",
+    "node"
+  ],
+  "categories": {
+    "correctness": "error"
+  },
+  "globals": {},
+  "env": { "browser": true },
+  "ignorePatterns": [
+    "dist/**",
+    "coverage/**",
+    ".claude/**",
+    "server/**",
+    // 契约产物入库勿手改(R1):生成文本就是断言对象,不进 lint 射程
+    "shared/src/api/contracts/**",
+    // 契约生成器的逐字节基线:产物文本就是断言对象,不能被 lint/改写规则经手
+    "scripts/__fixtures__/**"
+  ],
+  "rules": {
+    // 这两条是 React Compiler 生效的前置门禁(bailout 信号),error 不许 warn
+    "react-hooks/exhaustive-deps": "error",
+    "react-hooks/unsupported-syntax": "error",
+    // 类型感知档(`npm run lint:type-aware`)只启用这三条,选项逐参镜像自切换前的
+    // recommendedTypeChecked 基线;strict 档的 require-array-sort-compare /
+    // restrict-template-expressions / no-meaningless-void-operator 本仓从未启用,保持 off
+    "typescript/no-floating-promises": ["error", { "ignoreVoid": true, "ignoreIIFE": true }],
+    "typescript/no-misused-promises": [
+      "error",
+      { "checksVoidReturn": { "attributes": false, "arguments": true, "returns": true } }
+    ],
+    "typescript/await-thenable": "error",
+    "typescript/no-meaningless-void-operator": "off",
+    "typescript/require-array-sort-compare": "off",
+    "typescript/restrict-template-expressions": "off",
+    // 以下为 oxlint correctness 类别里比切换前基线更严/口径不同的风格项:切换时先关到零分歧。
+    // 关掉只表示启用它会一次引入一大批风格改动,不代表这几条该永久关闭
+    "unicorn/no-useless-spread": "off",
+    "unicorn/prefer-string-starts-ends-with": "off",
+    "no-unused-expressions": "off",
+    "jsx-a11y/prefer-tag-over-role": "off",
+    // strict 档规则,切换前 recommended 基线未开:hover 预览(onMouseEnter/Leave)挂在大屏 img 上
+    // 属纯视觉通道,点击语义由外层 button+keyActivator 承载(IndustryScreen.HoverImg 实证),先关到零分歧
+    "jsx-a11y/no-noninteractive-element-interactions": "off"
+  }
+}

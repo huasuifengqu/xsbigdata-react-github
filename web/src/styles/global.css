@@ -1,0 +1,21 @@
+/* 全局基础样式(antd 运行时注入样式前的静态兜底层):
+   - body 底色按 html[data-theme] 预置(明 #f4f7f3 / 暗 #141a16),填 CSS-in-JS
+     首次注入前的空窗;html 底色与 colorScheme 由 public/theme-init.js 同步设置(防白闪);
+   - 组件主题色仍由 ConfigProvider token 下发(theme/index.tsx),此处不做组件样式。 */
+body {
+  margin: 0;
+  background-color: #f4f7f3;
+}
+
+html[data-theme='dark'] body {
+  background-color: #141a16;
+}
+
+/* 大屏右上返回按钮悬停放大(ScreenLayout 迁移自 MUI sx &:hover) */
+.screen-return-img {
+  transition: transform 0.15s;
+}
+
+.screen-return-img:hover {
+  transform: scale(1.1);
+}

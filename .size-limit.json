@@ -1,0 +1,38 @@
+[
+  {
+    "name": "web entry (gzip)",
+    "path": "web/dist/assets/index-*.js",
+    "limit": "160 kB",
+    "gzip": true
+  },
+  {
+    "name": "portal entry (gzip)",
+    "path": "portal/dist/assets/index-*.js",
+    "limit": "80 kB",
+    "gzip": true
+  },
+  {
+    "name": "web vendor-react (gzip)",
+    "path": "web/dist/assets/vendor-react-*.js",
+    "limit": "110 kB",
+    "gzip": true
+  },
+  {
+    "name": "portal vendor-react (gzip)",
+    "path": "portal/dist/assets/vendor-react-*.js",
+    "limit": "110 kB",
+    "gzip": true
+  },
+  {
+    "name": "web vendor-antd (gzip)",
+    "path": "web/dist/assets/vendor-antd-*.js",
+    "limit": "340 kB",
+    "gzip": true
+  },
+  {
+    "name": "web vendor-echarts (gzip)",
+    "path": "web/dist/assets/vendor-echarts-*.js",
+    "limit": "250 kB",
+    "gzip": true
+  }
+]

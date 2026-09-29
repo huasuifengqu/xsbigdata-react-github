@@ -1,0 +1,706 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "XsBigData 契约夹具",
+    "version": "1.0.0"
+  },
+  "description": "scripts/gen-contracts.test.mjs 的输入。形状取自后端真实文档的几个代表面（信封、枚举、日期时间、数字保守联合、record、可空档），另加一组 Render* 条目把类型层的每条渲染规则各钉一档。后端契约文档管线换了口径时先更新这份夹具。",
+  "paths": {
+    "/api/plots": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePlotList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/plots/{id}": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePlotDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseSaveReceipt"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/plots/{id}/export": {
+      "post": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/announcement": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseAnnouncement"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/summary": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseHomeSummary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/attachments/{id}": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ReviewState": {
+        "enum": [
+          "draft",
+          "approving",
+          "approved",
+          "rejected"
+        ],
+        "type": "string"
+      },
+      "ActorKind": {
+        "enum": [
+          "system",
+          "employee"
+        ],
+        "type": "string"
+      },
+      "Actor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "显示名"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ActorKind"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind"
+        ]
+      },
+      "DocumentPage": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "label": {
+            "type": "string",
+            "nullable": true,
+            "description": "页签名，未命名时为 null"
+          },
+          "signers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Actor"
+            }
+          }
+        },
+        "required": [
+          "index",
+          "label",
+          "signers"
+        ]
+      },
+      "HomeStats": {
+        "type": "object",
+        "properties": {
+          "documentCount": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "openCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "byCategory": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        },
+        "required": [
+          "documentCount",
+          "openCount",
+          "byCategory"
+        ]
+      },
+      "HomeSummary": {
+        "type": "object",
+        "properties": {
+          "stats": {
+            "$ref": "#/components/schemas/HomeStats"
+          },
+          "recentDocuments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlotBrief"
+            }
+          },
+          "generatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "stats",
+          "recentDocuments",
+          "generatedAt"
+        ]
+      },
+      "Announcement": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "公告正文"
+          },
+          "publisher": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "pinned": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "text",
+          "publisher",
+          "pinned"
+        ]
+      },
+      "SaveReceipt": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "savedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "savedAt"
+        ]
+      },
+      "ApiResponseDocumentList": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DocumentList"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "失败文案；成功时为 null"
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "code"
+        ]
+      },
+      "ApiResponseDocumentDetail": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DocumentDetail"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "code"
+        ]
+      },
+      "ApiResponseAnnouncement": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Announcement"
+              }
+            ]
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message"
+        ]
+      },
+      "ApiResponseHomeSummary": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/HomeSummary"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message"
+        ]
+      },
+      "ApiResponseSaveReceipt": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/SaveReceipt"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message"
+        ]
+      },
+      "RenderApTrue": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "RenderApEmptyObj": {
+        "type": "object",
+        "additionalProperties": {}
+      },
+      "RenderApFalse": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "RenderBareObject": {
+        "type": "object"
+      },
+      "RenderNoType": {},
+      "RenderNoTypeWithProps": {
+        "properties": {
+          "a": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "a"
+        ]
+      },
+      "RenderBoolean": {
+        "type": "boolean"
+      },
+      "RenderNestedArray": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "RenderUnionScalars": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "RenderNullableUnionBase": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "nullable": true
+      },
+      "RenderIntersection": {
+        "type": "object",
+        "properties": {
+          "a": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": {
+          "type": "number"
+        },
+        "required": [
+          "a"
+        ]
+      },
+      "RenderHyphenKey": {
+        "type": "object",
+        "properties": {
+          "x-total": {
+            "type": "number"
+          }
+        }
+      },
+      "RenderConst": {
+        "const": "fixed",
+        "type": "string"
+      },
+      "RenderNullableArray": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "nullable": true
+      },
+      "RenderArrayOfUnionItems": {
+        "type": "array",
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "RenderArrayOfIntersectionItems": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "a": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": {
+            "type": "number"
+          },
+          "required": [
+            "a"
+          ]
+        }
+      },
+      "RenderEnumNullable": {
+        "enum": [
+          "a",
+          "b"
+        ],
+        "type": "string",
+        "nullable": true
+      },
+      "RenderTagOrder": {
+        "type": "string",
+        "title": "标题",
+        "summary": "摘要",
+        "format": "uuid",
+        "deprecated": true,
+        "description": "描述",
+        "default": "",
+        "example": 1
+      },
+      "RenderMultilineTitle": {
+        "type": "string",
+        "title": "首行\n次行"
+      },
+      "ApiResponsePlotList": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PlotList"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message"
+        ]
+      },
+      "ApiResponsePlotDetail": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PlotDetail"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "success",
+          "data",
+          "message"
+        ]
+      },
+      "PlotList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlotDetail"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ]
+      },
+      "PlotDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "标题\n第二行说明保持原样换行"
+          },
+          "category": {
+            "$ref": "#/components/schemas/PlotCategory"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ReviewState"
+          },
+          "revision": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentPage"
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "meta": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "ccRecipients": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Actor"
+            }
+          },
+          "flagsByStep": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "x",
+                  "y"
+                ]
+              }
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "category",
+          "state",
+          "revision",
+          "createdAt",
+          "pages",
+          "notes",
+          "meta",
+          "ccRecipients",
+          "flagsByStep"
+        ]
+      },
+      "PlotBrief": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PlotCategory"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "state"
+        ]
+      },
+      "PlotCategory": {
+        "enum": [
+          "official",
+          "workOrder12345"
+        ],
+        "type": "string",
+        "description": "类别码:由后端枚举经 JsonStringEnumConverter 序列化而来"
+      }
+    }
+  }
+}

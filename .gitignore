@@ -1,0 +1,24 @@
+# 依赖与构建产物
+node_modules/
+dist/
+*.tsbuildinfo
+
+# 日志
+*.log
+npm-debug.log*
+
+# 环境覆盖(本机联调地址等)
+.env.local
+.env.*.local
+
+# 编辑器
+.vscode/
+.idea/
+_shots/
+
+# 后端(.NET)构建产物与发布产物(wwwroot 由 scripts/publish.ps1 生成,运行时上传目录按需创建)
+server/**/bin/
+server/**/obj/
+server/**/*.user
+server/**/TestResults/
+server/XsBigData.Api/wwwroot/

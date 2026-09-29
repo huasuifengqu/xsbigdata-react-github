@@ -1,0 +1,38 @@
+{
+  // 生产环境配置模板(审查 2026-09-08 D-4/D-9/D-18):复制为 appsettings.Production.json
+  // (该文件名已被 .gitignore 忽略,不会入库)后填写占位符。
+  // 安全审查 L-6(2026-09-10):AllowedHosts 的占位符能通过 fail-fast 校验,但会拒绝所有
+  // 真实 Host(服务拒答)——务必替换为实际主机名/IP,不要带占位符直接部署!
+  "AllowedHosts": "请填写实际访问主机名或IP;分号分隔",
+  "ConnectionStrings": {
+    // 口径:业务时间戳为北京时间墙钟(见 Infrastructure/BeijingClock),会话时区保持一致
+    "Default": "Host=<PG主机>;Port=5432;Database=xsbigdata;Username=<运行账号>;Password=<强密码>;Timezone=Asia/Shanghai"
+  },
+  "Database": {
+    // 审查 D-4:生产关闭自动迁移,由运维在发布窗口脱机执行 dotnet ef database update,
+    // 运行期账号仅需 DML 与分区维护所需权限(变更记录见文档)
+    "AutoMigrate": false
+  },
+  "Security": {
+    "EnforceProductionEnvironment": true
+  },
+  "Forwarded": {
+    // 安全审查 M-4(2026-09-10):二选一,缺省启动即失败——
+    // 反代部署:填代理 IP/CIDR(本机 Nginx 填 "127.0.0.1",多跳再加内部网段);
+    // 无代理直连:仅置 "AllowNoProxy": true 并删除本注释上下两行数组
+    "KnownProxies": [ "127.0.0.1" ],
+    "KnownNetworks": [],
+    "AllowNoProxy": false
+  },
+  "Authentication": {
+    "CookieSecure": "Always",
+    "RequireHttps": true,
+    "UseHsts": true
+  },
+  "XsBigData": {
+    // 安全审查 H-7(2026-09-10):生产必填。未配置且 admin 未完成首设时启动即失败
+    // (DbSeeder fail-fast——旧模板注释宣称的兜底此前并不存在,现已真实落地)。
+    // 占位符必须整串替换为强密码:照抄占位符等于把 admin 密码设为这条公开可见的提示文本
+    "BootstrapAdminPassword": "__REPLACE_ME_BOOTSTRAP_PASSWORD__"
+  }
+}
