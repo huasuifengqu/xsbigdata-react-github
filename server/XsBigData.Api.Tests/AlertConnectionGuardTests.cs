@@ -27,7 +27,7 @@ public class AlertConnectionGuardTests(ServerFixture fixture)
         var user = new XsBigData.Api.Domain.Identity.User
         {
             Username = $"conn-{Guid.NewGuid():N}"[..20],
-            PasswordHash = "bcrypt-placeholder",
+            PasswordHash = "argon2id-placeholder",
             DisplayName = "连接测试",
             SecurityStamp = AuthSession.NewStamp(),
             State = active,

@@ -159,7 +159,7 @@ public class AuthFlowIntegrationTests(ServerFixture fixture)
             var user = new User
             {
                 Username = $"orig-{Guid.NewGuid():N}"[..20],
-                PasswordHash = "bcrypt-placeholder",
+                PasswordHash = "argon2id-placeholder",
                 DisplayName = "orig",
                 SecurityStamp = AuthSession.NewStamp(),
             };

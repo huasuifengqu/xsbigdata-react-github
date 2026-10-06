@@ -42,6 +42,19 @@ var isContractGen = builder.Configuration["XS_CONTRACT_GEN"] == "1";
 if (isContractGen)
     Console.WriteLine("契约生成模式:迁移/种子、后台服务与监听均已短路");
 
+// 口令哈希参数定型(Argon2id,密码方案批次 1):默认档 m=64MiB/t=3/p=1(OWASP 推荐档);
+// XsBigData:Argon2:MemoryKiB/TimeCost 有值即钳位定型(集成测试以 8192/1 降参跑真实算法路径,
+// 生产不配置即默认档)。必须留在 builder 阶段:MapXxxEndpoints 触发端点类初始化时即派生
+// DummyHash(恒时兜底哈希),晚于它定型会造成兜底哈希与真实哈希参数档不一致
+var argon2MemoryKiB = builder.Configuration.GetValue("XsBigData:Argon2:MemoryKiB", 0);
+var argon2TimeCost = builder.Configuration.GetValue("XsBigData:Argon2:TimeCost", 0);
+if (argon2MemoryKiB > 0 || argon2TimeCost > 0)
+{
+    PasswordHasher.Configure(
+        argon2MemoryKiB > 0 ? argon2MemoryKiB : 65_536,
+        argon2TimeCost > 0 ? argon2TimeCost : 3);
+}
+
 // 手工产文档需要宿主启动一次(端点数据源在启动时才装配):只给回环 + 端口 0(OS 临时口),
 // 不可外连、存活一瞬(StartAsync → 产文档 → StopAsync);构建期工具路径(主路径)在宿主启动前
 // 就被工具中止,连这一瞬的绑定都不会发生。正常模式不在此设监听地址(保持既有默认行为)
@@ -592,6 +605,13 @@ app.Use(async (ctx, next) =>
 
     await next();
 });
+
+// 口令派生并发闸(密码方案批次 1):Argon2id 单次派生峰值占 64MiB,无界并发即 OOM 向量——
+// 登录/注册/改密/初始化/关二步验密/管理员重置口令 8 条派生路径全在闸上(清单见
+// PasswordDerivationGate.IsDerivationRequest),并发 4 ≈ 峰值 +256MiB;超额请求排队 5s,
+// 仍未等到位子即回 429 + Retry-After。挂在幂等键闸之前:被闸挡下的请求没有进入业务,
+// 不应消费幂等键(429 是"稍后重试",不是"已受理")
+app.UsePasswordDerivationGate(concurrency: 4, maxInFlight: 100);
 
 // 幂等键闸(R6):位置在 CSRF 校验/认证/授权/限流之后、端点之前——防伪不合法的请求
 // 不占键,无权限的请求回 401/403 轮不到幂等键说话;按端点元数据逐个认领,

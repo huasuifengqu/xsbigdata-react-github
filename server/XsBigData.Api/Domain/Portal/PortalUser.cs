@@ -29,7 +29,8 @@ public enum PortalUserStatus
 /// <summary>
 /// 门户注册用户(源表 ws_customer_login,46 行;方案 §4.2:与管理端 users 表彻底分家——
 /// 独立表 + 独立 Cookie 方案 XS.Portal.Auth,绝不并入管理端账号体系)。
-/// 密码 BCrypt 哈希(PasswordHasher 统一入口);老库明文在 Migrator 一次性导入时换算为哈希,原密码继续可用。
+/// 密码 Argon2id 哈希(PasswordHasher 统一入口);历史格式的存量口令在 ResetLegacyPasswordHashes
+/// 迁移中批量置空重置,旧口令自迁移起一律失效。
 /// </summary>
 public class PortalUser
 {
@@ -38,8 +39,9 @@ public class PortalUser
     /// <summary>登录名。</summary>
     public required string LoginName { get; set; }
 
-    /// <summary>BCrypt 哈希,永不回传。</summary>
-    public required string PasswordHash { get; set; }
+    /// <summary>Argon2id 哈希($argon2id$ PHC 串),永不回传;null = 已被批量重置
+    /// (见 ResetLegacyPasswordHashes 迁移),重置后原口令失效,须管理员重新设置。</summary>
+    public required string? PasswordHash { get; set; }
 
     /// <summary>安全戳:改密时轮换,用于吊销此前签发的门户 Cookie。</summary>
     public string SecurityStamp { get; set; } = Guid.NewGuid().ToString("N");

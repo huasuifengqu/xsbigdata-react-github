@@ -191,7 +191,7 @@ public class TwoFactorService(
         if (user is null)
             return (false, "用户不存在");
 
-        if (user.PasswordHash is null || !BCrypt.Net.BCrypt.Verify(password ?? "", user.PasswordHash)
+        if (user.PasswordHash is null || !PasswordHasher.Verify(password ?? "", user.PasswordHash)
             || user.TwoFactorSecret is null)
             return (false, "密码不正确或两步验证未开启");
 

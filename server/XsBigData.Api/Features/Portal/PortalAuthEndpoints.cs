@@ -240,8 +240,9 @@ public static class PortalAuthEndpoints
 
         var user = await db.PortalUsers.AsNoTracking().FirstOrDefaultAsync(u => u.LoginName == req.LoginName, ct);
 
-        // 恒定时间:账号不存在也执行等价 BCrypt 计算(对齐 AuthEndpoints)
-        var verified = BCrypt.Net.BCrypt.Verify(req.Password, user?.PasswordHash ?? DummyHash);
+        // 恒定时间:账号不存在也执行等价 Argon2id 计算(对齐 AuthEndpoints;哈希被重置为
+        // null 的存量账号走同一兜底,不构成可枚举的差异)
+        var verified = PasswordHasher.Verify(req.Password, user?.PasswordHash ?? DummyHash);
         if (user is null || !verified)
         {
             await loginGuard.RecordFailureAsync(LoginAttemptGuard.RealmPortal, req.LoginName, ip, ct);
@@ -356,7 +357,8 @@ public static class PortalAuthEndpoints
             return Results.Unauthorized();
         }
 
-        if (!BCrypt.Net.BCrypt.Verify(req.OldPassword, user.PasswordHash))
+        // 哈希为 null = 口令已被批量重置(见 ResetLegacyPasswordHashes 迁移),与密码错同文案
+        if (user.PasswordHash is null || !PasswordHasher.Verify(req.OldPassword, user.PasswordHash))
         {
             return Results.Ok(ApiResult.Fail("原密码不正确"));
         }

@@ -2554,7 +2554,6 @@ namespace XsBigData.Api.Migrations
                         .HasColumnName("mobile_phone");
 
                     b.Property<string>("PasswordHash")
-                        .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("password_hash");
 

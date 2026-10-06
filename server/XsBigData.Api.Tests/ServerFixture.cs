@@ -47,6 +47,10 @@ public sealed class ServerFixture : IAsyncLifetime
             b.UseSetting("RateLimiting:PortalAuthPermitLimit", "500");
             // 同款:auth-login 档(默认 30/分/IP)被管理端登录/二步验证用例的高密度打点打满
             b.UseSetting("RateLimiting:AuthLoginPermitLimit", "500");
+            // Argon2 降参(密码方案批次 1):生产默认档单次派生约 190ms,压到 8MiB/1 遍(约 5-10ms),
+            // 仍走真实算法路径——参数钳位下限由 PasswordHasher.Configure 保证,串内自洽
+            b.UseSetting("XsBigData:Argon2:MemoryKiB", "8192");
+            b.UseSetting("XsBigData:Argon2:TimeCost", "1");
             // 启动期迁移走默认 true;生产降权/AllowedHosts/Forwarded 校验均在 Development 豁免
         });
         // 首次拉起即完成迁移+种子(管理员带 bootstrap 口令入库,可直接登录)
@@ -137,6 +141,9 @@ public sealed class ServerFixture : IAsyncLifetime
             b.UseSetting("ConnectionStrings:Default", fixture.ConnectionString);
             b.UseSetting("XsBigData:BootstrapAdminPassword", AdminPassword);
             b.UseSetting("RateLimiting:PortalAuthPermitLimit", "500");
+            // Argon2 降参同主 Host(门户 Host 也要跑登录/注册的口令派生)
+            b.UseSetting("XsBigData:Argon2:MemoryKiB", "8192");
+            b.UseSetting("XsBigData:Argon2:TimeCost", "1");
         });
 
     /// <summary>门户写桶预算闸:/my/*、/api/portal/expert/*、/api/portal/attachments 计数,</summary>

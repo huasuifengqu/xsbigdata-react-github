@@ -3,7 +3,7 @@ using System.ComponentModel.DataAnnotations;
 namespace XsBigData.Api.Domain.Identity;
 
 /// <summary>
-/// 用户账号。密码仅存 BCrypt 哈希(替代老系统 MD5+盐与明文回退比对的教训)。
+/// 用户账号。密码仅存 Argon2id 哈希(内存困难型 KDF,统一走 PasswordHasher)。
 /// 去租户化指不含单位/公司归属字段;UserBases 是授权数据(可访问哪些基地),非租户归属。
 /// </summary>
 public class User
@@ -12,7 +12,9 @@ public class User
 
     public required string Username { get; set; }
 
-    /// <summary>BCrypt 哈希;null = 尚未初始化(bootstrap admin 待首次设置密码,见 AuthEndpoints.Setup)。</summary>
+    /// <summary>Argon2id 哈希($argon2id$ PHC 串);null = 尚未初始化或已被重置
+    /// (bootstrap admin 待首次设置密码,见 AuthEndpoints.Setup;存量哈希批量重置见
+    /// ResetLegacyPasswordHashes 迁移)。</summary>
     public required string? PasswordHash { get; set; }
 
     public required string DisplayName { get; set; }

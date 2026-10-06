@@ -16,9 +16,9 @@ namespace XsBigData.Api.Features.Auth;
 public static class AuthEndpoints
 {
     /// <summary>
-    /// 恒定时间兜底哈希(原报告第 4 条):用户不存在时也对其跑一次等价 BCrypt 计算,
+    /// 恒定时间兜底哈希(原报告第 4 条):用户不存在时也对其跑一次等价 Argon2id 计算,
     /// 避免「用户不存在即短路」造成响应时间差,进而被用来探测用户名是否存在。
-    /// 走 <see cref="PasswordHasher"/> 与真实密码同一 workFactor,保证两类失败耗时一致;
+    /// 走 <see cref="PasswordHasher"/> 与真实密码同一套参数档,保证两类失败耗时一致;
     /// 静态字段在启动期(首次调用 MapAuthEndpoints 时)完成初始化,不占首次请求耗时。
     /// </summary>
     private static readonly string DummyHash = PasswordHasher.Hash("xsbigdata-timing-equalizer");
@@ -203,8 +203,8 @@ public static class AuthEndpoints
             return Results.Ok(ApiResponse<LoginResult>.Fail("管理员尚未设置密码,请先完成首次初始化"));
         }
 
-        // 恒定时间:无论账号是否存在/停用,都执行一次等价 BCrypt 计算,消除用户名可枚举的时间差
-        var verified = BCrypt.Net.BCrypt.Verify(req.Password, user?.PasswordHash ?? DummyHash);
+        // 恒定时间:无论账号是否存在/停用,都执行一次等价 Argon2id 计算,消除用户名可枚举的时间差
+        var verified = PasswordHasher.Verify(req.Password, user?.PasswordHash ?? DummyHash);
         if (user is not { State: true } || !verified)
         {
             await loginGuard.RecordFailureAsync(LoginAttemptGuard.RealmManagement, req.Username, ip, ct);
@@ -330,7 +330,7 @@ public static class AuthEndpoints
             return Results.Unauthorized();
         }
 
-        if (!BCrypt.Net.BCrypt.Verify(req.OldPassword, user.PasswordHash))
+        if (!PasswordHasher.Verify(req.OldPassword, user.PasswordHash))
         {
             return Results.Ok(ApiResult.Fail("原密码不正确"));
         }
