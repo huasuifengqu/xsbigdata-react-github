@@ -1,6 +1,5 @@
 import { Spin } from 'antd'
 import { Suspense, type ReactNode } from 'react'
-import { useRouteError } from 'react-router'
 
 /** 探测/懒加载期间的整屏等待(双端共用,R5-2 收编)。 */
 export function Splash() {
@@ -24,9 +23,12 @@ export function LazySuspense({ children }: { children: ReactNode }) {
 }
 
 /** 路由级错误兜底(懒加载 chunk 失败给"刷新页面"出路,兼容版本更新场景)。
- * RouteError 收编后双端 chunk 失败自愈文案单点维护。 */
-export function RouteError() {
-  const error = useRouteError()
+ * RouteError 收编后双端 chunk 失败自愈文案单点维护。
+ * error 经 props 注入——TanStack Router 的 errorComponent 形态(1.170.41 无
+ * useRouteError hook,nkyoa 同款适配);error 可选是门户切换前的窗口期口径:
+ * 门户侧仍以无 props 的 errorElement 形态引用本组件,渲染期出错时落兜底文案,
+ * 门户路由批次(1c)切换后两端同形。 */
+export function RouteError({ error }: { error?: unknown }) {
   const message =
     error instanceof Error ? error.message : typeof error === 'string' ? error : '页面加载失败'
   const isChunkError = /Failed to fetch|Importing a module script failed|Loading chunk/i.test(

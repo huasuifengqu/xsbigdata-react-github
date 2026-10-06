@@ -1,8 +1,8 @@
 import { INDUSTRY_META, screenApi, type MapPoint } from '@/api/screen'
 import { screenKeys } from '@shared/api/queries'
 import { useQuery } from '@tanstack/react-query'
+import { useNavigate, useParams } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
 
 import { DetailCenterColumn } from './detail/centerColumn'
 import { CameraDialog, ValveDialog } from './detail/dialogs'
@@ -30,13 +30,15 @@ const FIT_RATIO_LIANGYOU = 0.78
  * 差异按产业条件渲染;各栏自取数(detail/ 子组件),chart option 构建在 lib/industryCharts 纯函数。
  */
 export function IndustryDetailScreen() {
-  const { type } = useParams()
+  // 页面由生产树 /screen/industry/$type 与测试即席树同形挂载,组件不与路由同文件,
+  // 用 strict:false 取全路由宽松参数形态(值仍是 $type 段的原始串)
+  const { type } = useParams({ strict: false })
   const industry = resolveIndustry(type)
   const navigate = useNavigate()
   const [tab, setTab] = useState<PointTabKey>('sensor')
 
   useEffect(() => {
-    if (!industry) void navigate('/screen/industry', { replace: true })
+    if (!industry) void navigate({ to: '/screen/industry', replace: true })
   }, [industry, navigate])
 
   if (!industry) return null

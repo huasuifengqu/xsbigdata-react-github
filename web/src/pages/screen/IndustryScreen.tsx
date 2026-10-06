@@ -11,10 +11,9 @@ import { screenKeys } from '@shared/api/queries'
 import { keyActivator } from '@shared/utils/a11y'
 
 import { useQuery } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
-
-import { useNavigate } from 'react-router'
 
 import { ChartBox, Centered, Panel } from './parts'
 
@@ -207,14 +206,14 @@ export function IndustryScreen() {
               src="/img/screen/entry-device.svg"
               alt="设备信息"
               title="设备信息大屏"
-              onClick={() => navigate('/screen/device')}
+              onClick={() => void navigate({ to: '/screen/device' })}
               style={{ height: '6.5vh', filter: 'drop-shadow(0 0 5px rgba(69,224,176,0.4))' }}
             />
             <HoverImg
               src="/img/screen/entry-power.svg"
               alt="综合用电"
               title="综合用电大屏"
-              onClick={() => navigate('/screen/power')}
+              onClick={() => void navigate({ to: '/screen/power' })}
               style={{ height: '6.5vh', filter: 'drop-shadow(0 0 5px rgba(69,224,176,0.4))' }}
             />
           </div>
@@ -242,9 +241,11 @@ export function IndustryScreen() {
                 cursor: 'pointer',
               }}
               title={`${name}产业详情`}
-              onClick={() => void navigate(`/screen/industry/${code}`)}
+              onClick={() =>
+                void navigate({ to: '/screen/industry/$type', params: { type: code } })
+              }
               onKeyDown={keyActivator(() => {
-                void navigate(`/screen/industry/${code}`)
+                void navigate({ to: '/screen/industry/$type', params: { type: code } })
               })}
             >
               <HoverImg

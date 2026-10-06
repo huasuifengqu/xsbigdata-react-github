@@ -10,6 +10,7 @@ import {
 } from '@ant-design/icons'
 import { alertEventKeys } from '@shared/api/queries'
 import { useQueryClient } from '@tanstack/react-query'
+import { Outlet, useNavigate } from '@tanstack/react-router'
 import {
   Avatar,
   Badge,
@@ -23,8 +24,8 @@ import {
   theme as antdTheme,
 } from 'antd'
 import type { MenuProps } from 'antd'
+
 import { useEffect, useState } from 'react'
-import { Outlet, useNavigate } from 'react-router'
 
 import { devicesApi } from '../api/devices'
 import {
@@ -95,7 +96,7 @@ function AlertBell() {
           icon={<BellOutlined />}
           aria-label="告警记录"
           style={{ color: '#fff' }}
-          onClick={() => void navigate('/env/device/alert-event')}
+          onClick={() => void navigate({ to: '/env/device/alert-event' })}
         />
       </Badge>
     </Tooltip>

@@ -6,10 +6,10 @@ import { adminLoginSchema, type AdminLoginForm } from '@shared/schema/auth'
 import { AltchaField } from '@shared/components/AltchaField'
 import { safeRedirect } from '@shared/effects/sessionRedirect'
 import { useQuery } from '@tanstack/react-query'
+import { useLocation, useNavigate } from '@tanstack/react-router'
 import { Alert, Button, Card, Flex, Grid, Input, Typography } from 'antd'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
-import { Navigate, useNavigate, useSearchParams } from 'react-router'
 import { authApi } from '../../api/auth'
 import { useAuthActions } from '../../hooks/useAuthActions'
 import { useAuthStore } from '../../stores/auth'
@@ -17,7 +17,10 @@ import { useAuthStore } from '../../stores/auth'
 /** 管理端登录页:首次运行(required)自动转 /setup;成功后回跳 redirect 或首个可见菜单页。 */
 export function LoginPage() {
   const navigate = useNavigate()
-  const [params] = useSearchParams()
+  const location = useLocation()
+  // search 临时内核:读原始查询串 searchStr(TanStack 的 location.search 是解析后
+  // 的对象,不能直接进 URLSearchParams),手工解析原样保留;schema 化另批处理
+  const params = useMemo(() => new URLSearchParams(location.searchStr), [location.searchStr])
   const { login } = useAuthActions()
   const navItems = useAuthStore((s) => s.navItems)
   const [error, setError] = useState<string | null>(null)
@@ -41,7 +44,7 @@ export function LoginPage() {
     retry: false,
   })
   useEffect(() => {
-    if (setupRequired) void navigate('/setup', { replace: true })
+    if (setupRequired) void navigate({ to: '/setup', replace: true })
   }, [setupRequired, navigate])
 
   // Controller 受控接线:register 直展在 antd 控件上不可用——antd Input 的 ref 是
@@ -60,7 +63,8 @@ export function LoginPage() {
     }
     try {
       await login(values.username, values.password, altchaPayload ?? undefined)
-      void navigate(safeRedirect(params.get('redirect')) ?? firstNavPath(navItems) ?? '/', {
+      void navigate({
+        to: safeRedirect(params.get('redirect')) ?? firstNavPath(navItems) ?? '/',
         replace: true,
       })
     } catch (e) {
@@ -72,7 +76,10 @@ export function LoginPage() {
     }
   })
 
-  if (setupRequired) return <Navigate to="/setup" replace />
+  // 首次运行转设置页:导航由上方 effect 落位,此处保证转场窗口不闪登录表单
+  // (旧 <Navigate> 的渲染形态同为 null;TanStack 的组件式 Navigate 以 props 对象
+  // 身份去重,转场异步窗口内会被每帧重渲染无限重启,弃用)
+  if (setupRequired) return null
 
   return (
     <div

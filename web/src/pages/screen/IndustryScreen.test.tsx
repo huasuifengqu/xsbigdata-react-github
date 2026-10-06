@@ -48,7 +48,7 @@ describe('产业大屏主页:挂载冒烟', () => {
   it('总览与天气数据齐备:五面板标题 + 主体分布读数 + 七产业入口出现在 DOM', async () => {
     screenMocks.screenOverview.mockResolvedValue(OVERVIEW)
 
-    renderScreenPage('/screen/industry', <IndustryScreen />)
+    await renderScreenPage('/screen/industry', <IndustryScreen />)
 
     // 经营主体分布读数(等待总览落定;滚动容器渲染两份内容,至少出现一次)
     expect((await screen.findAllByText('粮油(12)')).length).toBeGreaterThanOrEqual(1)
@@ -78,14 +78,14 @@ describe('产业大屏主页:挂载冒烟', () => {
     screenMocks.screenOverview.mockResolvedValue(OVERVIEW)
     screenMocks.weather.mockRejectedValueOnce(new Error('boom'))
 
-    renderScreenPage('/screen/industry', <IndustryScreen />)
+    await renderScreenPage('/screen/industry', <IndustryScreen />)
 
     expect(await screen.findByText('产业产量(吨)')).toBeTruthy()
     expect(screen.queryByText('移动5G+智慧农业')).toBeNull()
   })
 
   it('总览缺席:面板呈现空态,挂载不抛', async () => {
-    renderScreenPage('/screen/industry', <IndustryScreen />)
+    await renderScreenPage('/screen/industry', <IndustryScreen />)
 
     expect(await screen.findByText('农用地分布(亩)')).toBeTruthy()
     // 主体信息面板在数据缺席时保持加载占位

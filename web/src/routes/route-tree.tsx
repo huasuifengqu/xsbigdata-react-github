@@ -1,6 +1,7 @@
-import { Navigate, createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
+import { createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
 
 import { PERMS } from '../api/perms'
+import { useGuardRedirect } from '../hooks/useGuardRedirect'
 import { MainLayout } from '../layouts/MainLayout'
 import { ScreenLayout, ScreenTheme } from '../pages/screen/ScreenLayout'
 
@@ -53,10 +54,10 @@ import {
 } from './lazy-pages'
 
 // TanStack Router 侧的路由树(代码式路由,getParentRoute 链 + addChildren 手动装配;
-// 无生成产物,类型注册走文件尾的 Register 声明合并)。本文件自 routes/index.tsx 的
-// createBrowserRouter 树 1:1 转写而来,批次 1a 阶段不接线(main.tsx 仍挂旧 router,
-// 此刻是死代码);URL 一字不改的等价性由 route-tree.test.tsx 双树路径集合对账钉住,
-// 接线后本文件成为全仓路由字面量类型的唯一出处。
+// 无生成产物,类型注册走文件尾的 Register 声明合并)。本文件自旧 createBrowserRouter
+// 树(routes/index.tsx,已于批次 1b 接线日退役)1:1 转写而来,现挂 main.tsx,
+// 是全仓路由字面量类型的唯一出处;URL 一字不改由 route-tree.test.tsx 的路径清单
+// 快照常驻钉住。
 
 /** 应用根:统一懒加载 Suspense 边界在 AppRoot(实际页面由子路由渲染);
  * 渲染期异常(含懒加载 chunk 失败)由 errorComponent 就地接管——路由树内部的错误
@@ -113,10 +114,9 @@ const workbenchRoute = createRoute({
 // 页面级权限码守卫组:未授权直链落 404,与侧栏"未授权菜单不渲染"保持一致,
 // 直链不暴露页面存在性;越权数据访问仍由后端端点策略兜底。旧树把 path 挂在守卫
 // 节点上、由 index 子路由渲染页面;这里保持守卫为无 path 布局层、页面路径平移到
-// 页面路由(nkyoa 同款范式)。RequirePermission 是 Outlet 形态守卫(无权限渲染
-// Navigate 落 404、有权限渲染 Outlet),直接作布局组件,与旧树的
-// element: <RequirePermission/> 同构;组件此刻仍是 react-router 实现,1b 批次
-// 适配其内部。id 自业务路径尾段派生,唯一性由路径唯一性背书。
+// 页面路由(nkyoa 同款范式)。RequirePermission 是 Outlet 形态守卫(无权限经
+// useGuardRedirect effect 落 404、有权限渲染 Outlet),直接作布局组件,与旧树的
+// element: <RequirePermission/> 同构。id 自业务路径尾段派生,唯一性由路径唯一性背书。
 const withPerm = (permission: string, path: string) =>
   createRoute({
     getParentRoute: () => mainLayoutRoute,
@@ -336,11 +336,18 @@ const screenShellRoute = createRoute({
     </ScreenTheme>
   ),
 })
-// /screen 落产业大屏(旧树的原地 Navigate;TanStack 的 Navigate 语义一致)
+// /screen 落产业大屏(旧树的原地重定向):跳转经 useGuardRedirect effect 落位——
+// TanStack 的 <Navigate> 组件以 props 对象身份为去重基准,本路由在转场异步窗口内
+// 每帧重渲染都会构造新 props 而无限重启导航(守卫同款教训);等待窗口渲染 null,
+// 与旧 <Navigate> 的渲染形态一致。
+function ScreenIndexRedirect() {
+  useGuardRedirect('/screen/industry')
+  return null
+}
 const screenIndexRoute = createRoute({
   getParentRoute: () => screenShellRoute,
   path: '/screen',
-  component: () => <Navigate to="/screen/industry" replace />,
+  component: ScreenIndexRedirect,
 })
 const industryRoute = createRoute({
   getParentRoute: () => screenShellRoute,

@@ -5,6 +5,8 @@ import { THEME_KEY } from '@shared/effects/themeStorage'
 
 import { QueryClientProvider } from '@tanstack/react-query'
 
+import { RouterProvider } from '@tanstack/react-router'
+
 import 'dayjs/locale/zh-cn'
 
 import dayjs from 'dayjs'
@@ -13,11 +15,9 @@ import { StrictMode } from 'react'
 
 import { createRoot } from 'react-dom/client'
 
-import { RouterProvider } from 'react-router'
-
 import { ErrorBoundary } from './components/ErrorBoundary'
 
-import { router } from './routes'
+import { router } from './routes/route-tree'
 
 import { useThemeStore } from './stores/theme'
 

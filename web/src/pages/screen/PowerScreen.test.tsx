@@ -46,7 +46,7 @@ describe('综合用电大屏:挂载冒烟', () => {
   it('演示指标卡 + 五面板标题 + 报警表格读数出现在 DOM', async () => {
     screenMocks.powerAlarms.mockResolvedValue([ALARM_ROW])
 
-    renderScreenPage('/screen/power', <PowerScreen />)
+    await renderScreenPage('/screen/power', <PowerScreen />)
 
     // 老 BI 报警表格:表头 + 行读数(logTime 经 formatDate 落 YYYY-MM-DD),先等报警行落定
     expect(await screen.findByText('西山变')).toBeTruthy()
@@ -73,7 +73,7 @@ describe('综合用电大屏:挂载冒烟', () => {
   it('老 BI 报警接口失败:降级为错误提示,页面其余部分照常挂载', async () => {
     screenMocks.powerAlarms.mockRejectedValueOnce(new Error('boom'))
 
-    renderScreenPage('/screen/power', <PowerScreen />)
+    await renderScreenPage('/screen/power', <PowerScreen />)
 
     expect(await screen.findByText('老 BI 接口暂不可用,请稍后重试')).toBeTruthy()
     expect(screen.getByText('月度用电量(kWh)')).toBeTruthy()

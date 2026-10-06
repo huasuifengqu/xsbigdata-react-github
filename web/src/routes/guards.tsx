@@ -1,12 +1,14 @@
 import { firstNavPath } from '@shared/api/types'
 import { LazySuspense, Splash } from '@shared/components/routePrimitives'
+import { Outlet, useLocation } from '@tanstack/react-router'
 import { useEffect, type ReactNode } from 'react'
-import { Navigate, Outlet, useLocation } from 'react-router'
+
 import { useAuthActions } from '../hooks/useAuthActions'
+import { useGuardRedirect } from '../hooks/useGuardRedirect'
 import { useAuthStore } from '../stores/auth'
 
 // Splash/LazySuspense/RouteError 实现单点在 @shared/components/routePrimitives(R5-2 收编)
-// RouteError 供 routes/index 作 errorElement;LazySuspense/Splash 仅本文件内部使用,不再转出
+// RouteError 供 route-tree 作 errorComponent;LazySuspense/Splash 仅本文件内部使用,不再转出
 export { RouteError } from '@shared/components/routePrimitives'
 
 /** 路由根:统一懒加载 Suspense(实际页面由子路由渲染)。 */
@@ -21,6 +23,9 @@ export function AppRoot() {
 /**
  * 登录守卫:启动时探测一次 /api/auth/me(loaded 标记)。
  * 探测中渲染 Splash;未登录跳 /login(带 redirect);已登录渲染 Outlet。
+ * 跳转经 useGuardRedirect(effect 内按稳定目标串落位):TanStack 转场异步窗口内守卫
+ * 每帧重渲染,组件式 <Navigate> 以 props 对象身份为去重基准会被无限重启;等待窗口
+ * 渲染 null——受保护内容一帧都不落进未登录的渲染面(与旧 <Navigate> 渲染 null 同形)。
  */
 export function RequireAuth() {
   const me = useAuthStore((s) => s.me)
@@ -31,20 +36,27 @@ export function RequireAuth() {
   useEffect(() => {
     if (!loaded) {
       probe().catch(() => {
-        // 非网络类失败已由拦截器处置;此处仅保证 loaded 标记不被卡死(probe 内部 set)
+        // 非网络类失败已由拦截器处置;此处仅保证 loaded 标记不被卡死(probe 统一收口)
       })
     }
   }, [loaded, probe])
 
+  // redirect 组装用原始查询串 searchStr(带"?"前缀,空查询为空串)——TanStack 的
+  // location.search 是解析后的对象,不能直接拼 URL
+  // 已在登录页时判定必须收手:转场窗口里旧匹配会带着新地址(/login)重渲染,目标串
+  // 又嵌着当前地址,再跳就是把 /login 跳向自己——redirect 参数逐层套娃无限自跳
+  const loginTarget =
+    me || location.pathname === '/login'
+      ? null
+      : `/login?redirect=${encodeURIComponent(location.pathname + location.searchStr)}`
+  useGuardRedirect(loginTarget)
+
   if (!loaded) return <Splash />
-  if (!me) {
-    const redirect = encodeURIComponent(location.pathname + location.search)
-    return <Navigate to={`/login?redirect=${redirect}`} replace />
-  }
+  if (!me) return null
   return <Outlet />
 }
 
-/** 已登录用户访问登录页时直接回首页。 */
+/** 已登录用户访问登录页时直接回首页(跳转经 useGuardRedirect,等待窗口渲染 null)。 */
 export function IfAuthedToHome({ children }: { children: ReactNode }) {
   const me = useAuthStore((s) => s.me)
   const loaded = useAuthStore((s) => s.loaded)
@@ -54,23 +66,28 @@ export function IfAuthedToHome({ children }: { children: ReactNode }) {
     if (!loaded) probe().catch(() => {})
   }, [loaded, probe])
 
+  useGuardRedirect(me ? '/' : null)
   if (!loaded) return <Splash />
-  if (me) return <Navigate to="/" replace />
+  if (me) return null
   return <>{children}</>
 }
 
-/** 首页重定向:登录后默认落地"第一个可见菜单页";无可见菜单落 404(避免登录死循环)。 */
+/** 首页重定向:登录后默认落地"第一个可见菜单页";无可见菜单落 404(避免登录死循环)。
+ * 两种落点折算成单一目标串喂给 useGuardRedirect,机制与守卫同源。 */
 export function HomeRedirect() {
   const navItems = useAuthStore((s) => s.navItems)
-  const target = firstNavPath(navItems)
-  if (!target) return <Navigate to="/404" replace />
-  return <Navigate to={target} replace />
+  const target = firstNavPath(navItems) ?? '/404'
+  useGuardRedirect(target)
+  return null
 }
 
 /** 权限码守卫:无权限落 404——与侧栏"未授权菜单不渲染"保持一致,直链不暴露页面存在性。
- * 订阅 permissions 数组(动作函数引用恒定,订阅它不会在 me 变化时重渲染)。 */
+ * 订阅 permissions 数组(动作函数引用恒定,订阅它不会在 me 变化时重渲染)。
+ * 跳转经 useGuardRedirect(effect 落位),等待窗口渲染 null、不渲染子路由。 */
 export function RequirePermission({ permission }: { permission: string }) {
   const permissions = useAuthStore((s) => s.me?.permissions)
-  if (!permissions?.includes(permission)) return <Navigate to="/404" replace />
+  const allowed = permissions?.includes(permission) ?? false
+  useGuardRedirect(allowed ? null : '/404')
+  if (!allowed) return null
   return <Outlet />
 }

@@ -44,7 +44,7 @@ beforeEach(() => {
 })
 
 /** 详情页统一装配:控制权限放开,读数行/历史曲线/远程控制随数据齐出。 */
-function renderDetail(type: string, industryFallback?: ReactElement) {
+async function renderDetail(type: string, industryFallback?: ReactElement) {
   return renderScreenPage(`/screen/industry/${type}`, <IndustryDetailScreen />, {
     permissions: ['controller:control'],
     industryFallback,
@@ -53,7 +53,7 @@ function renderDetail(type: string, industryFallback?: ReactElement) {
 
 describe('产业详情大屏:七产业码挂载冒烟', () => {
   it('liangyou(粮油专用):双统计表 + 打点页签 + 历史曲线 + 远程控制齐出', async () => {
-    renderDetail('liangyou')
+    await renderDetail('liangyou')
 
     // 地图区未配置底图占位、环境统计行、历史曲线(默认选中传感器)各自落定
     expect(await screen.findByText('该产业暂未配置农田底图(可到 贴图标定 页配置)')).toBeTruthy()
@@ -72,7 +72,7 @@ describe('产业详情大屏:七产业码挂载冒烟', () => {
   })
 
   it('liangyou 切"无人农机"页签:整幅代登 iframe 挂载', async () => {
-    renderDetail('liangyou')
+    await renderDetail('liangyou')
     await screen.findByText('环境实时数据(近 24h)')
 
     await userEvent.click(screen.getByRole('button', { name: '无人农机' }))
@@ -81,7 +81,7 @@ describe('产业详情大屏:七产业码挂载冒烟', () => {
   })
 
   it('shucai(通用模板):读数表 + 品种产量预测,无设备状态/历史面板', async () => {
-    renderDetail('shucai')
+    await renderDetail('shucai')
 
     expect(await screen.findByText('土壤温度')).toBeTruthy()
     expect(await screen.findByText('泵控器')).toBeTruthy()
@@ -94,7 +94,7 @@ describe('产业详情大屏:七产业码挂载冒烟', () => {
   })
 
   it('chaguo(通用模板):挂载不抛,底图缺省占位可见', async () => {
-    renderDetail('chaguo')
+    await renderDetail('chaguo')
 
     expect(await screen.findByText('该产业暂未配置农田底图(可到 贴图标定 页配置)')).toBeTruthy()
     expect(screen.getByText('种植种类占比')).toBeTruthy()
@@ -102,7 +102,7 @@ describe('产业详情大屏:七产业码挂载冒烟', () => {
   })
 
   it('huahui(种业系):设备状态/报警月/历史曲线齐出,无产量预测', async () => {
-    renderDetail('huahui')
+    await renderDetail('huahui')
 
     expect(await screen.findByText('历史数据曲线')).toBeTruthy()
     expect(screen.getByText('土壤温度')).toBeTruthy()
@@ -113,7 +113,7 @@ describe('产业详情大屏:七产业码挂载冒烟', () => {
   })
 
   it('shuichan(种业系):左栏标题落"养殖种类占比"', async () => {
-    renderDetail('shuichan')
+    await renderDetail('shuichan')
 
     expect(await screen.findByText('养殖种类占比')).toBeTruthy()
     expect(await screen.findByText('土壤温度')).toBeTruthy()
@@ -121,7 +121,7 @@ describe('产业详情大屏:七产业码挂载冒烟', () => {
   })
 
   it('zhongye(种业系):读数行与历史曲线面板齐出', async () => {
-    renderDetail('zhongye')
+    await renderDetail('zhongye')
 
     expect(await screen.findByText('土壤温度')).toBeTruthy()
     expect(await screen.findByText('泵控器')).toBeTruthy()
@@ -129,7 +129,7 @@ describe('产业详情大屏:七产业码挂载冒烟', () => {
   })
 
   it('zhongcaoyao(种业系):设备状态与报警月统计挂载不抛', async () => {
-    renderDetail('zhongcaoyao')
+    await renderDetail('zhongcaoyao')
 
     expect(await screen.findByText('土壤温度')).toBeTruthy()
     expect(screen.getByText('设备状态统计')).toBeTruthy()
@@ -137,7 +137,7 @@ describe('产业详情大屏:七产业码挂载冒烟', () => {
   })
 
   it('非法产业码:重定向回产业大屏入口,详情不渲染', async () => {
-    renderDetail('buzhi', <div>产业入口占位</div>)
+    await renderDetail('buzhi', <div>产业入口占位</div>)
 
     expect(await screen.findByText('产业入口占位')).toBeTruthy()
     expect(screen.queryByText('土壤温度')).toBeNull()

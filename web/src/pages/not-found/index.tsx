@@ -1,5 +1,5 @@
+import { Link } from '@tanstack/react-router'
 import { Button, Flex, Typography } from 'antd'
-import { Link } from 'react-router'
 
 /** 404 兜底页。 */
 export function NotFoundPage() {

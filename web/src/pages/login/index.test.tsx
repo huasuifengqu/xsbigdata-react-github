@@ -1,8 +1,8 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { renderWithRouter } from '../../test/renderWithRouter'
 
 import { LoginPage } from './index'
 
@@ -44,15 +44,9 @@ vi.mock('../../hooks/useAuthActions', () => ({
   }),
 }))
 
-function renderPage() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
-    <MemoryRouter>
-      <QueryClientProvider client={client}>
-        <LoginPage />
-      </QueryClientProvider>
-    </MemoryRouter>,
-  )
+/** 登录页挂在 /login(页面读 search 的 redirect 参数与 useNavigate,需真实路由环境)。 */
+async function renderPage() {
+  return renderWithRouter(<LoginPage />, { path: '/login' })
 }
 
 async function submitForm() {
@@ -69,7 +63,7 @@ beforeEach(() => {
 describe('LoginPage 渐进人机验证', () => {
   it('登录失败后人机验证块出现', async () => {
     mocks.login.mockRejectedValueOnce(new Error('用户名或密码错误'))
-    renderPage()
+    await renderPage()
     await submitForm()
 
     await waitFor(() => expect(screen.getByText('人机验证')).toBeTruthy())
@@ -80,7 +74,7 @@ describe('LoginPage 渐进人机验证', () => {
     mocks.login
       .mockRejectedValueOnce(new Error('用户名或密码错误'))
       .mockResolvedValueOnce(undefined)
-    renderPage()
+    await renderPage()
     await submitForm()
     await waitFor(() => expect(screen.getByText('人机验证')).toBeTruthy())
 
@@ -94,7 +88,7 @@ describe('LoginPage 渐进人机验证', () => {
 
   it('验证未完成时再次提交被前端拦下,不发请求', async () => {
     mocks.login.mockRejectedValueOnce(new Error('用户名或密码错误'))
-    renderPage()
+    await renderPage()
     await submitForm()
     await waitFor(() => expect(screen.getByText('人机验证')).toBeTruthy())
 

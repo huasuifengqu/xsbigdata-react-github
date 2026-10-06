@@ -1,8 +1,8 @@
 import type { NavItem } from '@shared/api/types'
+import { useLocation, useNavigate } from '@tanstack/react-router'
 import { Menu } from 'antd'
 import type { MenuProps } from 'antd'
 import { useMemo } from 'react'
-import { useLocation, useNavigate } from 'react-router'
 import { menuIcon } from '../layouts/icons'
 
 /**
@@ -63,7 +63,7 @@ export function MenuList({ items }: { items: NavItem[] }) {
       selectedKeys={[pathname]}
       defaultOpenKeys={defaultOpenKeys}
       onClick={({ key }) => {
-        if (key !== pathname) void navigate(key)
+        if (key !== pathname) void navigate({ to: key })
       }}
       style={{ borderInlineEnd: 'none' }}
     />

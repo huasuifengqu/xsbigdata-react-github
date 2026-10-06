@@ -62,7 +62,7 @@ describe('设备信息大屏:挂载冒烟', () => {
       },
     ])
 
-    renderScreenPage('/screen/device', <DeviceInfoScreen />)
+    await renderScreenPage('/screen/device', <DeviceInfoScreen />)
 
     // 实时表读数先落定(依赖采集点选中 + 实时接口两跳):'本地远程'行被过滤,
     // 上报时间经 formatDateTime 落 YYYY-MM-DD HH:mm
@@ -83,7 +83,7 @@ describe('设备信息大屏:挂载冒烟', () => {
   it('实时数据接口失败:右栏降级为错误提示', async () => {
     screenMocks.realtime.mockRejectedValueOnce(new Error('boom'))
 
-    renderScreenPage('/screen/device', <DeviceInfoScreen />)
+    await renderScreenPage('/screen/device', <DeviceInfoScreen />)
 
     expect(await screen.findByText('农联网平台暂不可用,请稍后重试')).toBeTruthy()
     expect(screen.getByText('实时数据')).toBeTruthy()

@@ -1,8 +1,8 @@
 import { keyActivator } from '@shared/utils/a11y'
+import { Outlet, useRouter } from '@tanstack/react-router'
 import { ConfigProvider, theme as antdTheme } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import { useMemo, type ReactNode } from 'react'
-import { Outlet, useNavigate } from 'react-router'
 
 /**
  * 大屏深色主题(嵌套在管理端 XsTheme 内,仅 /screen/* 路由生效):
@@ -27,7 +27,10 @@ export function ScreenTheme({ children }: { children: ReactNode }) {
 
 /** 大屏布局壳(布局路由):满屏深色 + 顶部口号/回管理端 + 天气条;子屏经 Outlet 渲染。 */
 export function ScreenLayout() {
-  const navigate = useNavigate()
+  const router = useRouter()
+  // 返回上一级:TanStack 的 navigate 只认目标位置不收数字步数,
+  // 历史栈回退一页走 router.history.back()(语义同为浏览器历史栈弹出)
+  const goBack = () => router.history.back()
   return (
     <div
       style={{
@@ -66,10 +69,8 @@ export function ScreenLayout() {
         </span>
         <button
           type="button"
-          onClick={() => void navigate(-1)}
-          onKeyDown={keyActivator(() => {
-            void navigate(-1)
-          })}
+          onClick={goBack}
+          onKeyDown={keyActivator(goBack)}
           aria-label="返回上一级"
           title="返回上一级"
           style={{
