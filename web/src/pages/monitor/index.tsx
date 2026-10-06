@@ -270,8 +270,14 @@ export function MonitorPage() {
           confirmText={pendingCmd.on ? '确认开阀' : '确认关阀'}
           confirmColor={pendingCmd.on ? 'primary' : 'warning'}
           busy={sendCommand.isPending}
-          onClose={() => setPendingCmd(null)}
-          onConfirm={() => void sendCommand.mutateAsync({ id: pendingCmd.id, on: pendingCmd.on })}
+          error={sendCommand.isError ? apiErrorMessage(sendCommand.error) : null}
+          onClose={() => {
+            // 失败残留的错误态随弹窗关闭复位,避免下次打开串显上一条的旧错误
+            sendCommand.reset()
+            setPendingCmd(null)
+          }}
+          // mutate(非 mutateAsync):失败反馈走弹窗内错误 Alert(页面级 Alert 会被 Modal 遮挡),不产生逃逸 rejection
+          onConfirm={() => sendCommand.mutate({ id: pendingCmd.id, on: pendingCmd.on })}
         />
       )}
     </Flex>

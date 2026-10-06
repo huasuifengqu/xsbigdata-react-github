@@ -36,6 +36,7 @@ const userFormFields = [
     control: 'password',
     required: true,
     addOnly: true,
+    autoComplete: 'new-password',
     pattern: { re: PASSWORD_RULE, message: '密码至少 10 位,且同时包含字母和数字' },
   },
   { name: 'remark', label: '备注', control: 'textarea' },
@@ -275,8 +276,14 @@ export function UserListPage() {
           title="删除确认"
           message={`确认删除用户 ${deleteRow.username}?`}
           busy={removeUser.isPending}
-          onClose={() => setDeleteRow(null)}
-          onConfirm={() => void removeUser.mutateAsync(deleteRow.id)}
+          error={removeUser.isError ? apiErrorMessage(removeUser.error) : null}
+          onClose={() => {
+            // 失败残留的错误态随弹窗关闭复位,避免下次打开串显上一条的旧错误
+            removeUser.reset()
+            setDeleteRow(null)
+          }}
+          // mutate(非 mutateAsync):失败交由错误态驱动弹窗内 Alert,不产生逃逸 rejection
+          onConfirm={() => removeUser.mutate(deleteRow.id)}
         />
       )}
 
@@ -285,7 +292,7 @@ export function UserListPage() {
           row={resetPwdRow}
           saving={resetPwd.isPending}
           error={resetPwd.isError ? apiErrorMessage(resetPwd.error) : null}
-          onSubmit={(pwd) => void resetPwd.mutateAsync({ id: resetPwdRow.id, password: pwd })}
+          onSubmit={(pwd) => resetPwd.mutate({ id: resetPwdRow.id, password: pwd })}
           onClose={() => setResetPwdRow(null)}
         />
       )}
@@ -403,12 +410,17 @@ function RolesForm({
   user: UserRow
   onClose: () => void
 }) {
+  const queryClient = useQueryClient()
   const [selected, setSelected] = useState<number[]>(() =>
     roles.filter((r) => user.roles.includes(r.name)).map((r) => r.id),
   )
   const save = useMutation({
     mutationFn: () => adminApi.users.assignRoles(user.id, selected),
-    onSuccess: onClose,
+    onSuccess: () => {
+      onClose()
+      // 分配结果落在用户行的角色标签上,失效用户域缓存让列表即时回拉
+      void queryClient.invalidateQueries({ queryKey: userKeys.all })
+    },
   })
   return (
     <Flex vertical gap={16}>
@@ -477,10 +489,15 @@ function BasesForm({
   user: UserRow
   onClose: () => void
 }) {
+  const queryClient = useQueryClient()
   const [selected, setSelected] = useState<number[]>(current)
   const save = useMutation({
     mutationFn: () => adminApi.users.assignBases(user.id, selected),
-    onSuccess: onClose,
+    onSuccess: () => {
+      onClose()
+      // 归属结果落在用户行的基地标签上,失效用户域缓存让列表即时回拉
+      void queryClient.invalidateQueries({ queryKey: userKeys.all })
+    },
   })
   return (
     <Flex vertical gap={16}>

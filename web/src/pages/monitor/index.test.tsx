@@ -187,6 +187,26 @@ describe('监控中心:设备远程控制', () => {
     await waitFor(() => expect(mocks.valveCommand).toHaveBeenCalledWith(9, 'AC-CLOSE'))
   })
 
+  it('指令下发失败:确认弹窗内呈现错误且不关闭,可重试', async () => {
+    // 页面级 isError Alert 会被 Modal 遮挡,失败反馈必须落在弹窗内
+    mocks.valveCommand.mockRejectedValueOnce(new Error('boom'))
+    renderPage(<MonitorPage />, { permissions: ['controller:control'] })
+    await waitFor(() => expect(screen.getByText('泵控器')).toBeTruthy())
+
+    await userEvent.click(screen.getByRole('button', { name: '开' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: /确\s*认\s*开\s*阀/ }))
+
+    // 非 ApiError 走兜底文案(不裸抛 Error.message);弹窗内与页面级兜底 Alert 并存,取弹窗内那份断言
+    const dlg = await screen.findByRole('dialog')
+    await within(dlg).findByText('操作失败,请重试')
+    expect(within(dlg).getByText(/确认向「泵控器」下发开阀指令/)).toBeTruthy()
+    expect(
+      (within(dlg).getByRole('button', { name: /确\s*认\s*开\s*阀/ }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false)
+  })
+
   it('无 controller:control 权限:不渲染开/关入口', async () => {
     renderPage(<MonitorPage />, { permissions: [] })
     await waitFor(() => expect(screen.getByText('泵控器')).toBeTruthy())

@@ -235,4 +235,23 @@ describe('角色管理页:菜单授权', () => {
     await userEvent.click(screen.getAllByRole('button', { name: /授\s*权/ })[1]!)
     expect(await screen.findByText('菜单授权数据加载失败')).toBeTruthy()
   })
+
+  it('弹窗内提示权限刷新生效时机;保存成功后失效角色域缓存,列表自动重拉', async () => {
+    renderPage(<RoleListPage />, { permissions: PERMS })
+    await waitFor(() => expect(screen.getByText('操作员')).toBeTruthy())
+    expect(mocks.rolesList).toHaveBeenCalledTimes(1)
+
+    await userEvent.click(screen.getAllByRole('button', { name: /授\s*权/ })[1]!)
+    expect(await screen.findByText('菜单授权:操作员')).toBeTruthy()
+    // me.permissions 仅整页刷新后更新,弹窗须先行说明生效时机
+    expect(screen.getByText(/刷新页面/)).toBeTruthy()
+
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: /保\s*存/ }),
+    )
+    await waitFor(() => expect(mocks.assignMenus).toHaveBeenCalled())
+
+    // invalidateQueries(roleKeys.all) 前缀命中角色清单 → 自动 refetch
+    await waitFor(() => expect(mocks.rolesList).toHaveBeenCalledTimes(2))
+  })
 })

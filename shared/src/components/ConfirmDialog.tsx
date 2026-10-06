@@ -1,4 +1,4 @@
-import { Alert, Modal } from 'antd'
+import { Alert, Flex, Modal } from 'antd'
 import type { ButtonProps } from 'antd'
 
 import { busyModalClose } from '../utils/dialogClose'
@@ -22,6 +22,8 @@ const OK_BUTTON_PROPS: Record<ConfirmColor, ButtonProps> = {
  * 通用确认弹窗:警示条 + 取消/确认。删除类操作默认红色按钮;
  * 提交在途(busy)时禁止遮罩/Esc/右上角关闭;取消按钮不禁用
  * (busy 只锁确认与误关,不锁主动取消)。
+ * error 槽位承接提交失败的反馈文案(如 mutation 错误):非空时在警示条下方
+ * 追加错误 Alert,弹窗保持打开供用户重试/取消;为空(null/undefined)不渲染。
  * 原 web 本地组件收编双端单点(R6 复审):web 与 portal 共用同一形态,
  * 消除"管理端有确认守卫、门户裸奔"的双端漂移。
  */
@@ -32,6 +34,7 @@ export function ConfirmDialog({
   confirmText = '删除',
   confirmColor = 'error',
   busy = false,
+  error = null,
   onClose,
   onConfirm,
 }: {
@@ -41,6 +44,7 @@ export function ConfirmDialog({
   confirmText?: string
   confirmColor?: ConfirmColor
   busy?: boolean
+  error?: string | null
   onClose: () => void
   onConfirm: () => void
 }) {
@@ -57,7 +61,10 @@ export function ConfirmDialog({
       destroyOnHidden
       {...busyModalClose(busy)}
     >
-      <Alert type="warning" showIcon title={message} style={{ whiteSpace: 'pre-line' }} />
+      <Flex vertical gap={8}>
+        <Alert type="warning" showIcon title={message} style={{ whiteSpace: 'pre-line' }} />
+        {error && <Alert type="error" showIcon title={error} />}
+      </Flex>
     </Modal>
   )
 }

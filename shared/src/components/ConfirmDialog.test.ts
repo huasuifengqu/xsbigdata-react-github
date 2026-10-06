@@ -74,4 +74,19 @@ describe('ConfirmDialog', () => {
     fireEvent.click(ok)
     expect(onConfirm).toHaveBeenCalledOnce()
   })
+
+  it('error 槽位非空:警示条下方渲染错误 Alert', async () => {
+    render(createElement(ConfirmDialog, { ...baseProps, error: '删除失败:该用户仍被工单引用' }))
+    expect(await screen.findByText('删除失败:该用户仍被工单引用')).toBeTruthy()
+    // 原警示条保留,两条 Alert 并存
+    expect(screen.getByText('删除后不可恢复,确认继续?')).toBeTruthy()
+    expect(document.querySelectorAll('.ant-alert-error')).toHaveLength(1)
+  })
+
+  it('error 槽位缺省(null/undefined)不渲染错误 Alert', async () => {
+    render(createElement(ConfirmDialog, baseProps))
+    await screen.findByRole('button', { name: /删\s*除/ })
+    expect(screen.getByText('删除后不可恢复,确认继续?')).toBeTruthy()
+    expect(document.querySelector('.ant-alert-error')).toBeNull()
+  })
 })

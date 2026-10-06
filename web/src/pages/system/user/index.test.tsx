@@ -136,6 +136,25 @@ describe('用户管理页:列表与编辑', () => {
     )
     await waitFor(() => expect(mocks.userRemove).toHaveBeenCalledWith(7))
   })
+
+  it('删除失败:确认弹窗内呈现错误且不关闭,可重试', async () => {
+    mocks.userRemove.mockRejectedValueOnce(new Error('boom'))
+    renderPage(<UserListPage />, { permissions: ALL_PERMS })
+    await waitFor(() => expect(screen.getByText('操作员一号')).toBeTruthy())
+
+    await userEvent.click(screen.getByRole('button', { name: /删\s*除/ }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: /删\s*除/ }))
+
+    // 非 ApiError 走兜底文案(不裸抛 Error.message)
+    expect(await screen.findByText('操作失败,请重试')).toBeTruthy()
+    // 弹窗保持打开:确认文案仍在,确认按钮恢复可用可重试
+    const dlg = screen.getByRole('dialog')
+    expect(within(dlg).getByText('确认删除用户 op01?')).toBeTruthy()
+    expect(
+      (within(dlg).getByRole('button', { name: /删\s*除/ }) as HTMLButtonElement).disabled,
+    ).toBe(false)
+  })
 })
 
 describe('用户管理页:新增与密码规则', () => {
@@ -228,6 +247,24 @@ describe('用户管理页:分配角色与基地归属', () => {
     await waitFor(() =>
       expect(mocks.assignBases).toHaveBeenCalledWith(7, expect.arrayContaining([10, 11])),
     )
+  })
+
+  it('分配角色保存成功后失效用户域缓存,列表自动重拉', async () => {
+    renderPage(<UserListPage />, { permissions: ALL_PERMS })
+    await waitFor(() => expect(screen.getByText('操作员一号')).toBeTruthy())
+    expect(mocks.userList).toHaveBeenCalledTimes(1)
+
+    await userEvent.click(screen.getByRole('button', { name: /分\s*配\s*角\s*色/ }))
+    expect(await screen.findByText('分配角色:op01')).toBeTruthy()
+
+    await pickInDialogSelect('超级管理员')
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: /保\s*存/ }),
+    )
+    await waitFor(() => expect(mocks.assignRoles).toHaveBeenCalled())
+
+    // invalidateQueries(userKeys.all) 前缀命中分页列表 → 自动 refetch
+    await waitFor(() => expect(mocks.userList).toHaveBeenCalledTimes(2))
   })
 })
 

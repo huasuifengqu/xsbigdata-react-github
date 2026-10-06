@@ -121,6 +121,15 @@ describe('告警记录页:列表与标读', () => {
     await waitFor(() => expect(mocks.markRead).toHaveBeenCalledWith([31]))
     await waitFor(() => expect(mocks.success).toHaveBeenCalledWith('已标读'))
   })
+
+  it('标读失败:错误 toast 提示(不裸抛 Error.message)', async () => {
+    mocks.markRead.mockRejectedValueOnce(new Error('boom'))
+    renderPage(<AlertEventPage />, { permissions: ['alertEvent:evaluate'] })
+    await waitFor(() => expect(screen.getByText('水温计-01')).toBeTruthy())
+
+    await userEvent.click(screen.getByRole('button', { name: /标\s*读/ }))
+    await waitFor(() => expect(mocks.error).toHaveBeenCalledWith('操作失败,请重试'))
+  })
 })
 
 describe('告警记录页:全部已读与手动评估', () => {
@@ -160,6 +169,19 @@ describe('告警记录页:全部已读与手动评估', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: /确\s*定/ }))
 
     await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('全部已读失败:错误 toast 且确认弹窗关闭', async () => {
+    mocks.markAllRead.mockRejectedValueOnce(new Error('boom'))
+    renderPage(<AlertEventPage />, { permissions: ['alertEvent:evaluate'] })
+    await waitFor(() => expect(screen.getByText('水温计-01')).toBeTruthy())
+
+    await userEvent.click(screen.getByRole('button', { name: /全\s*部\s*已\s*读/ }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: /确\s*定/ }))
+
+    await waitFor(() => expect(mocks.error).toHaveBeenCalledWith('操作失败,请重试'))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 

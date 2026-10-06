@@ -78,6 +78,8 @@ export function AlertEventPage() {
       toast.success('已标读')
       invalidate()
     },
+    // 行内操作无弹窗承接,失败以 toast 反馈(与 evaluate 错误臂同范式)
+    onError: (e) => toast.error(apiErrorMessage(e)),
   })
   const markAll = useMutation({
     mutationFn: () => devicesApi.alerts.markAllRead(),
@@ -85,6 +87,10 @@ export function AlertEventPage() {
       toast.success(`已标读 ${affected ?? 0} 条`)
       setMarkAllDlg(false)
       invalidate()
+    },
+    onError: (e) => {
+      toast.error(apiErrorMessage(e))
+      setMarkAllDlg(false)
     },
   })
   const evaluate = useMutation({
@@ -185,7 +191,8 @@ export function AlertEventPage() {
           <Button
             size="small"
             disabled={markRead.isPending}
-            onClick={() => void markRead.mutateAsync(row.id)}
+            // mutate(非 mutateAsync):失败交由 onError 的 toast,不产生逃逸 rejection
+            onClick={() => markRead.mutate(row.id)}
           >
             标读
           </Button>
@@ -275,7 +282,7 @@ export function AlertEventPage() {
           confirmColor="warning"
           busy={markAll.isPending}
           onClose={() => setMarkAllDlg(false)}
-          onConfirm={() => void markAll.mutateAsync()}
+          onConfirm={() => markAll.mutate()}
         />
       )}
       {evaluateDlg && (
@@ -287,7 +294,8 @@ export function AlertEventPage() {
           confirmColor="info"
           busy={evaluate.isPending}
           onClose={() => setEvaluateDlg(false)}
-          onConfirm={() => void evaluate.mutateAsync()}
+          // mutate(非 mutateAsync):失败已由 onError 处理,不产生逃逸 rejection
+          onConfirm={() => evaluate.mutate()}
         />
       )}
     </Flex>

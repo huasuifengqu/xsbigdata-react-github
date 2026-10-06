@@ -280,15 +280,24 @@ function AuthTreeForm({
   role: RoleRow
   onClose: () => void
 }) {
+  const queryClient = useQueryClient()
   const [checked, setChecked] = useState<Set<number>>(() =>
     echoCheckedLeaves(nodes, new Set(granted)),
   )
   const save = useMutation({
     mutationFn: () => adminApi.roles.assignMenus(role.id, collectMenuIds(nodes, checked)),
-    onSuccess: onClose,
+    onSuccess: () => {
+      onClose()
+      // 授权结果落在角色行的菜单数上,失效角色域缓存让列表即时回拉
+      void queryClient.invalidateQueries({ queryKey: roleKeys.all })
+    },
   })
   return (
     <Flex vertical gap={16}>
+      {/* 权限生效时机:前端 me.permissions/me.menus 仅在整页刷新(重新拉 /api/auth/me)后更新 */}
+      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        保存后相关用户须刷新页面(或重新登录),新的菜单权限方可生效。
+      </Typography.Text>
       <MenuCheckTree nodes={nodes} value={checked} onChange={setChecked} />
       {save.isError && <Alert type="error" title={apiErrorMessage(save.error)} />}
       <Flex justify="flex-end" gap={8}>
