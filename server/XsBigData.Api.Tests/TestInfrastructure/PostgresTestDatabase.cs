@@ -61,8 +61,8 @@ public static class PostgresTestDatabase
         // ③ Testcontainers:无 Docker 时容器启动抛异常,按不可用处理并显式留痕
         try
         {
-            var c = new PostgreSqlBuilder()
-                .WithImage("postgres:17-alpine")
+            // Testcontainers 4.15.0 起无参构造已过时(CS0618),镜像改经构造参数传入(语义等价)
+            var c = new PostgreSqlBuilder("postgres:17-alpine")
                 .Build();
             await c.StartAsync();
             Environment.SetEnvironmentVariable("ConnectionStrings__Default", c.GetConnectionString());

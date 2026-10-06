@@ -22,8 +22,8 @@ public sealed class ServerFixture : IAsyncLifetime
 
     public const string CollectionName = "server-integration";
 
-    private readonly PostgreSqlContainer container = new PostgreSqlBuilder()
-        .WithImage("postgres:18-alpine")
+    // Testcontainers 4.15.0 起无参构造已过时(CS0618),镜像改经构造参数传入(语义等价)
+    private readonly PostgreSqlContainer container = new PostgreSqlBuilder("postgres:18-alpine")
         .Build();
 
     public WebApplicationFactory<Program> Factory { get; private set; } = null!;
