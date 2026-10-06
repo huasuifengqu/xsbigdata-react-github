@@ -184,7 +184,7 @@ for (const [f, src] of sources) {
 // 只有包名稳定。测试文件豁免(*.test.ts 不进产物图)。
 {
   const PURE_SCOPE_RE = /^shared\/src\/(domain|vm)\//
-  const PURE_UI_RE = /^(?:antd|antd-mobile|@ant-design|react(?!-)|react-dom|react-router)(?:\/|$)/
+  const PURE_UI_RE = /^(?:antd|antd-mobile|@ant-design|react(?!-)|react-dom)(?:\/|$)/
   const PURE_IO_RE = /\bwindow\.|\blocalStorage\.|\bdocument\.|\bfetch\s*\(/
   for (const [f, src] of sources) {
     const rel = relOf(f)

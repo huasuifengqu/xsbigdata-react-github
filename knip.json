@@ -3,7 +3,7 @@
   "workspaces": {
     ".": {
       "entry": ["scripts/*.mjs", "shared/vitest.config.ts"],
-      "ignoreDependencies": ["@tanstack/react-query", "antd", "dayjs", "react-router", "valibot"]
+      "ignoreDependencies": ["@tanstack/react-query", "antd", "dayjs", "valibot"]
     },
     "web": {},
     "portal": {}

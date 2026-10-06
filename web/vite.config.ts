@@ -58,11 +58,10 @@ export default defineConfig(({ mode }) => {
           codeSplitting: {
             groups: [
               {
-                // react 运行时 + @tanstack 全家(react-query 数据层;react-router 由
-                // @tanstack/react-router 接替,1b 批次起 web 不再 import,包名留在
-                // 正则里对门户侧语义无害)——同组缓存稳定,版本演进节奏一致
+                // react 运行时 + @tanstack 全家(react-query 数据层 + react-router 接替者)
+                // ——同组缓存稳定,版本演进节奏一致
                 name: 'vendor-react',
-                test: /node_modules[\\/](react|react-dom|react-router|@tanstack)[\\/]/,
+                test: /node_modules[\\/](react|react-dom|@tanstack)[\\/]/,
               },
               // antd + @rc-component + @ant-design + dayjs 同组(rc 组件体量大,单独切组反而碎)
               {
