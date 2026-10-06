@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using XsBigData.Api.Domain.Portal;
+using XsBigData.Api.Features.Settings;
 using XsBigData.Api.Infrastructure;using XsBigData.Api.Infrastructure.Data;
 
 namespace XsBigData.Api.Features.Portal;
@@ -156,12 +157,14 @@ public static class PortalAuthEndpoints
             return Results.Ok(ApiResult.Fail("人机验证未通过,请重试"));
         }
 
-        if (PortalRegistration.Check(req) is { } businessError)
+        // 密码策略校验在 ALTCHA 之后:违禁词由本处实时读库传入(每次设密生效)
+        var loginName = req.LoginName.Trim();
+        if (PortalRegistration.Check(req, loginName,
+                await PasswordPolicySetting.LoadCustomTokensAsync(db, ct)) is { } businessError)
         {
             return Results.Ok(ApiResult.Fail(businessError));
         }
 
-        var loginName = req.LoginName.Trim();
         if (await db.PortalUsers.AnyAsync(u => u.LoginName == loginName, ct))
         {
             return Results.Ok(ApiResult.Fail("登录名已被使用"));
@@ -363,9 +366,11 @@ public static class PortalAuthEndpoints
             return Results.Ok(ApiResult.Fail("原密码不正确"));
         }
 
-        if (!PasswordPolicy.IsValid(req.NewPassword))
+        // 新密码全量策略校验:旧密码已在上方验明正确;比对登录名 + 违禁词实时读词
+        if (PasswordPolicy.ValidateForAccount(user.LoginName, req.NewPassword, req.OldPassword,
+                await PasswordPolicySetting.LoadCustomTokensAsync(db, ct)) is { } policyError)
         {
-            return Results.Ok(ApiResult.Fail(PasswordPolicy.Describe()));
+            return Results.Ok(ApiResult.Fail(policyError));
         }
 
         user.PasswordHash = PasswordHasher.Hash(req.NewPassword);

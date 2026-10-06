@@ -38,7 +38,7 @@ public class PortalAuthMeAuthorizationTests(ITestOutputHelper output)
             return;
         }
 
-        const string bootstrapPassword = "Portal#Test#2026#A";
+        const string bootstrapPassword = ServerFixture.AdminPassword;
         var factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(b => b.UseSetting("XsBigData:BootstrapAdminPassword", bootstrapPassword));
         await using var factoryScope = factory;
@@ -76,7 +76,7 @@ public class PortalAuthMeAuthorizationTests(ITestOutputHelper output)
         var register = await client.PostAsJsonAsync("/api/portal/auth/register", new
         {
             LoginName = loginName,
-            Password = "Portal#Test#2026#A",
+            Password = ServerFixture.AdminPassword,
             Altcha = registerPayload,
             MobilePhone = "13800001234",
             Level = nameof(PortalUserLevel.Personal),
@@ -96,7 +96,7 @@ public class PortalAuthMeAuthorizationTests(ITestOutputHelper output)
         var portalLogin = await client.PostAsJsonAsync("/api/portal/auth/login", new
         {
             LoginName = loginName,
-            Password = "Portal#Test#2026#A",
+            Password = ServerFixture.AdminPassword,
             Altcha = loginPayload,
         });
         Assert.True(portalLogin.IsSuccessStatusCode, $"门户登录失败:{(int)portalLogin.StatusCode}");

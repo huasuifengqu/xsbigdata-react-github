@@ -322,6 +322,15 @@ public sealed class DbSeeder
                 + "(照抄占位符等于把 admin 口令设为公开可见的字符串)。");
         }
 
+        // bootstrap 密码不满足口令强度策略仅告警不 fail-fast:升级场景 fail-fast 会钉死自动部署,
+        // 弱口令风险由告警提示操作者尽快经自助改密更换(密码本体照常落库可用)
+        if (!string.IsNullOrWhiteSpace(bootstrapPassword) && !PasswordPolicy.IsValid(bootstrapPassword))
+        {
+            services.GetRequiredService<ILoggerFactory>().CreateLogger("DbSeeder").LogWarning(
+                "XsBigData:BootstrapAdminPassword 不满足口令强度策略(15 位四类字符、仅 ASCII 可见字符),"
+                + "已照常初始化,请尽快经自助改密更换强口令");
+        }
+
         var admin = await db.Users.FirstOrDefaultAsync(u => u.Username == "admin");
         if (admin is null)
         {

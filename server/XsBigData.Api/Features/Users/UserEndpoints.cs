@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using XsBigData.Api.Domain.Identity;
+using XsBigData.Api.Features.Settings;
 using XsBigData.Api.Infrastructure;
 using XsBigData.Api.Infrastructure.Data;
 
@@ -40,10 +41,12 @@ public static class UserEndpoints
         string? Remark, DateTime CreateTime, IReadOnlyList<string> Roles,
         IReadOnlyList<string> BaseNames);
 
+    // 口令注解只钉上限(128),下限交给 PasswordPolicy 业务校验——短口令落业务层中文文案
+    // (策略常改而注解随编译固化,双处维护必漂移)
     public sealed record UserSaveRequest(
         [Required] string Username = null!,
         [Required] string DisplayName = null!,
-        [Required, MinLength(10), MaxLength(72)] string Password = null!,
+        [Required, MaxLength(128)] string Password = null!,
         string? Remark = null);
 
     public sealed record UserEditRequest(
@@ -51,7 +54,7 @@ public static class UserEndpoints
         bool State = true,
         string? Remark = null);
 
-    public sealed record ResetPwdRequest([Required, MinLength(10), MaxLength(72)] string Password = null!);
+    public sealed record ResetPwdRequest([Required, MaxLength(128)] string Password = null!);
 
     public sealed record AssignRolesRequest(int[] RoleIds);
 
@@ -93,10 +96,12 @@ public static class UserEndpoints
             return Results.Ok(ApiResponse<UserRow>.Fail("用户名已存在"));
         }
 
-        // 审查 M-1:密码复杂度(字母+数字组合在业务层校验,文案可操作)
-        if (!PasswordPolicy.IsValid(req.Password))
+        // 口令强度策略(15 位四类 + ASCII 白名单 + 三层黑名单),业务层校验文案可操作;
+        // 新建可比登录账号,自定义违禁词实时读词(每次设密生效,登录路径不读)
+        if (PasswordPolicy.ValidateForAccount(req.Username, req.Password, null,
+                await PasswordPolicySetting.LoadCustomTokensAsync(db, ct)) is { } policyError)
         {
-            return Results.Ok(ApiResponse<UserRow>.Fail(PasswordPolicy.Describe()));
+            return Results.Ok(ApiResponse<UserRow>.Fail(policyError));
         }
 
         var user = new User
@@ -190,10 +195,11 @@ public static class UserEndpoints
             return rejected;
         }
 
-        // 审查 M-1:重置密码同样吃复杂度策略
-        if (!PasswordPolicy.IsValid(req.Password))
+        // 重置密码同样吃全量策略;管理员重置无可比旧明文(oldPassword=null)
+        if (PasswordPolicy.ValidateForAccount(user.Username, req.Password, null,
+                await PasswordPolicySetting.LoadCustomTokensAsync(db, ct)) is { } policyError)
         {
-            return Results.Ok(ApiResult.Fail(PasswordPolicy.Describe()));
+            return Results.Ok(ApiResult.Fail(policyError));
         }
 
         user.PasswordHash = PasswordHasher.Hash(req.Password);

@@ -26,7 +26,8 @@ namespace XsBigData.Api.Tests;
 [Collection(ServerFixture.CollectionName)]
 public class TwoFactorServiceTests : IDisposable
 {
-    private const string Password = "Str0ng!Pass";
+    // 口令样本统一引用 ServerFixture(15 位四类合规,直插库不经策略校验,但仍守同一样本口径)
+    private const string Password = ServerFixture.AdminPassword;
 
     private readonly ServerFixture fixture;
     private readonly EphemeralDataProtectionProvider _dp = new();

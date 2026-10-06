@@ -8,7 +8,7 @@ import { adminChangePwdSchema, adminLoginSchema, passwordStrength } from './auth
  * 黑名单在服务端判);改密一致性与 setup 同款 rawCheck 钉死。
  */
 describe('passwordStrength', () => {
-  it.each(['Abcdef1234', 'a1b2c3d4e5', 'Abcdef1234x'])('达标:%s', (value) => {
+  it.each(['Harvest#Xishan2026', 'a1b2c3d4e5', 'Orchard#Plough2026'])('达标:%s', (value) => {
     expect(passwordStrength.test(value)).toBe(true)
   })
 
@@ -22,8 +22,8 @@ describe('adminChangePwdSchema', () => {
     expect(
       safeParse(adminChangePwdSchema, {
         oldPassword: 'Old1',
-        password: 'Abcdef1234',
-        confirm: 'Abcdef1234',
+        password: 'Harvest#Xishan2026',
+        confirm: 'Harvest#Xishan2026',
       }).success,
     ).toBe(true)
   })
@@ -31,7 +31,7 @@ describe('adminChangePwdSchema', () => {
   it('两次输入不一致 → confirm 字段报"两次输入的密码不一致"', () => {
     const result = safeParse(adminChangePwdSchema, {
       oldPassword: 'Old1',
-      password: 'Abcdef1234',
+      password: 'Harvest#Xishan2026',
       confirm: 'Abcdef1235',
     })
     expect(result.success).toBe(false)
@@ -51,8 +51,8 @@ describe('adminChangePwdSchema', () => {
   it('原密码占位必填', () => {
     const result = safeParse(adminChangePwdSchema, {
       oldPassword: '',
-      password: 'Abcdef1234',
-      confirm: 'Abcdef1234',
+      password: 'Harvest#Xishan2026',
+      confirm: 'Harvest#Xishan2026',
     })
     expect(result.success).toBe(false)
     expect(result.issues.some((i) => i.message.includes('原密码'))).toBe(true)

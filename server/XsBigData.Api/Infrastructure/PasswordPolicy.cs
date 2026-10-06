@@ -1,40 +1,78 @@
 namespace XsBigData.Api.Infrastructure;
 
 /// <summary>
-/// 密码复杂度策略(审查 M-1:API 侧此前仅 MinLength(8),管理员可创建纯数字弱密码)。
-/// 与 migrator 侧 Security/PasswordPolicy 同语义,消除两套密码子系统口径漂移;
-/// 2026-09-28 攻击面审查 B6:长度提至 10 位并叠加本地静态常见弱口令黑名单
-/// (NIST SP 800-63B 长度优先口径,不强制字符类别;黑名单比对统一小写,内网系统不外呼泄露库)。
+/// 密码强度策略:长度 15-128 位(仅可见 ASCII,拒汉字/全角/空白/控制字符),
+/// 必须同时包含大写字母、小写字母、数字、特殊字符;另提供「不含登录账号、不与旧密码相同」
+/// 的账户级校验,全部设密入口统一经 <see cref="ValidateForAccount"/> 收口。
 /// 只作用于新设/重置口令,存量口令不强制改。
 /// </summary>
 public static class PasswordPolicy
 {
-    public const int MinLength = 10;
+    public const int MinLength = 15;
+
+    public const int MaxLength = 128; // 超长密码防 DoS(哈希耗时随长度增长)
+
+    public static bool IsValid(string? password)
+    {
+        if (string.IsNullOrEmpty(password) || password.Length < MinLength || password.Length > MaxLength)
+        {
+            return false;
+        }
+
+        // ASCII 显式白名单:char.IsUpper/IsDigit 对西里尔字母、全角数字同样返回 true,
+        // 可用非常规字符满足策略造成熵错觉;这里仅放行可见 ASCII(32-126)
+        if (password.Any(c => c is < ' ' or > '~'))
+        {
+            return false;
+        }
+
+        return password.Any(char.IsUpper)
+            && password.Any(char.IsLower)
+            && password.Any(char.IsDigit)
+            && password.Any(c => !char.IsLetterOrDigit(c));
+    }
 
     /// <summary>
-    /// 常见弱口令黑名单:纯数字连号/重号、键盘走位、password 变体等高频样本。
-    /// 只拦"长度够但人尽皆知"的组合,靠长度+字母数字混排过滤其余弱形态。
+    /// 账户级校验:强度 + 拒绝列表 + 不得包含登录账号 + 不得与旧密码相同
+    /// (oldPassword 传 null 表示无旧密码可校验——管理员重置类入口没有可比明文)。
+    /// customDenyTokens 为管理员自定义违禁词(<see cref="Features.Settings.PasswordPolicySetting.LoadCustomTokensAsync"/>
+    /// 的实时读取结果,词表细节见 <see cref="PasswordDenyList"/>)。
+    /// 返回错误文案;null 表示通过。
     /// </summary>
-    private static readonly HashSet<string> CommonPasswords = new(StringComparer.Ordinal)
+    public static string? ValidateForAccount(string? username, string? password, string? oldPassword,
+        IReadOnlyCollection<string>? customDenyTokens = null)
     {
-        "0123456789", "1234567890", "9876543210", "1023456789",
-        "1111111111", "0000000000", "1212121212", "1234543210",
-        "1472583690", "1593574560", "1231231230", "1233211230",
-        "a123456789", "q123456789", "aa12345678", "abc1234567",
-        "12345qwert", "1qaz2wsx3edc", "1q2w3e4r5t", "qazwsxedc1",
-        "qwertyuiop", "qwertyuiop1", "asdfghjkl;", "zxcvbnm,./", "asdfghjkl1",
-        "password1", "password12", "password123", "passw0rd123",
-        "p@ssw0rd123", "abcd123456", "abcd1234567", "1234abcd1234",
-        "iloveyou123", "5201314520", "123456789q", "qwe1234567",
-    };
+        if (!IsValid(password))
+        {
+            return Describe();
+        }
 
-    public static bool IsValid(string? password) =>
-        !string.IsNullOrEmpty(password)
-        && password.Length >= MinLength
-        && password.Any(char.IsLetter)
-        && password.Any(char.IsDigit)
-        && !CommonPasswords.Contains(password.ToLowerInvariant());
+        // 拒绝列表(NIST 800-63B 口令黑名单):构成合规但可猜的口令在此拦截
+        if (PasswordDenyList.IsWeak(password, customDenyTokens))
+        {
+            return PasswordDenyList.WeakMessage;
+        }
 
+        // 不得包含登录账号(忽略大小写);<3 位用户名跳过 contains——门户 2 位登录名下
+        // 子串比对几乎必然命中,会显著抬注册摩擦,与词表「≥3 字符才收」哲学对齐
+        if (!string.IsNullOrEmpty(username) && username.Length >= 3
+            && password!.Contains(username, StringComparison.OrdinalIgnoreCase))
+        {
+            return "密码不能包含登录账号";
+        }
+
+        if (oldPassword is not null && password == oldPassword)
+        {
+            return "新密码不能与旧密码相同";
+        }
+
+        return null;
+    }
+
+    /// <summary>策略说明(人类可读文案)。批次 3 起经策略端点下发前端做实时提示;
+    /// 只描述规则类别,不回显自定义违禁词内容——词表细节仅管理员可见。</summary>
     public static string Describe() =>
-        $"密码至少 {MinLength} 位,须同时包含字母和数字,且不得使用常见弱口令";
+        $"密码长度需为 {MinLength}-{MaxLength} 位(仅限英文大小写字母、数字与半角特殊字符,不得使用汉字等非 ASCII 字符),"
+        + "且必须同时包含大写字母、小写字母、数字和特殊字符;"
+        + "不得包含常见弱口令词、键盘图案、顺序/重复字符或管理员配置的单位缩写等违禁词。";
 }

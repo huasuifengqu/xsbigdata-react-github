@@ -17,8 +17,12 @@ namespace XsBigData.Api.Tests;
 /// </summary>
 public sealed class ServerFixture : IAsyncLifetime
 {
-    /// <summary>满足 PasswordPolicy 的 bootstrap 管理员口令(≥10 位+字母数字,不在黑名单)。</summary>
-    public const string AdminPassword = "Bootstrap#2026";
+    /// <summary>满足 PasswordPolicy 的 bootstrap 管理员口令(15 位四类字符,不在词表、
+    /// 不含登录账号、无 ≥4 连重复/顺序串;改密类用例的新口令见 <see cref="RotatedPassword"/>)。</summary>
+    public const string AdminPassword = "Harvest#Xishan2026";
+
+    /// <summary>改密/重置场景的新口令样本(与 AdminPassword 同规互异,覆盖「不得与旧密码相同」分支)。</summary>
+    public const string RotatedPassword = "Orchard#Plough2026";
 
     public const string CollectionName = "server-integration";
 
@@ -219,7 +223,7 @@ public sealed class ServerFixture : IAsyncLifetime
             var registered = await anon.PostEnvelopeAsync("/api/portal/auth/register", new
             {
                 loginName,
-                password = "Portal#2026",
+                password = AdminPassword,
                 altcha = registerPayload,
                 mobilePhone = "13801380000",
                 level = "Personal",
@@ -244,7 +248,7 @@ public sealed class ServerFixture : IAsyncLifetime
             var login = await client.PostJsonAsync("/api/portal/auth/login", new
             {
                 loginName,
-                password = "Portal#2026",
+                password = AdminPassword,
                 altcha = loginPayload,
             });
             var loginBody = await login.ReadEnvelopeAsync();
@@ -325,7 +329,7 @@ public sealed class ServerFixture : IAsyncLifetime
         var registered = await anon.PostEnvelopeAsync("/api/portal/auth/register", new
         {
             loginName,
-            password = "Portal#2026",
+            password = AdminPassword,
             altcha = registerPayload,
             mobilePhone = "13801380000",
             level = "Personal",
@@ -344,7 +348,7 @@ public sealed class ServerFixture : IAsyncLifetime
         var login = await client.PostJsonAsync("/api/portal/auth/login", new
         {
             loginName,
-            password = "Portal#2026",
+            password = AdminPassword,
             altcha = loginPayload,
         });
         var loginBody = await login.ReadEnvelopeAsync();

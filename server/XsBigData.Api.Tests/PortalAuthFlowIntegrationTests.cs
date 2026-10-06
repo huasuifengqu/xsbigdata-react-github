@@ -15,7 +15,8 @@ namespace XsBigData.Api.Tests;
 [TestCaseOrderer("XsBigData.Api.Tests.PortalWriteFirstOrderer", "XsBigData.Api.Tests")]
 public class PortalAuthFlowIntegrationTests(ServerFixture fixture)
 {
-    private const string PortalPassword = "Portal#2026";
+    // 门户口令样本与管理端共用同一常量(策略统一,样本统一;见 ServerFixture 注释)
+    private const string PortalPassword = ServerFixture.AdminPassword;
 
     private async Task<SessionClient> PortalLoginAsync(SessionClient client, string loginName)
     {

@@ -41,7 +41,7 @@ public sealed class IdempotencyPipelineTests : IClassFixture<IdempotencyPipeline
             db.Users.Add(new User
             {
                 Username = username,
-                PasswordHash = PasswordHasher.Hash("Idempotency01"),
+                PasswordHash = PasswordHasher.Hash(ServerFixture.AdminPassword),
                 DisplayName = "幂等管线测试",
                 CreateTime = BeijingClock.Now,
                 UserRoles = { new UserRole { RoleId = superAdmin.Id } },
@@ -55,7 +55,7 @@ public sealed class IdempotencyPipelineTests : IClassFixture<IdempotencyPipeline
         var pipeline = new PipelineHandler(httpHandler) { InnerHandler = _fx.Server.CreateHandler() };
         var client = new HttpClient(pipeline) { BaseAddress = _fx.ClientOptions.BaseAddress };
 
-        var login = await client.PostAsJsonAsync("/api/auth/login", new { username, password = "Idempotency01" });
+        var login = await client.PostAsJsonAsync("/api/auth/login", new { username, password = ServerFixture.AdminPassword });
         var loginBody = await login.Content.ReadAsStringAsync();
         Assert.True(
             login.StatusCode == HttpStatusCode.OK && loginBody.Contains("\"success\":true"),
@@ -85,7 +85,7 @@ public sealed class IdempotencyPipelineTests : IClassFixture<IdempotencyPipeline
 
     private static StringContent JsonBody(string username) =>
         new(
-            $$"""{"username":"{{username}}","displayName":"幂等测试账号","password":"Idempotency01","remark":""}""",
+            $$"""{"username":"{{username}}","displayName":"幂等测试账号","password":"{{ServerFixture.AdminPassword}}","remark":""}""",
             Encoding.UTF8,
             "application/json");
 
@@ -206,7 +206,7 @@ public sealed class IdempotencyPipelineTests : IClassFixture<IdempotencyPipeline
         using (var second = new HttpRequestMessage(HttpMethod.Post, "/api/users")
         {
             Content = new StringContent(
-                $$"""{"username":"{{operatorName}}-swap-b","displayName":"换了体","password":"Idempotency01","remark":""}""",
+                $$"""{"username":"{{operatorName}}-swap-b","displayName":"换了体","password":"{{ServerFixture.AdminPassword}}","remark":""}""",
                 Encoding.UTF8, "application/json"),
         })
         {
@@ -233,7 +233,7 @@ public sealed class IdempotencyPipelineTests : IClassFixture<IdempotencyPipeline
             db.Users.Add(new User
             {
                 Username = taken,
-                PasswordHash = PasswordHasher.Hash("Idempotency01"),
+                PasswordHash = PasswordHasher.Hash(ServerFixture.AdminPassword),
                 DisplayName = "先占者",
                 CreateTime = BeijingClock.Now,
                 UserRoles = { new UserRole { RoleId = superAdmin.Id } },

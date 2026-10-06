@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Altcha;
 using XsBigData.Api.Domain.Identity;
 using XsBigData.Api.Features.Menus;
+using XsBigData.Api.Features.Settings;
 using XsBigData.Api.Infrastructure;
 using XsBigData.Api.Infrastructure.Data;
 
@@ -283,9 +284,11 @@ public static class AuthEndpoints
             return Results.Ok(ApiResponse<MeResponse>.Fail("尝试次数过多,请稍后再试"));
         }
 
-        if (!PasswordPolicy.IsValid(req.Password))
+        // 口令强度策略全量校验:username=内置 admin(密码不得含登录账号),首启无可比旧明文
+        if (PasswordPolicy.ValidateForAccount(PrincipalPermissions.BuiltInAdminName, req.Password, null,
+                await PasswordPolicySetting.LoadCustomTokensAsync(db, ct)) is { } policyError)
         {
-            return Results.Ok(ApiResponse<MeResponse>.Fail(PasswordPolicy.Describe()));
+            return Results.Ok(ApiResponse<MeResponse>.Fail(policyError));
         }
 
         var admin = await db.Users
@@ -335,9 +338,11 @@ public static class AuthEndpoints
             return Results.Ok(ApiResult.Fail("原密码不正确"));
         }
 
-        if (!PasswordPolicy.IsValid(req.NewPassword))
+        // 新密码全量策略校验:旧密码已在上方验明正确,传明文做「不得与旧密码相同」比对
+        if (PasswordPolicy.ValidateForAccount(user.Username, req.NewPassword, req.OldPassword,
+                await PasswordPolicySetting.LoadCustomTokensAsync(db, ct)) is { } policyError)
         {
-            return Results.Ok(ApiResult.Fail(PasswordPolicy.Describe()));
+            return Results.Ok(ApiResult.Fail(policyError));
         }
 
         user.PasswordHash = PasswordHasher.Hash(req.NewPassword);

@@ -31,7 +31,7 @@ public class AuthFlowIntegrationTests(ServerFixture fixture)
         {
             username,
             displayName = $"测试{username}",
-            password = "TestPass123",
+            password = ServerFixture.AdminPassword,
         });
         Assert.True(body.Success, body.Message);
         return username;
@@ -76,18 +76,18 @@ public class AuthFlowIntegrationTests(ServerFixture fixture)
         }
 
         // 正确密码但无人机验证 → 拒绝并要求验证
-        var withoutCaptcha = await LoginRawAsync(client, username, "TestPass123");
+        var withoutCaptcha = await LoginRawAsync(client, username, ServerFixture.AdminPassword);
         var body = await withoutCaptcha.ReadEnvelopeAsync();
         Assert.False(body.Success);
         Assert.Equal("请完成人机验证后再登录", body.Message);
 
         // 伪造 payload → 同文案拒绝(验签不过,不累计锁定失败)
-        var badPayload = await LoginRawAsync(client, username, "TestPass123", "bm90LWEtdmFsaWQtcG93");
+        var badPayload = await LoginRawAsync(client, username, ServerFixture.AdminPassword, "bm90LWEtdmFsaWQtcG93");
         Assert.Equal("请完成人机验证后再登录", (await badPayload.ReadEnvelopeAsync()).Message);
 
         // 合法 PoW payload + 正确密码 → 放行(管理端挑战与门户同端点服务,路径不同)
         var payload = await fixture.NewAltchaPayloadAsync(client, "/api/auth/captcha");
-        var ok = await LoginRawAsync(client, username, "TestPass123", payload);
+        var ok = await LoginRawAsync(client, username, ServerFixture.AdminPassword, payload);
         Assert.True((await ok.ReadEnvelopeAsync()).Success);
     }
 
@@ -97,11 +97,11 @@ public class AuthFlowIntegrationTests(ServerFixture fixture)
         var admin = await fixture.AdminClientAsync();
         var username = await CreateUserAsync(admin, $"pwd-{Guid.NewGuid():N}"[..14]);
 
-        var clientA = await fixture.LoginAsync(fixture.NewSessionClient(), username, "TestPass123");
+        var clientA = await fixture.LoginAsync(fixture.NewSessionClient(), username, ServerFixture.AdminPassword);
         var oldCookie = clientA.RawCookie("XS.Auth");
         Assert.NotNull(oldCookie);
 
-        var changed = await clientA.PostEnvelopeAsync("/api/auth/password", new { oldPassword = "TestPass123", newPassword = "BrandNew#456" });
+        var changed = await clientA.PostEnvelopeAsync("/api/auth/password", new { oldPassword = ServerFixture.AdminPassword, newPassword = ServerFixture.RotatedPassword });
         Assert.True(changed.Success, changed.Message);
 
         // 同罐票据已换发:新密码下 /me 续用
@@ -112,9 +112,9 @@ public class AuthFlowIntegrationTests(ServerFixture fixture)
         // 断言只钉"旧口令不可再登录 + 新口令可登录"两条确定行为
 
         // 旧密码不再可用,新密码可登录
-        var oldLogin = await LoginRawAsync(fixture.NewSessionClient(), username, "TestPass123");
+        var oldLogin = await LoginRawAsync(fixture.NewSessionClient(), username, ServerFixture.AdminPassword);
         Assert.False((await oldLogin.ReadEnvelopeAsync()).Success);
-        var newLogin = await fixture.LoginAsync(fixture.NewSessionClient(), username, "BrandNew#456");
+        var newLogin = await fixture.LoginAsync(fixture.NewSessionClient(), username, ServerFixture.RotatedPassword);
         Assert.NotNull(newLogin);
     }
 
@@ -122,7 +122,7 @@ public class AuthFlowIntegrationTests(ServerFixture fixture)
     public async Task 首次初始化端点_管理员已设密码后永久失效()
     {
         var anon = fixture.NewSessionClient();
-        var body = await anon.PostEnvelopeAsync("/api/auth/setup", new { password = "Whatever#123" });
+        var body = await anon.PostEnvelopeAsync("/api/auth/setup", new { password = ServerFixture.AdminPassword });
         Assert.False(body.Success);
         Assert.Contains("初始化不可用", body.Message);
     }
@@ -244,13 +244,13 @@ public class AuthFlowIntegrationTests(ServerFixture fixture)
         {
             username,
             displayName = $"测试{username}",
-            password = "TestPass123",
+            password = ServerFixture.AdminPassword,
         });
         Assert.True(created.Success, created.Message);
         // 创建回执的 data 就是新用户 id(裸数字,非对象)
         var userId = created.Data.GetInt32();
 
-        var owner = await fixture.LoginAsync(fixture.NewSessionClient(), username, "TestPass123");
+        var owner = await fixture.LoginAsync(fixture.NewSessionClient(), username, ServerFixture.AdminPassword);
         var setup = await owner.PostEnvelopeAsync("/api/auth/account/2fa/setup", new { });
         Assert.True(setup.Success, setup.Message);
         var secret = setup.Data.GetProperty("secretBase32").GetString()!;
@@ -289,7 +289,7 @@ public class AuthFlowIntegrationTests(ServerFixture fixture)
         // (绑定流程里 owner 直登过一次,审计基准先记账,只钉增量)
         var auditBaseline = await CountLoginAuditAsync(userId);
         var anon = fixture.NewSessionClient();
-        var first = await (await LoginRawAsync(anon, username, "TestPass123")).ReadEnvelopeAsync();
+        var first = await (await LoginRawAsync(anon, username, ServerFixture.AdminPassword)).ReadEnvelopeAsync();
         Assert.True(first.Success, first.Message);
         Assert.True(first.Data.GetProperty("requiresTwoFactor").GetBoolean());
         Assert.Equal(JsonValueKind.Null, first.Data.GetProperty("me").ValueKind);
@@ -310,7 +310,7 @@ public class AuthFlowIntegrationTests(ServerFixture fixture)
         Assert.True(me.Success);
 
         // 恢复码兜底:规范化(去连字符 + 小写)后同样可收口登录,一次性
-        var second = await (await LoginRawAsync(fixture.NewSessionClient(), username, "TestPass123"))
+        var second = await (await LoginRawAsync(fixture.NewSessionClient(), username, ServerFixture.AdminPassword))
             .ReadEnvelopeAsync();
         var recoveryVerify = await fixture.NewSessionClient().PostEnvelopeAsync("/api/auth/2fa/verify", new
         {
@@ -338,12 +338,12 @@ public class AuthFlowIntegrationTests(ServerFixture fixture)
         var username = $"tf3-{Guid.NewGuid():N}"[..14];
         var (userId, _, _) = await BindTwoFactorAsync(admin, username);
 
-        var reset = await admin.PutEnvelopeAsync($"/api/users/{userId}/password", new { password = "BrandNew#456" });
+        var reset = await admin.PutEnvelopeAsync($"/api/users/{userId}/password", new { password = ServerFixture.RotatedPassword });
         Assert.True(reset.Success, reset.Message);
 
         // 救援收口:重置连带清 2FA,新密码直接完整登录(不再出现二步态)
         var fresh = fixture.NewSessionClient();
-        var login = await (await LoginRawAsync(fresh, username, "BrandNew#456")).ReadEnvelopeAsync();
+        var login = await (await LoginRawAsync(fresh, username, ServerFixture.RotatedPassword)).ReadEnvelopeAsync();
         Assert.True(login.Success, login.Message);
         Assert.False(login.Data.GetProperty("requiresTwoFactor").GetBoolean());
         Assert.Equal(username, login.Data.GetProperty("me").GetProperty("user").GetProperty("username").GetString());

@@ -23,12 +23,16 @@ public sealed record PortalRegisterRequest(
 /// <summary>注册业务规则(纯函数,单测覆盖;DataAnnotations 形状校验由 .NET 10 AddValidation 自动 400)。</summary>
 public static class PortalRegistration
 {
-    /// <summary>返回 null = 通过;否则为可操作的错误文案。</summary>
-    public static string? Check(PortalRegisterRequest req)
+    /// <summary>
+    /// 返回 null = 通过;否则为可操作的错误文案。
+    /// loginName 参与「密码不得包含登录账号」比对(<3 位跳过);customTokens 为管理员自定义
+    /// 违禁词,由调用方(RegisterAsync)在 ALTCHA 验证后实时读库传入——纯函数本体不做 IO。
+    /// </summary>
+    public static string? Check(PortalRegisterRequest req, string loginName, IReadOnlyCollection<string>? customTokens = null)
     {
-        if (!PasswordPolicy.IsValid(req.Password))
+        if (PasswordPolicy.ValidateForAccount(loginName, req.Password, null, customTokens) is { } policyError)
         {
-            return PasswordPolicy.Describe();
+            return policyError;
         }
 
         // 2026-09-28 攻击面审查 A1:注册只收个人/企业两种自选类型。专家是可读取全站

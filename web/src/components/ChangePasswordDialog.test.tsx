@@ -38,12 +38,12 @@ describe('ChangePasswordDialog', () => {
     open()
 
     await fill(/原密码/, 'OldPass123')
-    await fill(/新密码/, 'BrandNew#456')
-    await fill(/确认新密码/, 'BrandNew#456')
+    await fill(/新密码/, 'Harvest#Xishan2026')
+    await fill(/确认新密码/, 'Harvest#Xishan2026')
     await userEvent.click(screen.getByRole('button', { name: '确 定' }))
 
     await waitFor(() =>
-      expect(authApi.changePassword).toHaveBeenCalledWith('OldPass123', 'BrandNew#456'),
+      expect(authApi.changePassword).toHaveBeenCalledWith('OldPass123', 'Harvest#Xishan2026'),
     )
     await waitFor(() => expect(toast.success).toHaveBeenCalled())
   })
@@ -51,8 +51,8 @@ describe('ChangePasswordDialog', () => {
   it('两次新密码不一致 → 就地报错且不提交', async () => {
     open()
     await fill(/原密码/, 'OldPass123')
-    await fill(/新密码/, 'BrandNew#456')
-    await fill(/确认新密码/, 'BrandNew#457')
+    await fill(/新密码/, 'Harvest#Xishan2026')
+    await fill(/确认新密码/, 'Harvest#Xishan2027')
     await userEvent.click(screen.getByRole('button', { name: '确 定' }))
 
     await waitFor(() =>
@@ -75,8 +75,8 @@ describe('ChangePasswordDialog', () => {
     vi.mocked(authApi.changePassword).mockRejectedValueOnce(new ApiError(400, '原密码不正确'))
     open()
     await fill(/原密码/, 'WrongOld123')
-    await fill(/新密码/, 'BrandNew#456')
-    await fill(/确认新密码/, 'BrandNew#456')
+    await fill(/新密码/, 'Harvest#Xishan2026')
+    await fill(/确认新密码/, 'Harvest#Xishan2026')
     await userEvent.click(screen.getByRole('button', { name: '确 定' }))
 
     await waitFor(() => expect(screen.getByText('原密码不正确')).toBeTruthy())

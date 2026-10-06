@@ -106,7 +106,7 @@ public class LedgerCrudIntegrationTests(ServerFixture fixture)
 
         // 用户:角色 + 仅基地A
         var username = $"scoped-{marker}"[..15];
-        Assert.True((await admin.PostEnvelopeAsync("/api/users", new { username, displayName = "甲地传感员", password = "TestPass123" })).Success);
+        Assert.True((await admin.PostEnvelopeAsync("/api/users", new { username, displayName = "甲地传感员", password = ServerFixture.AdminPassword })).Success);
         var meAdmin = await admin.GetEnvelopeAsync("/api/auth/me");
         var adminId = meAdmin.Data.GetProperty("user").GetProperty("id").GetInt32();
         var users = await admin.GetEnvelopeAsync($"/api/users?page=1&pageSize=100");
@@ -125,7 +125,7 @@ public class LedgerCrudIntegrationTests(ServerFixture fixture)
         Assert.True((await admin.PutEnvelopeAsync($"/api/users/{userId}/bases", new { baseIds = new[] { baseA } })).Success);
 
         // 数据范围:scoped 账号只见基地A的传感器
-        var scoped = await fixture.LoginAsync(fixture.NewSessionClient(), username, "TestPass123");
+        var scoped = await fixture.LoginAsync(fixture.NewSessionClient(), username, ServerFixture.AdminPassword);
         var visible = await scoped.GetEnvelopeAsync("/api/sensors?page=1&pageSize=100");
         Assert.True(visible.Success);
         var names = new List<string>();
@@ -138,7 +138,7 @@ public class LedgerCrudIntegrationTests(ServerFixture fixture)
         Assert.DoesNotContain("乙地传感器", names);
 
         // 提权防线:scoped(持 user:resetPwd)重置 admin 密码 → 目标权限集高于操作者,拒绝
-        var escalation = await scoped.PutEnvelopeAsync($"/api/users/{adminId}/password", new { password = "Hijack#12345" });
+        var escalation = await scoped.PutEnvelopeAsync($"/api/users/{adminId}/password", new { password = ServerFixture.RotatedPassword });
         Assert.False(escalation.Success);
         // RejectIfEscalationAsync 的业务文案(审计记"越权操作被拒绝",响应回权限不足口径)
         Assert.Contains("权限不足", escalation.Message);

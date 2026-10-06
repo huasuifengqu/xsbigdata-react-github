@@ -20,7 +20,7 @@ public class PortalAdminUserEndpointTests(ServerFixture fixture)
         var registered = await anon.PostEnvelopeAsync("/api/portal/auth/register", new
         {
             loginName,
-            password = "Portal#2026",
+            password = ServerFixture.AdminPassword,
             altcha = payload,
             mobilePhone = "13801380021",
             level,

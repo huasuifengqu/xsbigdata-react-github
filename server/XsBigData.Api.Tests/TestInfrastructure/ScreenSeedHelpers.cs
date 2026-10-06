@@ -251,7 +251,7 @@ public static class ScreenSeedHelpers
 
         var username = $"scr-{marker}";
         var created = await admin.PostEnvelopeAsync(
-            "/api/users", new { username, displayName = "大屏测试员", password = "Screen#2026" });
+            "/api/users", new { username, displayName = "大屏测试员", password = ServerFixture.AdminPassword });
         Assert.True(created.Success, created.Message);
         var users = await admin.GetEnvelopeAsync($"/api/users?page=1&pageSize=100&keyword={Uri.EscapeDataString(username)}");
         Assert.True(users.Success);
@@ -274,7 +274,7 @@ public static class ScreenSeedHelpers
         var client = await fixture.LoginAsync(
             new SessionClient(ScopedHostFactory(fixture).CreateClient(
                 new WebApplicationFactoryClientOptions { HandleCookies = false })),
-            username, "Screen#2026");
+            username, ServerFixture.AdminPassword);
         ScopedUserCache[cacheKey] = client;
         return client;
     }

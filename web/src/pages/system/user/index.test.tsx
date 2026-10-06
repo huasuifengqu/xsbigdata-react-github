@@ -183,13 +183,13 @@ describe('用户管理页:新增与密码规则', () => {
     await userEvent.type(boxes[1]!, '新操作员')
     await userEvent.type(
       dialog.querySelector('input[type="password"]') as HTMLElement,
-      'Abcdef1234',
+      'Harvest#Xishan2026',
     )
     await userEvent.click(within(dialog).getByRole('button', { name: /保\s*存/ }))
 
     await waitFor(() => expect(mocks.userAdd).toHaveBeenCalled())
     expect(mocks.userAdd).toHaveBeenCalledWith(
-      { username: 'newop', displayName: '新操作员', password: 'Abcdef1234', remark: '' },
+      { username: 'newop', displayName: '新操作员', password: 'Harvest#Xishan2026', remark: '' },
       expect.any(String),
     )
   })
