@@ -32,7 +32,9 @@
   "XsBigData": {
     // 安全审查 H-7(2026-09-10):生产必填。未配置且 admin 未完成首设时启动即失败
     // (DbSeeder fail-fast——旧模板注释宣称的兜底此前并不存在,现已真实落地)。
-    // 占位符必须整串替换为强密码:照抄占位符等于把 admin 密码设为这条公开可见的提示文本
-    "BootstrapAdminPassword": "__REPLACE_ME_BOOTSTRAP_PASSWORD__"
+    // 口令策略(密码方案批次 2,2026-10-07):≥15 位且大写/小写/数字/特殊字符四类各至少
+    // 1 个,仅限 ASCII 可见字符(32-126,拒汉字/全角);不满足时 DbSeeder 仅告警不阻断启动,
+    // 但弱口令等于把 admin 暴露在公网——务必整串替换为强密码,照抄示例值同样等于公开密码
+    "BootstrapAdminPassword": "Harvest#Example2026"
   }
 }
