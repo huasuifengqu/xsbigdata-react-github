@@ -1,6 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -19,6 +18,7 @@ import {
   stubFetch,
   type FetchMock,
 } from '../../test/http-stub'
+import { renderWithRouter } from '../../test/renderWithRouter'
 import { renderPage } from '../../test/ui'
 import { ApplyFormView, MyProjectView, ProjectDetailView, ProjectListView } from './index'
 
@@ -121,13 +121,11 @@ describe('项目详情(ProjectDetailView)', () => {
         respond: () => envelopeOk(PUBLICITY_DETAIL),
       },
     ])
-    renderPage(
-      <Routes>
-        <Route path="/projects/:id" element={<ProjectDetailView id="9" />} />
-        <Route path="/projects/:id/apply" element={<div>申报表单探针</div>} />
-      </Routes>,
-      { entries: ['/projects/9'] },
-    )
+    await renderWithRouter(<ProjectDetailView id="9" />, {
+      path: '/projects/:id',
+      route: '/projects/9',
+      extra: [{ path: '/projects/:id/apply', element: <div>申报表单探针</div> }],
+    })
 
     fireEvent.click(await screen.findByRole('button', { name: /我\s*要\s*申\s*报/ }))
     expect(await screen.findByText('申报表单探针')).toBeTruthy()
@@ -183,14 +181,13 @@ describe('项目申报表单(ApplyFormView)', () => {
     ])
   }
 
+  /** 申报表单路由壳(renderWithRouter 即席树):提交成功跳 /my-projects 的落点用探针承接。 */
   function renderApplyFlow() {
-    return renderPage(
-      <Routes>
-        <Route path="/projects/:id/apply" element={<ApplyFormView id="9" />} />
-        <Route path="/my-projects" element={<div>我的申报探针</div>} />
-      </Routes>,
-      { entries: ['/projects/9/apply'] },
-    )
+    return renderWithRouter(<ApplyFormView id="9" />, {
+      path: '/projects/:id/apply',
+      route: '/projects/9/apply',
+      extra: [{ path: '/my-projects', element: <div>我的申报探针</div> }],
+    })
   }
 
   it('仅首次到达详情时预填标题', async () => {
@@ -214,7 +211,7 @@ describe('项目申报表单(ApplyFormView)', () => {
 
   it('附件上传:超 10MB 前置拦截不发请求,合法文件回执后可移除', async () => {
     const mock = stubApplyRoutes()
-    const view = renderApplyFlow()
+    const view = await renderApplyFlow()
     await screen.findByDisplayValue('「项目详情标题」申报')
 
     const fileInput = view.container.querySelector('input[type="file"]') as HTMLInputElement

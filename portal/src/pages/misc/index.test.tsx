@@ -1,6 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { usePortalAuth } from '../../stores/auth'
@@ -19,6 +18,7 @@ import {
   THREAD_ITEM,
 } from '../../test/payloads'
 import { muteUnhandledRejection } from '../../test/processGuard'
+import { renderWithRouter } from '../../test/renderWithRouter'
 import { renderPage } from '../../test/ui'
 
 import { ExpertMessagesView, MyMessagesView, NotFound, ProfileView } from './index'
@@ -264,13 +264,10 @@ describe('我的信息(ProfileView)', () => {
 
 describe('404(NotFound)', () => {
   it('占位文案与返回首页出路', async () => {
-    renderPage(
-      <Routes>
-        <Route path="/nowhere" element={<NotFound />} />
-        <Route path="/" element={<div>门户首页探针</div>} />
-      </Routes>,
-      { entries: ['/nowhere'] },
-    )
+    await renderWithRouter(<NotFound />, {
+      path: '/nowhere',
+      extra: [{ path: '/', element: <div>门户首页探针</div> }],
+    })
 
     expect(screen.getByText('页面不存在')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /返\s*回\s*首\s*页/ }))

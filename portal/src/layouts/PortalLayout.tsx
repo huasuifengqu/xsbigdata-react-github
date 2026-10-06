@@ -1,9 +1,9 @@
 import { portalKeys } from '@shared/api/queries'
 import { useQuery } from '@tanstack/react-query'
+import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router'
 import { Badge, Button, Dropdown, Flex, Typography } from 'antd'
 import type { MenuProps } from 'antd'
 import { useEffect } from 'react'
-import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { portalApi, type CategoryItem } from '../api/portal'
 import { usePortalAuthActions } from '../hooks/usePortalAuthActions'
 import { usePortalAuth } from '../stores/auth'
@@ -78,7 +78,7 @@ export function PortalLayout() {
 
   const onUserMenuClick: MenuProps['onClick'] = ({ key }) => {
     const to = USER_MENU_ROUTES[key]
-    if (to) void navigate(to)
+    if (to) void navigate({ to })
     else if (key === 'logout') void logout()
   }
 
@@ -163,10 +163,14 @@ export function PortalLayout() {
             </Flex>
           ) : (
             <Flex gap={8}>
-              <Button size="small" onClick={() => navigate('/login')}>
+              <Button size="small" onClick={() => void navigate({ to: '/login' })}>
                 登录
               </Button>
-              <Button size="small" type="primary" onClick={() => navigate('/register')}>
+              <Button
+                size="small"
+                type="primary"
+                onClick={() => void navigate({ to: '/register' })}
+              >
                 注册
               </Button>
             </Flex>

@@ -2,9 +2,9 @@ import { apiErrorMessage } from '@shared/api/http'
 import { portalKeys } from '@shared/api/queries'
 import { keyActivator } from '@shared/utils/a11y'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { Alert, Badge, Button, Card, Flex, Input, Skeleton, Space, Tag, Typography } from 'antd'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router'
 import { portalApi, type MessageItem, type PortalProfile } from '../../api/portal'
 import { usePortalAuth } from '../../stores/auth'
 import { toast } from '../../stores/toast'
@@ -509,7 +509,7 @@ export function NotFound() {
       <Typography.Title level={4} style={{ marginTop: 0 }}>
         页面不存在
       </Typography.Title>
-      <Button onClick={() => navigate('/')}>返回首页</Button>
+      <Button onClick={() => void navigate({ to: '/' })}>返回首页</Button>
     </Card>
   )
 }

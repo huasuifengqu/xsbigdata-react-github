@@ -2,9 +2,9 @@ import { portalKeys } from '@shared/api/queries'
 import type { PagedResult } from '@shared/api/types'
 import { formatDate } from '@shared/utils/format'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { Button, Card, Flex, Typography } from 'antd'
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
 import { portalApi, type ArticleListItem } from '../../api/portal'
 
 const STAT_ITEMS: { key: string; label: string }[] = [
@@ -149,7 +149,8 @@ export function HomePage() {
           {(projects.data?.items ?? []).map((p) => (
             <Link
               key={p.id}
-              to={`/projects/${p.id}`}
+              to="/projects/$id"
+              params={{ id: String(p.id) }}
               style={{ display: 'block', textDecoration: 'none', color: 'inherit' }}
             >
               <Card size="small" styles={{ body: { padding: 0 } }}>
@@ -189,7 +190,7 @@ export function HomePage() {
           <Typography.Text strong style={{ fontSize: 16, flex: 1 }}>
             供需对接
           </Typography.Text>
-          <Button size="small" onClick={() => navigate('/supply')}>
+          <Button size="small" onClick={() => void navigate({ to: '/supply' })}>
             更多
           </Button>
         </Flex>
@@ -197,7 +198,8 @@ export function HomePage() {
           {(supply.data?.items ?? []).map((s) => (
             <Link
               key={s.id}
-              to={`/supply/${s.id}`}
+              to="/supply/$id"
+              params={{ id: String(s.id) }}
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -247,7 +249,8 @@ function ArticleColumn({
         {(query.data?.items ?? []).map((a: ArticleListItem) => (
           <Link
             key={a.id}
-            to={`/article/${a.id}`}
+            to="/article/$id"
+            params={{ id: String(a.id) }}
             style={{
               display: 'flex',
               alignItems: 'center',

@@ -1,6 +1,6 @@
+import { useLocation } from '@tanstack/react-router'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -10,7 +10,7 @@ import {
   stubFetch,
   type FetchMock,
 } from '../../test/http-stub'
-import { renderPage } from '../../test/ui'
+import { renderWithRouter } from '../../test/renderWithRouter'
 import { RegisterPage } from './Register'
 
 /**
@@ -56,14 +56,12 @@ function LoginProbe() {
   return <div>登录页探针({registered ? '带注册回执' : '无回执'})</div>
 }
 
+/** 注册页路由壳(renderWithRouter 即席树):/login 探针承接注册成功跳转落点。 */
 function renderRegister() {
-  return renderPage(
-    <Routes>
-      <Route path="/register" element={<RegisterPage />} />
-      <Route path="/login" element={<LoginProbe />} />
-    </Routes>,
-    { entries: ['/register'] },
-  )
+  return renderWithRouter(<RegisterPage />, {
+    path: '/register',
+    extra: [{ path: '/login', element: <LoginProbe /> }],
+  })
 }
 
 /** 文本框序(文档序):登录名/手机号/姓名/邮箱/公司名称/公司税号。 */

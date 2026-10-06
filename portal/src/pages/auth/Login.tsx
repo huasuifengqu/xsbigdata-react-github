@@ -8,22 +8,24 @@ import { safeRedirect } from '@shared/effects/sessionRedirect'
 
 import { portalLoginSchema, type PortalLoginForm } from '@shared/schema/portal'
 
+import { Link, useLocation, useNavigate } from '@tanstack/react-router'
+
 import { Alert, Button, Card, Flex, Input, Typography } from 'antd'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 
 import { Controller, useForm } from 'react-hook-form'
 
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
-
 import { usePortalAuthActions } from '../../hooks/usePortalAuthActions'
 
-/** 门户登录:图形验证码(点击刷新);成功整页跳 redirect(重签防伪令牌)。 */
+/** 门户登录:ALTCHA 人机验证(强制);成功整页跳 redirect(重签防伪令牌)。 */
 export function LoginPage() {
   const navigate = useNavigate()
-  const [params] = useSearchParams()
-  // 注册页跳转携带的 state(P9):注册已提交的回执提示;读后不清,登录成功 replace 跳走后自然不残留
   const location = useLocation()
+  // search 临时内核:读原始查询串 searchStr(TanStack 的 location.search 是解析后
+  // 的对象,不能直接进 URLSearchParams),手工解析原样保留;schema 化另批处理
+  const params = useMemo(() => new URLSearchParams(location.searchStr), [location.searchStr])
+  // 注册页跳转携带的 state(P9):注册已提交的回执提示;读后不清,登录成功 replace 跳走后自然不残留
   const registered = (location.state as { registered?: boolean } | null)?.registered === true
   const { login } = usePortalAuthActions()
   const [error, setError] = useState<string | null>(null)
@@ -47,7 +49,7 @@ export function LoginPage() {
     }
     try {
       await login(values.loginName, values.password, altchaPayload)
-      void navigate(safeRedirect(params.get('redirect')) ?? '/', { replace: true })
+      void navigate({ to: safeRedirect(params.get('redirect')) ?? '/', replace: true })
     } catch (e) {
       setError(apiErrorMessage(e, '登录失败,请重试'))
       // 失败换新挑战:旧 payload 已被服务端 nonce 一次性消费,重挂拉新题

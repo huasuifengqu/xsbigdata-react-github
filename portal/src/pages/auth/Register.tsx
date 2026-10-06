@@ -6,13 +6,13 @@ import { AltchaField } from '@shared/components/AltchaField'
 
 import { portalRegisterSchema, type PortalRegisterForm } from '@shared/schema/portal'
 
+import { Link, useNavigate } from '@tanstack/react-router'
+
 import { Alert, Button, Card, Flex, Input, Typography } from 'antd'
 
 import { useState, type ReactNode } from 'react'
 
 import { Controller, useForm, useWatch } from 'react-hook-form'
-
-import { Link, useNavigate } from 'react-router'
 
 import { usePortalAuthActions } from '../../hooks/usePortalAuthActions'
 
@@ -95,7 +95,7 @@ export function RegisterPage() {
         companyTaxNo: values.companyTaxNo || undefined,
         bio: values.bio || undefined,
       })
-      void navigate('/login', { state: { registered: true } })
+      void navigate({ to: '/login', state: { registered: true } })
     } catch (e) {
       setError(apiErrorMessage(e, '注册失败,请重试'))
       // 失败换新挑战:旧 payload 已被服务端 nonce 一次性消费,重挂拉新题

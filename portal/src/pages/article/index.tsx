@@ -1,9 +1,9 @@
 import { portalKeys } from '@shared/api/queries'
 import { formatDate } from '@shared/utils/format'
 import { useQuery } from '@tanstack/react-query'
+import { Link, useLocation } from '@tanstack/react-router'
 import { Alert, Button, Card, Empty, Flex, Pagination, Skeleton, Typography } from 'antd'
 import { useState } from 'react'
-import { Link, useLocation } from 'react-router'
 import { portalApi } from '../../api/portal'
 
 const PAGE_SIZE = 15
@@ -61,7 +61,8 @@ export function ArticleListView() {
           {(articles.data?.items ?? []).map((a) => (
             <Link
               key={a.id}
-              to={`/article/${a.id}`}
+              to="/article/$id"
+              params={{ id: String(a.id) }}
               style={{
                 display: 'flex',
                 alignItems: 'center',

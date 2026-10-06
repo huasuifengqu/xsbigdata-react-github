@@ -1,6 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -20,6 +19,7 @@ import {
   stubFetch,
   type FetchMock,
 } from '../../test/http-stub'
+import { renderWithRouter } from '../../test/renderWithRouter'
 import { renderPage } from '../../test/ui'
 import { MySupplyView, SupplyDetailView, SupplyListView, SupplyPublishView } from './index'
 
@@ -39,18 +39,12 @@ function countMethodUrl(mock: FetchMock, method: string, url: string): number {
   ).length
 }
 
-/** 发布页独立路由壳:发布成功跳 /my-supply 的落点用探针承接。 */
+/** 发布页路由壳(renderWithRouter 即席树):发布成功跳 /my-supply 的落点用探针承接。 */
 function renderPublishFlow(editId?: string) {
-  return renderPage(
-    <Routes>
-      <Route
-        path={editId ? '/supply/:id/edit' : '/supply/publish'}
-        element={editId ? <SupplyPublishView id={editId} /> : <SupplyPublishView />}
-      />
-      <Route path="/my-supply" element={<div>我的供需探针</div>} />
-    </Routes>,
-    { entries: [editId ? `/supply/${editId}/edit` : '/supply/publish'] },
-  )
+  return renderWithRouter(editId ? <SupplyPublishView id={editId} /> : <SupplyPublishView />, {
+    path: editId ? '/supply/:id/edit' : '/supply/publish',
+    extra: [{ path: '/my-supply', element: <div>我的供需探针</div> }],
+  })
 }
 
 /** 按行标题定位所在卡片(行操作按钮的作用域)。 */
@@ -199,7 +193,7 @@ describe('供需发布(SupplyPublishView 新增)', () => {
         respond: () => envelopeOk(42),
       },
     ])
-    renderPublishFlow()
+    await renderPublishFlow()
     await userEvent.click(await screen.findByRole('button', { name: /提\s*交/ }))
 
     expect(await screen.findByText('标题至少 5 字')).toBeTruthy()
@@ -221,7 +215,7 @@ describe('供需发布(SupplyPublishView 新增)', () => {
         respond: () => envelopeOk({ url: '/uploads/a.png' }),
       },
     ])
-    const view = renderPublishFlow()
+    const view = await renderPublishFlow()
 
     // 传一张图(走上传接口取能力 URL)
     const fileInput = view.container.querySelector('input[type="file"]')
@@ -271,7 +265,7 @@ describe('供需发布(SupplyPublishView 新增)', () => {
         respond: () => envelopeOk({ url: '/uploads/a.png' }),
       },
     ])
-    renderPublishFlow()
+    await renderPublishFlow()
 
     const boxes = screen.getAllByRole('textbox')
     await userEvent.type(boxes[0] as HTMLElement, '优质农机转让信息')
@@ -298,7 +292,7 @@ describe('供需修改(SupplyPublishView 编辑)', () => {
         respond: () => envelopeOk(null),
       },
     ])
-    renderPublishFlow('4')
+    await renderPublishFlow('4')
 
     expect(await screen.findByDisplayValue('被驳回供需')).toBeTruthy()
     expect(screen.getAllByText('修改供需').length).toBeGreaterThan(0)

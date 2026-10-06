@@ -50,7 +50,7 @@ afterEach(() => {
 describe('资讯/政策列表(ArticleListView)', () => {
   it('资讯栏目:标题、条目直达详情链接与翻页取数', async () => {
     const mock: FetchMock = stubArticleRoutes()
-    renderPage(<ArticleListView />, { entries: ['/news'] })
+    renderPage(<ArticleListView />, { entry: '/news' })
 
     expect(await screen.findByText('资讯动态')).toBeTruthy()
     const link = (await screen.findByText('· 资讯文章标题')).closest('a') as HTMLAnchorElement
@@ -68,7 +68,7 @@ describe('资讯/政策列表(ArticleListView)', () => {
 
   it('/policy 路径复用同一实例:标题换政策服务,空档给占位', async () => {
     const mock = stubArticleRoutes()
-    renderPage(<ArticleListView />, { entries: ['/policy'] })
+    renderPage(<ArticleListView />, { entry: '/policy' })
 
     expect(await screen.findByText('政策服务')).toBeTruthy()
     expect(await screen.findByText('暂无内容')).toBeTruthy()

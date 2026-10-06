@@ -20,6 +20,8 @@ import { formatDate } from '@shared/utils/format'
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
+import { Link, useNavigate } from '@tanstack/react-router'
+
 import {
   Alert,
   Button,
@@ -36,8 +38,6 @@ import {
 import { useEffect, useRef, useState } from 'react'
 
 import { Controller, useForm } from 'react-hook-form'
-
-import { Link, useNavigate } from 'react-router'
 
 import { APPLY_STATUS_META, portalApi } from '../../api/portal'
 
@@ -91,7 +91,8 @@ export function ProjectListView() {
           {list.rows.map((p) => (
             <Link
               key={p.id}
-              to={`/projects/${p.id}`}
+              to="/projects/$id"
+              params={{ id: String(p.id) }}
               style={{ display: 'block', textDecoration: 'none', color: 'inherit' }}
             >
               <Card size="small" styles={{ body: { padding: 16 } }}>
@@ -203,7 +204,12 @@ export function ProjectDetailView({ id }: { id: string }) {
           {closed ? '申报已截止' : '申报进行中'}
         </Typography.Text>
         {!closed && (
-          <Button type="primary" onClick={() => navigate(`/projects/${p.id}/apply`)}>
+          <Button
+            type="primary"
+            onClick={() =>
+              void navigate({ to: '/projects/$id/apply', params: { id: String(p.id) } })
+            }
+          >
             我要申报
           </Button>
         )}
@@ -246,7 +252,7 @@ export function ApplyFormView({ id }: { id: string }) {
       portalApi.projects.submit(toApplyBody(values, publicityId, attachments), key),
     onSuccess: () => {
       toast.success('申报提交成功,请等待审核')
-      void navigate('/my-projects')
+      void navigate({ to: '/my-projects' })
     },
   })
 
@@ -374,7 +380,13 @@ export function ApplyFormView({ id }: { id: string }) {
           </Flex>
           {submit.isError && <Alert type="error" title={apiErrorMessage(submit.error)} />}
           <Flex gap={8} justify="flex-end">
-            <Button onClick={() => void navigate(`/projects/${publicityId}`)}>取消</Button>
+            <Button
+              onClick={() =>
+                void navigate({ to: '/projects/$id', params: { id: String(publicityId) } })
+              }
+            >
+              取消
+            </Button>
             <Button type="primary" htmlType="submit" disabled={submit.isPending || uploading}>
               {submit.isPending ? '提交中…' : '提交申报'}
             </Button>
@@ -423,7 +435,8 @@ export function MyProjectView() {
                 <Flex align="center" gap={8} wrap="wrap">
                   <Flex vertical style={{ flex: 1, minWidth: 0 }}>
                     <Link
-                      to={`/projects/${a.publicityId}`}
+                      to="/projects/$id"
+                      params={{ id: String(a.publicityId) }}
                       style={{ textDecoration: 'none', color: 'inherit' }}
                     >
                       <Typography.Text style={{ fontSize: 16 }}>{a.title}</Typography.Text>

@@ -1,11 +1,10 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { clearXsrfCookie, envelopeOk, jsonResponse, stubFetch } from '../../test/http-stub'
 import { AUTHED_STATE, SESSION_USER } from '../../test/payloads'
-import { renderPage } from '../../test/ui'
+import { renderWithRouter } from '../../test/renderWithRouter'
 
 import { LoginPage } from './Login'
 
@@ -47,19 +46,14 @@ function stubLoginRoutes(loginRespond?: () => Response) {
   ])
 }
 
-/** 登录页路由壳:/supply 探针承接 redirect 回跳落点。 */
+/** 登录页路由壳(renderWithRouter 即席树):/supply 探针承接 redirect 回跳落点。 */
 function renderLogin(opts?: { redirect?: string; state?: { registered?: boolean } }) {
-  const entry: string | { pathname: string; state: { registered?: boolean } } = opts?.state
-    ? { pathname: '/login', state: opts.state }
-    : `/login${opts?.redirect ? `?redirect=${opts.redirect}` : ''}`
-  return renderPage(
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/supply" element={<div>供需页探针</div>} />
-      <Route path="/" element={<div>首页探针</div>} />
-    </Routes>,
-    { entries: [entry] },
-  )
+  return renderWithRouter(<LoginPage />, {
+    path: '/login',
+    route: `/login${opts?.redirect ? `?redirect=${opts.redirect}` : ''}`,
+    state: opts?.state,
+    extra: [{ path: '/supply', element: <div>供需页探针</div> }],
+  })
 }
 
 /** 填登录名/密码并(可选)完成人机验证。 */
@@ -86,7 +80,7 @@ afterEach(() => {
 describe('登录页(LoginPage)', () => {
   it('人机验证控件常驻渲染', async () => {
     stubLoginRoutes()
-    renderLogin()
+    await renderLogin()
 
     expect(await screen.findByText('人机验证')).toBeTruthy()
     expect(screen.getByRole('button', { name: '模拟验证完成' })).toBeTruthy()
@@ -94,7 +88,7 @@ describe('登录页(LoginPage)', () => {
 
   it('校验不过不发请求:登录名/密码必填', async () => {
     const mock = stubLoginRoutes()
-    renderLogin()
+    await renderLogin()
 
     fireEvent.click(screen.getByRole('button', { name: /登\s*录/ }))
     expect(await screen.findByText('请输入登录名')).toBeTruthy()
@@ -104,7 +98,7 @@ describe('登录页(LoginPage)', () => {
 
   it('验证未完成:提交被拦且不发登录请求', async () => {
     const mock = stubLoginRoutes()
-    renderLogin()
+    await renderLogin()
 
     await fillCredentials(false)
     fireEvent.click(screen.getByRole('button', { name: /登\s*录/ }))
@@ -115,7 +109,7 @@ describe('登录页(LoginPage)', () => {
 
   it('登录成功:载荷带 altcha payload,并按 redirect 参数回跳', async () => {
     const mock = stubLoginRoutes()
-    renderLogin({ redirect: '/supply' })
+    await renderLogin({ redirect: '/supply' })
     await screen.findByText('人机验证')
 
     await fillCredentials(true)
@@ -137,7 +131,7 @@ describe('登录页(LoginPage)', () => {
     stubLoginRoutes(() =>
       jsonResponse(401, { success: false, data: null, message: '登录名或密码不正确' }),
     )
-    renderLogin({ redirect: '/supply' })
+    await renderLogin({ redirect: '/supply' })
 
     await fillCredentials(true)
     fireEvent.click(screen.getByRole('button', { name: /登\s*录/ }))
@@ -147,7 +141,7 @@ describe('登录页(LoginPage)', () => {
 
   it('注册已提交的回执提示经 location.state 透出', async () => {
     stubLoginRoutes()
-    renderLogin({ state: { registered: true } })
+    await renderLogin({ state: { registered: true } })
 
     expect(await screen.findByText('注册已提交,等待管理员审核通过后即可登录')).toBeTruthy()
   })

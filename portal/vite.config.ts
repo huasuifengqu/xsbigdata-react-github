@@ -49,8 +49,10 @@ export default defineConfig(({ mode }) => {
           codeSplitting: {
             groups: [
               {
+                // react 运行时 + @tanstack 全家(react-query 数据层 + react-router 接替者;
+                // 1c 批次起 portal 不再 import react-router,包名留在正则里对构建语义无害)
                 name: 'vendor-react',
-                test: /node_modules[\\/](react|react-dom|react-router)[\\/]/,
+                test: /node_modules[\\/](react|react-dom|react-router|@tanstack)[\\/]/,
               },
               // antd + @rc-component + @ant-design + dayjs 同组(rc 组件体量大,单独切组反而碎)
               {

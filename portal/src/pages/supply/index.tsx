@@ -10,6 +10,7 @@ import { formatDate } from '@shared/utils/format'
 import { safeAttachmentHref } from '@shared/utils/url'
 import { supplyRowActions, useSupplyList, useSupplyRowActions } from '@shared/vm/portal'
 import { useQuery } from '@tanstack/react-query'
+import { Link, useNavigate } from '@tanstack/react-router'
 import {
   Alert,
   Button,
@@ -26,7 +27,6 @@ import {
 } from 'antd'
 import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
-import { Link, useNavigate } from 'react-router'
 
 import {
   portalApi,
@@ -73,7 +73,7 @@ export function SupplyListView() {
         <Button
           type="primary"
           style={{ marginLeft: 'auto' }}
-          onClick={() => navigate('/supply/publish')}
+          onClick={() => void navigate({ to: '/supply/publish' })}
         >
           发布供需
         </Button>
@@ -116,7 +116,8 @@ export function SupplyListView() {
             {list.rows.map((s) => (
               <Link
                 key={s.id}
-                to={`/supply/${s.id}`}
+                to="/supply/$id"
+                params={{ id: String(s.id) }}
                 style={{ display: 'block', textDecoration: 'none', color: 'inherit' }}
               >
                 <Card size="small" styles={{ body: { padding: 16 } }}>
@@ -325,7 +326,7 @@ function SupplyForm({ initial }: { initial?: MySupplyDetail }) {
               toast.success(
                 editId != null ? '已更新,重新进入审核队列' : '发布成功,审核通过后公开展示',
               )
-              void navigate('/my-supply')
+              void navigate({ to: '/my-supply' })
             },
           },
         ),
@@ -465,7 +466,9 @@ function SupplyForm({ initial }: { initial?: MySupplyDetail }) {
           />
           {save.isError && <Alert type="error" title={apiErrorMessage(save.error)} />}
           <Flex gap={8} justify="flex-end">
-            <Button onClick={() => navigate(editId != null ? '/my-supply' : '/supply')}>
+            <Button
+              onClick={() => void navigate({ to: editId != null ? '/my-supply' : '/supply' })}
+            >
               取消
             </Button>
             <Button type="primary" htmlType="submit" disabled={save.isPending || uploading}>
@@ -598,7 +601,7 @@ export function MySupplyView() {
         <Typography.Title level={4} style={{ margin: 0, flex: 1 }}>
           我的供需
         </Typography.Title>
-        <Button type="primary" onClick={() => navigate('/supply/publish')}>
+        <Button type="primary" onClick={() => void navigate({ to: '/supply/publish' })}>
           发布第一条
         </Button>
       </Flex>
@@ -637,7 +640,8 @@ export function MySupplyView() {
                 <Tag>{SUPPLY_CATEGORY_LABELS[s.category]}</Tag>
                 {s.status === 'Published' ? (
                   <Link
-                    to={`/supply/${s.id}`}
+                    to="/supply/$id"
+                    params={{ id: String(s.id) }}
                     style={{ flex: 1, minWidth: 0, textDecoration: 'none', color: 'inherit' }}
                   >
                     <Typography.Text style={{ fontSize: 16 }}>{s.title}</Typography.Text>
@@ -658,7 +662,12 @@ export function MySupplyView() {
                   详情
                 </Button>
                 {actions.canEdit && (
-                  <Button size="small" onClick={() => navigate(`/supply/${s.id}/edit`)}>
+                  <Button
+                    size="small"
+                    onClick={() =>
+                      void navigate({ to: '/supply/$id/edit', params: { id: String(s.id) } })
+                    }
+                  >
                     修改
                   </Button>
                 )}
