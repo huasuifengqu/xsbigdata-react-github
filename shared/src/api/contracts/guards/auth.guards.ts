@@ -8,6 +8,9 @@ import { isMenuNode } from './common.guards'
 
 type Schemas = components['schemas']
 
+/** LoginResult（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type LoginResult = Narrowed<Schemas['LoginResult']>
+
 /** MeResponse（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type MeResponse = Narrowed<Schemas['MeResponse']>
 
@@ -22,6 +25,15 @@ export type MeUser = Narrowed<Schemas['MeUser']>
 
 /** SetupStateResponse（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type SetupStateResponse = Narrowed<Schemas['SetupStateResponse']>
+
+/** TwoFactorConfirmResult（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type TwoFactorConfirmResult = Narrowed<Schemas['TwoFactorConfirmResult']>
+
+/** TwoFactorSetup（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type TwoFactorSetup = Narrowed<Schemas['TwoFactorSetup']>
+
+/** TwoFactorStatusResult（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type TwoFactorStatusResult = Narrowed<Schemas['TwoFactorStatusResult']>
 
 export function isMeResponse(v: unknown): v is Narrowed<Schemas['MeResponse']> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
@@ -72,8 +84,21 @@ export function isSetupStateResponse(v: unknown): v is Narrowed<Schemas['SetupSt
   )
 }
 
+export function isTwoFactorStatusResult(v: unknown): v is Narrowed<Schemas['TwoFactorStatusResult']> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  return (
+    typeof o.enabled === 'boolean'
+  )
+}
+
 // ---- 读端点入口守卫：信封已由 http 传输层解包，这里核的是 data 载荷本体 ----
 // 缺省拒绝 null data（success=true 却无载荷 = 漂移）；语义性可空端点在生成器白名单里放行
+
+/** GET /api/auth/account/2fa/status 的 data 载荷守卫 */
+export function isAuthAccount2faStatusData(v: unknown): v is TwoFactorStatusResult {
+  return isTwoFactorStatusResult(v)
+}
 
 /** GET /api/auth/me 的 data 载荷守卫 */
 export function isAuthMeData(v: unknown): v is MeResponse {

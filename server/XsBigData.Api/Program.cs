@@ -275,7 +275,9 @@ builder.Services.AddAdminRateLimiter();
 // 安全审查(2026-09-28):/api/auth/setup(-state) 永久匿名暴露,独立收紧档 5 次/分/IP;
 // 分区键经 RemoteIpKeys 归一化(IPv6 按 /64 前缀分桶),策略挂在 AuthEndpoints 两枚端点上。
 // auth-login(2026-09-28 攻击面审查 B8):登录/验证码宽松档 30 次/分/IP——登录端点此前无
-// 独立请求速率档,锁定中的请求每次仍打锁定表查询,海量 IP 即构成低成本 DB 负载放大
+// 独立请求速率档,锁定中的请求每次仍打锁定表查询,海量 IP 即构成低成本 DB 负载放大。
+// permit 可经 RateLimiting:AuthLoginPermitLimit 覆盖(默认 30,prod 不变):NAT 大出口误伤
+// 与集成测试对 TestServer 同 IP 高密度打点均走配置调档,口径同 PortalRateLimiter
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -290,7 +292,7 @@ builder.Services.AddRateLimiter(o =>
         RemoteIpKeys.PartitionKey(ctx.Connection.RemoteIpAddress),
         _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = 30,
+            PermitLimit = builder.Configuration.GetValue("RateLimiting:AuthLoginPermitLimit", 30),
             Window = TimeSpan.FromMinutes(1),
         }));
 });
@@ -302,6 +304,9 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<DataScopeContext>();
 // 登录失败锁定:S-11 计数落 PG 共享表(auth_login_throttle),多实例部署下限流仍成立
 builder.Services.AddScoped<LoginAttemptGuard>();
+// 两步验证(TOTP,批次 2):票据/绑定会话/防重放标记在 IMemoryCache(单实例前提,重启即清),
+// seed 经 Data Protection 独立用途串密文落库;scoped(与端点共用同请求 DbContext)
+builder.Services.AddScoped<TwoFactorService>();
 // 幂等键仲裁(R6):创建类 POST 的 Idempotency-Key 按(用户, 路由, 键)唯一索引仲裁
 builder.Services.AddScoped<IdempotencyService>();
 // ALTCHA 人机验证(2026-10-04 替代图形验证码;管理端登录与门户注册/登录共用):
@@ -518,9 +523,10 @@ app.UseRateLimiter();
 // CSRF 防护中间件:
 // 1) 页面/静态资源 GET 且无 XSRF-TOKEN 时顺手签发(SPA 首载即获得 token,无需独立端点);
 // 2) /api 下非安全方法(POST/PUT/DELETE/PATCH)校验 antiforgery token;
-//    排除 /api/auth/login 与 /api/auth/setup(登录/首次设置前令牌尚未就绪,JSON content-type
-//    本身已阻断跨站表单伪造,端点内显式校验 content-type 钉死豁免前提;setup 见 AuthEndpoints)
-//    与 /alert-hub(SignalR negotiate 走自己的握手,不适用表单 token 机制;
+//    排除 /api/auth/login、/api/auth/setup 与 /api/auth/2fa(登录/首次设置/登录二步收码前令牌
+//    尚未就绪,JSON content-type 本身已阻断跨站表单伪造,端点内显式校验 content-type 钉死豁免
+//    前提;2fa/verify 为匿名端点,二步管理面 /api/auth/account/2fa/* 在登录态下照常校验不受此
+//    前缀影响)与 /alert-hub(SignalR negotiate 走自己的握手,不适用表单 token 机制;
 //    其豁免的安全性依赖认证 cookie 保持 SameSite=Lax/Strict——见上方 AddCookie 处,禁止改为 None)
 app.Use(async (ctx, next) =>
 {
@@ -537,6 +543,7 @@ app.Use(async (ctx, next) =>
     if (isUnsafe && path.StartsWithSegments("/api")
         && !path.StartsWithSegments("/api/auth/login")
         && !path.StartsWithSegments("/api/auth/setup")
+        && !path.StartsWithSegments("/api/auth/2fa")
         && !path.StartsWithSegments("/api/portal/auth/login")
         && !path.StartsWithSegments("/api/portal/auth/register"))
     {

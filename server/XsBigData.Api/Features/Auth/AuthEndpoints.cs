@@ -47,7 +47,7 @@ public static class AuthEndpoints
         // 安全审查 S1:已设全局兜底授权策略(默认拒绝),匿名端点必须显式 AllowAnonymous
         group.MapPost("/login", LoginAsync).AllowAnonymous()
             .RequireRateLimiting(LoginRateLimitPolicyName)
-            .ProducesEnvelope<MeResponse>();
+            .ProducesEnvelope<LoginResult>();
         // ALTCHA 挑战签发(2026-10-04 替代图形验证码):匿名但与登录共用 30 次/分/IP 档,
         // 签发无服务端状态。返回裸 JSON(信封外)——altcha-widget 自行 fetch 本端点并按
         // {parameters, signature} 解析,包 ApiResponse 信封反而让 widget 解析失败;
@@ -76,6 +76,24 @@ public static class AuthEndpoints
         group.MapPost("/setup", SetupAsync).AllowAnonymous()
             .RequireRateLimiting(SetupRateLimitPolicyName)
             .ProducesEnvelope<MeResponse>();
+        // 登录二步验证(两步验证批次):匿名收码收口——票据在密码验证通过后铸造,本端点验码后
+        // 走与直登同一套签发段。豁免 CSRF 中间件的前提与 login 同款(见 Program.cs):匿名无会话
+        // 可伪造 + 跨站表单发不出 JSON,端点内 content-type 校验钉死;挂 auth-login 限流档 +
+        // 用户级失败预算闸(TwoFactorService)封住验码爆破面
+        group.MapPost("/2fa/verify", TwoFactorVerifyAsync).AllowAnonymous()
+            .RequireRateLimiting(LoginRateLimitPolicyName)
+            .ProducesEnvelope<LoginResult>();
+        // 两步验证自助管理(登录态):绑定向导两步 + 状态感知 + 验密关闭。
+        // setup 对已启用账号拒绝(重绑 = 无凭据换因子,与关闭等价,不得绕开密码闸);
+        // disable 密码错/未启用统一文案,不构成「该账号是否开着 2FA」的状态探针
+        group.MapPost("/account/2fa/setup", TwoFactorSetupAsync).RequireAuthorization()
+            .ProducesEnvelope<TwoFactorSetup>();
+        group.MapPost("/account/2fa/confirm", TwoFactorConfirmAsync).RequireAuthorization()
+            .ProducesEnvelope<TwoFactorConfirmResult>();
+        group.MapGet("/account/2fa/status", TwoFactorStatusAsync).RequireAuthorization()
+            .ProducesEnvelope<TwoFactorStatusResult>();
+        group.MapPost("/account/2fa/disable", TwoFactorDisableAsync).RequireAuthorization()
+            .ProducesEnvelope();
 
         return app;
     }
@@ -109,6 +127,32 @@ public static class AuthEndpoints
     public sealed record SetupRequest(
         [Required, MaxLength(128)] string Password = null!);
 
+    /// <summary>
+    /// login 端点 data 形态(两步验证批次):未启用 2FA = Me 填实 + requiresTwoFactor=false
+    /// (与直登同形态);已启用 2FA = Me=null + requiresTwoFactor=true + 一次性票据(5 分钟),
+    /// 由 POST /api/auth/2fa/verify 收码收口。
+    /// </summary>
+    public sealed record LoginResult(MeResponse? Me, bool RequiresTwoFactor, string? TwoFactorTicket);
+
+    /// <summary>登录二步验证请求:票据 + 动态码(TOTP 6 位)或恢复码(XXXX-XXXX-XXXX-XXXX)。</summary>
+    public sealed record TwoFactorVerifyRequest(
+        [Required, MaxLength(128)] string Ticket = null!,
+        [Required, MaxLength(64)] string Code = null!);
+
+    /// <summary>绑定向导第二步请求:绑定会话票据 + 认证器当前显示的 6 位动态码。</summary>
+    public sealed record TwoFactorConfirmRequest(
+        [Required, MaxLength(128)] string SetupTicket = null!,
+        [Required, MaxLength(64)] string Code = null!);
+
+    /// <summary>绑定向导第二步回执:10 组明文恢复码,仅本次响应可见(刷新不可再看)。</summary>
+    public sealed record TwoFactorConfirmResult(IReadOnlyList<string> RecoveryCodes);
+
+    /// <summary>两步验证启用状态回执。</summary>
+    public sealed record TwoFactorStatusResult(bool Enabled);
+
+    /// <summary>自助关闭请求:当前登录密码(防会话被劫后一键拆除第二因子)。</summary>
+    public sealed record TwoFactorDisableRequest([Required, MaxLength(128)] string Password = null!);
+
     private static async Task<IResult> LoginAsync(
         LoginRequest req,
         HttpContext http,
@@ -116,13 +160,14 @@ public static class AuthEndpoints
         AuditService audit,
         LoginAttemptGuard loginGuard,
         AltchaGuard altcha,
+        TwoFactorService twoFactor,
         CancellationToken ct)
     {
         // 审查 L-3:本端点豁免 CSRF 中间件(Program.cs)的前提是"跨站表单发不出 application/json"。
         // 显式校验 content-type 把依赖钉死,防止日后把参数改为 [FromForm] 后豁免条件悄然失效
         if (http.Request.ContentType?.StartsWith("application/json", StringComparison.OrdinalIgnoreCase) != true)
         {
-            return Results.Json(ApiResponse<MeResponse>.Fail("不支持的请求内容类型"), statusCode: 415);
+            return Results.Json(ApiResponse<LoginResult>.Fail("不支持的请求内容类型"), statusCode: 415);
         }
 
         var ip = http.Connection.RemoteIpAddress?.ToString();
@@ -131,7 +176,7 @@ public static class AuthEndpoints
         var verdict = await loginGuard.CheckAsync(LoginAttemptGuard.RealmManagement, req.Username, ip, ct);
         if (!verdict.Allowed)
         {
-            return Results.Ok(ApiResponse<MeResponse>.Fail("尝试次数过多,请稍后再试"));
+            return Results.Ok(ApiResponse<LoginResult>.Fail("尝试次数过多,请稍后再试"));
         }
 
         // 渐进人机验证(B5 语义保留):窗口内失败已达 CaptchaFreeAttempts 后,缺失/错误即拒。
@@ -141,7 +186,7 @@ public static class AuthEndpoints
             && verdict.RemainingAttempts <= loginGuard.MaxFailedAttempts - CaptchaFreeAttempts;
         if (altchaRequired && !altcha.Verify(req.Altcha))
         {
-            return Results.Ok(ApiResponse<MeResponse>.Fail("请完成人机验证后再登录"));
+            return Results.Ok(ApiResponse<LoginResult>.Fail("请完成人机验证后再登录"));
         }
 
         // 审查 2026-09-08 A-7:菜单/权限各自另查(LoadUserMenusAsync/PrincipalPermissions),
@@ -155,7 +200,7 @@ public static class AuthEndpoints
         // 不做密码比对也不计失败,直接把调用方引向设置流程(setup-state 同款语义)
         if (user is { State: true } && user.PasswordHash is null)
         {
-            return Results.Ok(ApiResponse<MeResponse>.Fail("管理员尚未设置密码,请先完成首次初始化"));
+            return Results.Ok(ApiResponse<LoginResult>.Fail("管理员尚未设置密码,请先完成首次初始化"));
         }
 
         // 恒定时间:无论账号是否存在/停用,都执行一次等价 BCrypt 计算,消除用户名可枚举的时间差
@@ -165,12 +210,24 @@ public static class AuthEndpoints
             await loginGuard.RecordFailureAsync(LoginAttemptGuard.RealmManagement, req.Username, ip, ct);
             // 失败也落审计(原报告低优先级项),量已被限流压到每键每窗口 MaxFailedAttempts 条
             await audit.LogAsync(0, req.Username, "系统登录", $"登录失败(IP:{ip ?? "未知"})", ct);
-            return Results.Ok(ApiResponse<MeResponse>.Fail("用户名或密码错误"));
+            return Results.Ok(ApiResponse<LoginResult>.Fail("用户名或密码错误"));
         }
 
         await loginGuard.RecordSuccessAsync(LoginAttemptGuard.RealmManagement, req.Username, ct);
+
+        // 两步验证(批次 2):密码正确性已被证明(RecordSuccess 防爆破使命完成,锁定计数照常清零),
+        // 但完整登录尚未成立——不签 Cookie、不写"登录了系统"审计(过了密码关未过二步,零登录痕迹),
+        // 只把一次性二步票据交到刚证明持有人的请求上,由 POST /api/auth/2fa/verify 收码收口。
+        // 2FA 的验码爆破预算另挂在用户级 15 分钟滚动窗(TwoFactorService),与 ALTCHA 判定无交叠
+        if (user.TwoFactorSecret is not null)
+        {
+            return Results.Ok(ApiResponse<LoginResult>.Ok(
+                new LoginResult(null, RequiresTwoFactor: true, twoFactor.CreateLoginChallenge(user.Id))));
+        }
+
         await audit.LogAsync(user.Id, user.DisplayName, "系统登录", "登录了系统", ct);
-        return await CompleteSignInAsync(db, http, user, AuthSession.NewOrigClaim(), ct);
+        var me = await BuildSignedInResponseAsync(db, http, user, AuthSession.NewOrigClaim(), ct);
+        return Results.Ok(ApiResponse<LoginResult>.Ok(new LoginResult(me, RequiresTwoFactor: false, null)));
     }
 
     /// <summary>ALTCHA 挑战签发:裸 JSON(信封外),altcha-widget 直连解析,前端契约不采集本端点。</summary>
@@ -247,7 +304,8 @@ public static class AuthEndpoints
         await loginGuard.RecordSuccessAsync(LoginAttemptGuard.RealmManagement, admin.Username, ct);
         // 安全审查 2026-09-28:初始化成功属低频高危事件,Error 级留痕便于告警采集直接捕获
         logger.LogError("首次初始化完成:管理员密码已设置(IP:{Ip})", ip ?? "未知");
-        return await CompleteSignInAsync(db, http, admin, AuthSession.NewOrigClaim(), ct);
+        var me = await BuildSignedInResponseAsync(db, http, admin, AuthSession.NewOrigClaim(), ct);
+        return Results.Ok(ApiResponse<MeResponse>.Ok(me));
     }
 
     /// <summary>
@@ -287,11 +345,123 @@ public static class AuthEndpoints
         audit.Enqueue(id, name, "系统登录", "修改了自己的登录密码");
         await db.SaveChangesAsync(ct);
         // 换发新票据:安全戳已轮换,旧票据(含其他设备)随回查失效,本会话以新戳续用
-        return await CompleteSignInAsync(db, http, user, AuthSession.NewOrigClaim(), ct);
+        var me = await BuildSignedInResponseAsync(db, http, user, AuthSession.NewOrigClaim(), ct);
+        return Results.Ok(ApiResponse<MeResponse>.Ok(me));
     }
 
-    /// <summary>登录/首次设置/改密共用的收尾:签发会话 Cookie 并组装 Me 响应。调用方已完成限流与凭证校验。</summary>
-    private static async Task<IResult> CompleteSignInAsync(
+    /// <summary>登录二步验证(匿名):动态码或恢复码二选一,通过即消费票据 + 补登录审计 +
+    /// 完整签发——与密码直登收敛同一签发出口(见 <see cref="BuildSignedInResponseAsync"/>)。
+    /// 票据已死(过期/作废/账号态已变)统一走信封 Code=TwoFactorTicketInvalid,前端按机器码
+    /// 回退密码步。会话语义:两步验证只在登录瞬间消费,不进 claim、不轮换安全戳。</summary>
+    private static async Task<IResult> TwoFactorVerifyAsync(
+        TwoFactorVerifyRequest req,
+        HttpContext http,
+        XsBigDataDbContext db,
+        AuditService audit,
+        TwoFactorService twoFactor,
+        CancellationToken ct)
+    {
+        // 审查 L-3 同款:本端点豁免 CSRF 中间件(Program.cs)的前提是"跨站表单发不出 application/json",
+        // content-type 显式校验把豁免前提钉死
+        if (http.Request.ContentType?.StartsWith("application/json", StringComparison.OrdinalIgnoreCase) != true)
+        {
+            return Results.Json(ApiResponse<LoginResult>.Fail("不支持的请求内容类型"), statusCode: 415);
+        }
+
+        var (ok, error, userId, errorCode) = await twoFactor.VerifyLoginAsync(req.Ticket, req.Code, ct);
+        if (!ok)
+        {
+            return Results.Ok(ApiResponse<LoginResult>.Fail(error, errorCode));
+        }
+
+        // 二步通过到签发之间账号可能被停用/删除——竞态兜底按票据已死口径回(前端回密码步)
+        var user = await db.Users
+            .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == userId, ct);
+        if (user is not { State: true })
+        {
+            return Results.Ok(ApiResponse<LoginResult>.Fail("登录验证已失效,请重新登录",
+                TwoFactorService.TicketInvalidCode));
+        }
+
+        // 补登录审计:完整登录此刻成立(密码关在铸票据时已过,此处只补「登录了系统」的留痕)
+        await audit.LogAsync(user.Id, user.DisplayName, "系统登录", "登录了系统", ct);
+        var me = await BuildSignedInResponseAsync(db, http, user, AuthSession.NewOrigClaim(), ct);
+        return Results.Ok(ApiResponse<LoginResult>.Ok(new LoginResult(me, RequiresTwoFactor: false, null)));
+    }
+
+    /// <summary>绑定向导第一步:铸一次性绑定会话(5 分钟),返回 otpauth URI 与手工录入串。
+    /// 已启用即拒(重绑与关闭等价,正路 = 先验密码关闭再重绑)。</summary>
+    private static async Task<IResult> TwoFactorSetupAsync(
+        HttpContext http, TwoFactorService twoFactor, CancellationToken ct)
+    {
+        var (id, _) = CurrentUser(http);
+        if (id <= 0)
+        {
+            return Results.Unauthorized();
+        }
+
+        var (ok, error, setup) = await twoFactor.BeginSetupAsync(id, ct);
+        return ok
+            ? Results.Ok(ApiResponse<TwoFactorSetup>.Ok(setup!))
+            : Results.Ok(ApiResponse<TwoFactorSetup>.Fail(error));
+    }
+
+    /// <summary>绑定向导第二步:验当前窗口码,通过即 seed 加密落库 + 一次性下发 10 组明文恢复码
+    /// (刷新不可再看)。绑定会话已死走信封 Code=TwoFactorSetupSessionInvalid,前端原位重铸会话。</summary>
+    private static async Task<IResult> TwoFactorConfirmAsync(
+        TwoFactorConfirmRequest req, HttpContext http, TwoFactorService twoFactor, CancellationToken ct)
+    {
+        var (id, _) = CurrentUser(http);
+        if (id <= 0)
+        {
+            return Results.Unauthorized();
+        }
+
+        var (ok, error, errorCode, codes) = await twoFactor.ConfirmSetupAsync(id, req.SetupTicket, req.Code, ct);
+        return ok
+            ? Results.Ok(ApiResponse<TwoFactorConfirmResult>.Ok(new TwoFactorConfirmResult(codes!)))
+            : Results.Ok(ApiResponse<TwoFactorConfirmResult>.Fail(error, errorCode));
+    }
+
+    /// <summary>两步验证启用状态感知(seed 在列即已启用,前端登录前/向导入口消费)。</summary>
+    private static async Task<IResult> TwoFactorStatusAsync(
+        HttpContext http, TwoFactorService twoFactor, CancellationToken ct)
+    {
+        var (id, _) = CurrentUser(http);
+        if (id <= 0)
+        {
+            return Results.Unauthorized();
+        }
+
+        return Results.Ok(ApiResponse<TwoFactorStatusResult>.Ok(
+            new TwoFactorStatusResult(await twoFactor.IsEnabledAsync(id, ct))));
+    }
+
+    /// <summary>自助关闭:验当前登录密码(防会话被劫后一键拆除第二因子)。无 data 回执;
+    /// 密码错/未启用统一文案(见 TwoFactorService.DisableAsync),不构成状态探针。</summary>
+    private static async Task<IResult> TwoFactorDisableAsync(
+        TwoFactorDisableRequest req, HttpContext http, TwoFactorService twoFactor, CancellationToken ct)
+    {
+        var (id, _) = CurrentUser(http);
+        if (id <= 0)
+        {
+            return Results.Unauthorized();
+        }
+
+        var (ok, error) = await twoFactor.DisableAsync(id, req.Password, ct);
+        return ok
+            ? Results.Ok(ApiResult.Ok("两步验证已关闭"))
+            : Results.Ok(ApiResult.Fail(error));
+    }
+
+    /// <summary>
+    /// 签发段单一出口(密码直登/首次初始化/改密/二步通过四条路径共用):签发会话 Cookie 并组装
+    /// Me 响应载荷。信封包装与响应类型(login 包 LoginResult,其余包 MeResponse)由调用方决定。
+    /// 调用方已完成限流、凭证校验与登录留痕。
+    /// </summary>
+    private static async Task<MeResponse> BuildSignedInResponseAsync(
         XsBigDataDbContext db, HttpContext http, User user, string origClaim, CancellationToken ct)
     {
         // xs:base 默认值:非全域 = 关联基地 BaseId 最小者;全域/无关联不签(null = 合并视图)
@@ -309,12 +479,11 @@ public static class AuthEndpoints
         var menus = await LoadUserMenusAsync(db, user, ct);
         var roles = user.UserRoles.Select(ur => ur.Role!.Name).Distinct().ToList();
         var scope = await BuildMeScopeAsync(db, user, scopeAll, defaultBase, ct);
-        return Results.Ok(ApiResponse<MeResponse>.Ok(
-            new MeResponse(
-                new MeUser(user.Id, user.Username, user.DisplayName, roles),
-                [.. PrincipalPermissions.OfPrincipal(new ClaimsPrincipal(identity))],
-                menus,
-                scope)));
+        return new MeResponse(
+            new MeUser(user.Id, user.Username, user.DisplayName, roles),
+            [.. PrincipalPermissions.OfPrincipal(new ClaimsPrincipal(identity))],
+            menus,
+            scope);
     }
 
     private static async Task<IResult> LogoutAsync(

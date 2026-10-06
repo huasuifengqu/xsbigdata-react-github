@@ -17,7 +17,7 @@ namespace XsBigData.Api.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.11")
+                .HasAnnotation("ProductVersion", "10.0.12")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -1912,6 +1912,10 @@ namespace XsBigData.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("password_hash");
 
+                    b.Property<string>("RecoveryCodes")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("recovery_codes");
+
                     b.Property<string>("Remark")
                         .HasColumnType("text")
                         .HasColumnName("remark");
@@ -1924,6 +1928,11 @@ namespace XsBigData.Api.Migrations
                     b.Property<bool>("State")
                         .HasColumnType("boolean")
                         .HasColumnName("state");
+
+                    b.Property<string>("TwoFactorSecret")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("two_factor_secret");
 
                     b.Property<string>("Username")
                         .IsRequired()

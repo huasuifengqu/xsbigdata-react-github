@@ -53,6 +53,8 @@
     <!-- ALTCHA 工作量证明验证(2026-10-04 迁移):官方 altcha-lib-dotnet,仅 v2 PoW 协议,
          canonical JSON/PBKDF2 派生验证由库承担;替代原 SkiaSharp 图形验证码(题底出图整链路移除) -->
     <PackageReference Include="Altcha" Version="1.1.0" />
+    <!-- 两步验证 TOTP(RFC 6238)原语:生成/校验/窗口容忍,官方最新且即唯一实现 -->
+    <PackageReference Include="Otp.NET" Version="1.4.1" />
   </ItemGroup>
 
   <ItemGroup>

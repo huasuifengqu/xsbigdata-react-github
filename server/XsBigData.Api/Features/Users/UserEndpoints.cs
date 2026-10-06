@@ -199,7 +199,14 @@ public static class UserEndpoints
         user.PasswordHash = PasswordHasher.Hash(req.Password);
         // A2:改密后吊销该账号全部已登录会话(含疑似泄露者手上的旧 Cookie)
         user.SecurityStamp = AuthSession.NewStamp();
-        audit.Enqueue(http.User.CurrentUserId, http.User.CurrentUserName, "用户管理", $"重置了用户 {user.Username} 的密码");
+        // 两步验证救援收口(批次 2):重置密码无条件连带关闭(幂等:没开即无操作)——持有
+        // user:reset-pwd 权限的管理员即救援通道,不给「开了 2FA 找不回账号」留死角;
+        // 只改实体列,随本处 SaveChanges 同批提交
+        var twoFactorCleared = TwoFactorService.ClearForReset(user);
+        audit.Enqueue(http.User.CurrentUserId, http.User.CurrentUserName, "用户管理",
+            twoFactorCleared
+                ? $"重置了用户 {user.Username} 的密码并关闭两步验证"
+                : $"重置了用户 {user.Username} 的密码");
         await db.SaveChangesAsync(ct);
 
         return Results.Ok(ApiResult.Ok("密码已重置,该账号的已登录会话已失效"));

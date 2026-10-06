@@ -45,6 +45,8 @@ public sealed class ServerFixture : IAsyncLifetime
             // TestServer 全部请求同源 IP:portal-auth 档(默认 10/分/IP)会被用例自身的高密度
             // 打点(验证码+注册+登录)打满——测试工厂放宽为 500,prod 默认不受影响
             b.UseSetting("RateLimiting:PortalAuthPermitLimit", "500");
+            // 同款:auth-login 档(默认 30/分/IP)被管理端登录/二步验证用例的高密度打点打满
+            b.UseSetting("RateLimiting:AuthLoginPermitLimit", "500");
             // 启动期迁移走默认 true;生产降权/AllowedHosts/Forwarded 校验均在 Development 豁免
         });
         // 首次拉起即完成迁移+种子(管理员带 bootstrap 口令入库,可直接登录)
@@ -620,7 +622,7 @@ public static class IntegrationTestExtensions
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
 
-    public sealed record Envelope(bool Success, string? Message, JsonElement Data);
+    public sealed record Envelope(bool Success, string? Message, JsonElement Data, string? Code = null);
 
     public static async Task<Envelope> ReadEnvelopeAsync(this HttpResponseMessage res)
     {
@@ -655,7 +657,8 @@ public static class IntegrationTestExtensions
         return new Envelope(
             root.GetProperty("success").GetBoolean(),
             root.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() : null,
-            root.TryGetProperty("data", out var d) && d.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) ? d.Clone() : default);
+            root.TryGetProperty("data", out var d) && d.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) ? d.Clone() : default,
+            root.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null);
     }
 
     /// <summary>POST JSON 的便捷形态:返回信封(断言 success 用例自行决定)。</summary>

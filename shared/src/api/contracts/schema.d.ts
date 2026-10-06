@@ -87,27 +87,32 @@ export interface components {
             readonly success: boolean;
             readonly data: null | components["schemas"]["ArticleDetailItem"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfAttachmentItem: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["AttachmentItem"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfDeviceStatusRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["DeviceStatusRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfExternalSettings: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["ExternalSettings"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfint: {
             readonly success: boolean;
             /** Format: int32 */
             readonly data: number | string;
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfIReadOnlyDictionaryOfstringAndint: {
             readonly success: boolean;
@@ -115,370 +120,468 @@ export interface components {
                 readonly [key: string]: number | string;
             };
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfIReadOnlyListOfCategoryItem: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["CategoryItem"][];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfIReadOnlyListOfCategoryNode: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["CategoryNode"][];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfIReadOnlyListOfClassRow: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["ClassRow"][];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfIReadOnlyListOfControlDeviceRow: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["ControlDeviceRow"][];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfIReadOnlyListOfEtlSyncStateRow: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["EtlSyncStateRow"][];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfIReadOnlyListOfExpertThreadItem: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["ExpertThreadItem"][];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfIReadOnlyListOfGeographyNode: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["GeographyNode"][];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfIReadOnlyListOfMapNodeRow: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["MapNodeRow"][];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfIReadOnlyListOfMapPointRow: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["MapPointRow"][];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfIReadOnlyListOfMessageItem: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["MessageItem"][];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfIReadOnlyListOfMonthCountRow: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["MonthCountRow"][];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfIReadOnlyListOfMyAcceptanceItem: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["MyAcceptanceItem"][];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfIReadOnlyListOfNameValueRow: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["NameValueRow"][];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfIReadOnlyListOfPortalMessageRow: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["PortalMessageRow"][];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfIReadOnlyListOfPortalThreadRow: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["PortalThreadRow"][];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfIReadOnlyListOfPowerAlarmRow: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["PowerAlarmRow"][];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfIReadOnlyListOfQualitySummaryRow: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["QualitySummaryRow"][];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfIReadOnlyListOfQuarantineSummaryRow: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["QuarantineSummaryRow"][];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfIReadOnlyListOfRunsSummaryRow: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["RunsSummaryRow"][];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfIReadOnlyListOfSensorStatRow: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["SensorStatRow"][];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfJsonElement: {
             readonly success: boolean;
             readonly data: components["schemas"]["JsonElement"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfListOfint: {
             readonly success: boolean;
             readonly data: null | readonly (number | string)[];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfListOfMenuNode: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["MenuNode"][];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfListOfRoleRow: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["RoleRow"][];
             readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfLoginResult: {
+            readonly success: boolean;
+            readonly data: null | components["schemas"]["LoginResult"];
+            readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfMachineryConfig: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["MachineryConfig"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfMachineryViewUrl: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["MachineryViewUrl"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfMapSettings: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["MapSettings"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfMeResponse: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["MeResponse"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfMySupplyDetail: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["MySupplyDetail"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfObject: {
             readonly success: boolean;
             readonly data: unknown;
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfAlertEventRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfAlertEventRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfAnnualStatRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfAnnualStatRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfArticleListItem: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfArticleListItem"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfAuditRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfAuditRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfBaseRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfBaseRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfCameraRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfCameraRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfCensusEntityRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfCensusEntityRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfCommRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfCommRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfControllerRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfControllerRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfDvrRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfDvrRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfIndustrialAreaRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfIndustrialAreaRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfLandProportionRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfLandProportionRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfModelRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfModelRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfMyApplyItem: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfMyApplyItem"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfMySupplyItem: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfMySupplyItem"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfOutputRankingRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfOutputRankingRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfPlantItemRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfPlantItemRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfPlotRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfPlotRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfPortalAcceptanceRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfPortalAcceptanceRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfPortalAdminSupplyRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfPortalAdminSupplyRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfPortalAdminUserRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfPortalAdminUserRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfPortalApplyRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfPortalApplyRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfPortalPublicityRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfPortalPublicityRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfPublicityListItem: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfPublicityListItem"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfQualityDetailRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfQualityDetailRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfQuarantineRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfQuarantineRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfReadingRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfReadingRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfSensorRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfSensorRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfSupplyListItem: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfSupplyListItem"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfSyncRunRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfSyncRunRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfUserRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfUserRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPagedResultOfVarietySurveyRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PagedResultOfVarietySurveyRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPortalProfile: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PortalProfile"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPortalSessionUser: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PortalSessionUser"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPortalStateResponse: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PortalStateResponse"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfProxyProbeResult: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["ProxyProbeResult"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfPublicityDetailItem: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PublicityDetailItem"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfSensorHistoryRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["SensorHistoryRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfSetupStateResponse: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["SetupStateResponse"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfSupplyListItem: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["SupplyListItem"];
             readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfTwoFactorConfirmResult: {
+            readonly success: boolean;
+            readonly data: null | components["schemas"]["TwoFactorConfirmResult"];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfTwoFactorSetup: {
+            readonly success: boolean;
+            readonly data: null | components["schemas"]["TwoFactorSetup"];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfTwoFactorStatusResult: {
+            readonly success: boolean;
+            readonly data: null | components["schemas"]["TwoFactorStatusResult"];
+            readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfValveRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["ValveRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResponseOfWeatherRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["WeatherRow"];
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ApiResult: {
             readonly success: boolean;
             readonly message: null | string;
+            readonly code?: null | string;
         };
         readonly ArticleDetailItem: {
             /** Format: int32 */
@@ -1058,6 +1161,11 @@ export interface components {
             readonly username?: string;
             readonly password?: string;
             readonly altcha?: null | string;
+        };
+        readonly LoginResult: {
+            readonly me: null | components["schemas"]["MeResponse"];
+            readonly requiresTwoFactor: boolean;
+            readonly twoFactorTicket: null | string;
         };
         readonly MachineryConfig: {
             readonly baseUrl: null | string;
@@ -2221,6 +2329,28 @@ export interface components {
             /** Format: int64 */
             readonly quarantinedRows: null | number | string;
             readonly error: null | string;
+        };
+        readonly TwoFactorConfirmRequest: {
+            readonly setupTicket?: string;
+            readonly code?: string;
+        };
+        readonly TwoFactorConfirmResult: {
+            readonly recoveryCodes: readonly string[];
+        };
+        readonly TwoFactorDisableRequest: {
+            readonly password?: string;
+        };
+        readonly TwoFactorSetup: {
+            readonly setupTicket: string;
+            readonly otpauthUri: string;
+            readonly secretBase32: string;
+        };
+        readonly TwoFactorStatusResult: {
+            readonly enabled: boolean;
+        };
+        readonly TwoFactorVerifyRequest: {
+            readonly ticket?: string;
+            readonly code?: string;
         };
         readonly UserEditRequest: {
             readonly displayName?: string;

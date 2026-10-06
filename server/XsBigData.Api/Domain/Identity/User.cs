@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace XsBigData.Api.Domain.Identity;
 
 /// <summary>
@@ -24,6 +26,21 @@ public class User
 
     /// <summary>启用状态(false = 禁用,禁用后无法登录)。</summary>
     public bool State { get; set; } = true;
+
+    /// <summary>
+    /// 两步验证(TOTP,RFC 6238)的 seed,经 Data Protection 以独立用途串密文落库(可逆——
+    /// TOTP 校验需明文重算),Base64 形态。null = 未启用两步验证;绑定即开启,
+    /// 无独立布尔位,杜绝「开着但未绑定」的中间态。自助关闭与管理员重置密码时清空。
+    /// </summary>
+    [MaxLength(512)]
+    public string? TwoFactorSecret { get; set; }
+
+    /// <summary>
+    /// 恢复码清单(jsonb),映射 [{"h":"&lt;规范化形态 SHA256 十六进制&gt;","u":false},…] ×10:
+    /// h = 摘要(高熵一次性随机串只存摘要不落明文),u = 已消费标记。与 TwoFactorSecret 同生共死
+    /// (关闭两步验证/重置密码时一并清空)。消费走 CAS 单语句(WHERE 原串全等)仲裁并发双花。
+    /// </summary>
+    public string? RecoveryCodes { get; set; }
 
     public string? Remark { get; set; }
 

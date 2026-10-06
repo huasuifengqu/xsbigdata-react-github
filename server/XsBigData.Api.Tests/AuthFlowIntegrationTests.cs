@@ -231,4 +231,122 @@ public class AuthFlowIntegrationTests(ServerFixture fixture)
         await SessionValidator.ValidateAsync(fresh);
         Assert.True(fresh.Properties.Items.ContainsKey(AuthSession.LastValidatedKey));
     }
+
+    // ---- 两步验证(批次 2):经真实管线钉登录编排的分支行为。Host 走真实时钟,
+    // ---- 动态码用 Otp.NET 按 UTC 直算(与 BeijingTimeProvider.GetUtcNow 同源)
+
+    /// <summary>建号(返回 id)→ 该用户登录 → setup → confirm(真实时钟算当前窗口码),
+    /// 返回用户 id、seed 与一次性恢复码,供后续用例直接组织二步登录。</summary>
+    private async Task<(int UserId, string Secret, string[] RecoveryCodes)> BindTwoFactorAsync(
+        SessionClient admin, string username)
+    {
+        var created = await admin.PostEnvelopeAsync("/api/users", new
+        {
+            username,
+            displayName = $"测试{username}",
+            password = "TestPass123",
+        });
+        Assert.True(created.Success, created.Message);
+        // 创建回执的 data 就是新用户 id(裸数字,非对象)
+        var userId = created.Data.GetInt32();
+
+        var owner = await fixture.LoginAsync(fixture.NewSessionClient(), username, "TestPass123");
+        var setup = await owner.PostEnvelopeAsync("/api/auth/account/2fa/setup", new { });
+        Assert.True(setup.Success, setup.Message);
+        var secret = setup.Data.GetProperty("secretBase32").GetString()!;
+        var confirm = await owner.PostEnvelopeAsync("/api/auth/account/2fa/confirm", new
+        {
+            setupTicket = setup.Data.GetProperty("setupTicket").GetString()!,
+            code = new OtpNet.Totp(OtpNet.Base32Encoding.ToBytes(secret)).ComputeTotp(DateTime.UtcNow),
+        });
+        Assert.True(confirm.Success, confirm.Message);
+        var codes = confirm.Data.GetProperty("recoveryCodes").EnumerateArray()
+            .Select(x => x.GetString()!).ToArray();
+        Assert.Equal(10, codes.Length);
+        return (userId, secret, codes);
+    }
+
+    /// <summary>登录审计计数(完整登录的唯一留痕形态:"系统登录"/"登录了系统")。</summary>
+    private async Task<int> CountLoginAuditAsync(int userId)
+    {
+        using var scope = fixture.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
+        return await db.AuditLogs.AsNoTracking()
+            .CountAsync(a => a.OperatorId == userId && a.EventType == "系统登录" && a.Content == "登录了系统");
+    }
+
+    private static string TotpNow(string secretBase32) =>
+        new OtpNet.Totp(OtpNet.Base32Encoding.ToBytes(secretBase32)).ComputeTotp(DateTime.UtcNow);
+
+    [Fact]
+    public async Task 两步验证全链路_密码登录只回票据_二步通过完整签发_恢复码兜底()
+    {
+        var admin = await fixture.AdminClientAsync();
+        var username = $"tf2-{Guid.NewGuid():N}"[..14];
+        var (userId, secret, codes) = await BindTwoFactorAsync(admin, username);
+
+        // 密码正确但开着 2FA:success + requiresTwoFactor,me=null,不签 Cookie、不写登录审计
+        // (绑定流程里 owner 直登过一次,审计基准先记账,只钉增量)
+        var auditBaseline = await CountLoginAuditAsync(userId);
+        var anon = fixture.NewSessionClient();
+        var first = await (await LoginRawAsync(anon, username, "TestPass123")).ReadEnvelopeAsync();
+        Assert.True(first.Success, first.Message);
+        Assert.True(first.Data.GetProperty("requiresTwoFactor").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, first.Data.GetProperty("me").ValueKind);
+        Assert.False(string.IsNullOrEmpty(first.Data.GetProperty("twoFactorTicket").GetString()));
+        Assert.Null(anon.RawCookie("XS.Auth"));
+        Assert.Equal(auditBaseline, await CountLoginAuditAsync(userId));
+
+        // TOTP 二步通过:消费票据 + 补登录审计 + 完整签发(与直登同形态)
+        var ticket = first.Data.GetProperty("twoFactorTicket").GetString()!;
+        var verified = await anon.PostEnvelopeAsync("/api/auth/2fa/verify", new { ticket, code = TotpNow(secret) });
+        Assert.True(verified.Success, verified.Message);
+        Assert.False(verified.Data.GetProperty("requiresTwoFactor").GetBoolean());
+        Assert.Equal(username,
+            verified.Data.GetProperty("me").GetProperty("user").GetProperty("username").GetString());
+        Assert.NotNull(anon.RawCookie("XS.Auth"));
+        Assert.Equal(auditBaseline + 1, await CountLoginAuditAsync(userId));
+        var me = await anon.GetEnvelopeAsync("/api/auth/me");
+        Assert.True(me.Success);
+
+        // 恢复码兜底:规范化(去连字符 + 小写)后同样可收口登录,一次性
+        var second = await (await LoginRawAsync(fixture.NewSessionClient(), username, "TestPass123"))
+            .ReadEnvelopeAsync();
+        var recoveryVerify = await fixture.NewSessionClient().PostEnvelopeAsync("/api/auth/2fa/verify", new
+        {
+            ticket = second.Data.GetProperty("twoFactorTicket").GetString()!,
+            code = codes[0].ToLowerInvariant().Replace("-", ""),
+        });
+        Assert.True(recoveryVerify.Success, recoveryVerify.Message);
+    }
+
+    [Fact]
+    public async Task 二步验证票据失效回信封机器码()
+    {
+        // 幽灵票据:统一出口 Code=TwoFactorTicketInvalid,前端按机器码回退密码步
+        var res = await fixture.NewSessionClient().PostJsonAsync("/api/auth/2fa/verify",
+            new { ticket = "FFFF", code = "123456" });
+        var body = await res.ReadEnvelopeAsync();
+        Assert.False(body.Success);
+        Assert.Equal("TwoFactorTicketInvalid", body.Code);
+    }
+
+    [Fact]
+    public async Task 管理员重置密码后两步验证失效_新密码直登()
+    {
+        var admin = await fixture.AdminClientAsync();
+        var username = $"tf3-{Guid.NewGuid():N}"[..14];
+        var (userId, _, _) = await BindTwoFactorAsync(admin, username);
+
+        var reset = await admin.PutEnvelopeAsync($"/api/users/{userId}/password", new { password = "BrandNew#456" });
+        Assert.True(reset.Success, reset.Message);
+
+        // 救援收口:重置连带清 2FA,新密码直接完整登录(不再出现二步态)
+        var fresh = fixture.NewSessionClient();
+        var login = await (await LoginRawAsync(fresh, username, "BrandNew#456")).ReadEnvelopeAsync();
+        Assert.True(login.Success, login.Message);
+        Assert.False(login.Data.GetProperty("requiresTwoFactor").GetBoolean());
+        Assert.Equal(username, login.Data.GetProperty("me").GetProperty("user").GetProperty("username").GetString());
+        Assert.NotNull(fresh.RawCookie("XS.Auth"));
+    }
 }

@@ -151,7 +151,13 @@ public class XsBigDataDbContext(DbContextOptions<XsBigDataDbContext> options) : 
             e.HasIndex(x => new { x.ParentId, x.Name }).IsUnique();
         });
 
-        modelBuilder.Entity<User>(e => e.HasIndex(x => x.Username).IsUnique());
+        modelBuilder.Entity<User>(e =>
+        {
+            e.HasIndex(x => x.Username).IsUnique();
+            // 两步验证(批次 2):seed 走 Data Protection 密文(varchar 512,Max Lens 经实体特性声明),
+            // 恢复码清单为摘要数组——整列 jsonb(消费仲裁按"整列原值全等"做 CAS 单语句重写)
+            e.Property(u => u.RecoveryCodes).HasColumnType("jsonb");
+        });
 
         modelBuilder.Entity<Role>(e => e.HasIndex(x => x.Name).IsUnique());
 
