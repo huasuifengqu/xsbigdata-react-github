@@ -169,7 +169,11 @@ export const alertEventKeys = {
   unreadCount: () => ['alert-events', 'unread-count'] as const,
 }
 export const auditLogKeys = { all: ['audit-logs'] as const }
-export const authKeys = { setupState: () => ['auth', 'setup-state'] as const }
+export const authKeys = {
+  setupState: () => ['auth', 'setup-state'] as const,
+  /** 两步验证启用状态(TwoFactorDialog 打开即查;绑定/关闭成功后同键作废回刷)。 */
+  twoFactorStatus: () => ['auth', '2fa-status'] as const,
+}
 export const baseKeys = {
   all: ['bases'] as const,
   items: () => ['bases', 'items'] as const,

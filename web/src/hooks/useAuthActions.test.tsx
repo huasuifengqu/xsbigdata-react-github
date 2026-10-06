@@ -14,6 +14,7 @@ import { useAuthActions } from './useAuthActions'
 const mocks = vi.hoisted(() => ({
   me: vi.fn(),
   login: vi.fn(),
+  twoFactorVerify: vi.fn(),
   logout: vi.fn(),
   setup: vi.fn(),
   switchBase: vi.fn(),
@@ -25,6 +26,7 @@ vi.mock('../api/auth', () => ({
   authApi: {
     me: mocks.me,
     login: mocks.login,
+    twoFactorVerify: mocks.twoFactorVerify,
     logout: mocks.logout,
     setup: mocks.setup,
     switchBase: mocks.switchBase,
@@ -75,28 +77,84 @@ describe('useAuthActions:probe', () => {
 })
 
 describe('useAuthActions:login', () => {
-  it('登录后先重签 CSRF 再拉会话', async () => {
-    mocks.login.mockResolvedValueOnce(undefined)
+  it('直登收口:重签 CSRF 后用响应 me 落会话,不再往返 /me', async () => {
+    mocks.login.mockResolvedValueOnce({
+      me: ME,
+      requiresTwoFactor: false,
+      twoFactorTicket: null,
+    })
     mocks.ensureCsrfToken.mockResolvedValueOnce(undefined)
-    mocks.me.mockResolvedValueOnce(ME)
     const { result } = renderHook(() => useAuthActions())
 
-    await act(() => result.current.login('admin', 'Pass#12345'))
+    const outcome = await act(() => result.current.login('admin', 'Pass#12345'))
 
     expect(mocks.login).toHaveBeenCalledWith('admin', 'Pass#12345', undefined)
-    expect(mocks.ensureCsrfToken).toHaveBeenCalled()
+    expect(mocks.ensureCsrfToken).toHaveBeenCalledOnce()
     expect(useAuthStore.getState().me?.user.displayName).toBe('管理员')
+    expect(mocks.me).not.toHaveBeenCalled()
+    expect(outcome).toEqual({ kind: 'done' })
   })
 
   it('渐进验证码凭据随登录透传', async () => {
-    mocks.login.mockResolvedValueOnce(undefined)
+    mocks.login.mockResolvedValueOnce({
+      me: ME,
+      requiresTwoFactor: false,
+      twoFactorTicket: null,
+    })
     mocks.ensureCsrfToken.mockResolvedValueOnce(undefined)
-    mocks.me.mockResolvedValueOnce(ME)
     const { result } = renderHook(() => useAuthActions())
 
     await act(() => result.current.login('admin', 'Pass#12345', 'pow-payload-1'))
 
     expect(mocks.login).toHaveBeenCalledWith('admin', 'Pass#12345', 'pow-payload-1')
+  })
+
+  it('requiresTwoFactor:只把票据交还页面,不重签 CSRF 不落会话(登录未成立)', async () => {
+    mocks.login.mockResolvedValueOnce({
+      me: null,
+      requiresTwoFactor: true,
+      twoFactorTicket: 'ticket-1',
+    })
+    const { result } = renderHook(() => useAuthActions())
+
+    const outcome = await act(() => result.current.login('admin', 'Pass#12345'))
+
+    expect(outcome).toEqual({ kind: 'two-factor', ticket: 'ticket-1' })
+    expect(mocks.ensureCsrfToken).not.toHaveBeenCalled()
+    expect(useAuthStore.getState().me).toBeNull()
+    expect(useAuthStore.getState().loaded).toBe(false)
+  })
+})
+
+describe('useAuthActions:twoFactorVerify', () => {
+  it('收码成功:重签 CSRF 后用响应 me 落会话', async () => {
+    mocks.twoFactorVerify.mockResolvedValueOnce({
+      me: ME,
+      requiresTwoFactor: false,
+      twoFactorTicket: null,
+    })
+    mocks.ensureCsrfToken.mockResolvedValueOnce(undefined)
+    const { result } = renderHook(() => useAuthActions())
+
+    await act(() => result.current.twoFactorVerify('ticket-1', '654321'))
+
+    expect(mocks.twoFactorVerify).toHaveBeenCalledWith('ticket-1', '654321')
+    expect(mocks.ensureCsrfToken).toHaveBeenCalledOnce()
+    expect(useAuthStore.getState().me?.user.username).toBe('admin')
+    expect(useAuthStore.getState().loaded).toBe(true)
+  })
+
+  it('收码失败:错误向上抛给页面(会话不落库)', async () => {
+    mocks.twoFactorVerify.mockRejectedValueOnce(new Error('动态码不正确'))
+    const { result } = renderHook(() => useAuthActions())
+
+    await act(async () => {
+      await expect(result.current.twoFactorVerify('ticket-1', '000000')).rejects.toThrow(
+        '动态码不正确',
+      )
+    })
+    expect(mocks.ensureCsrfToken).not.toHaveBeenCalled()
+    expect(useAuthStore.getState().me).toBeNull()
   })
 })
 

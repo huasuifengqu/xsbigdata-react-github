@@ -6,6 +6,7 @@ import {
   MenuFoldOutlined,
   MenuUnfoldOutlined,
   MoonOutlined,
+  SafetyOutlined,
   SunOutlined,
 } from '@ant-design/icons'
 import { alertEventKeys } from '@shared/api/queries'
@@ -37,6 +38,7 @@ import {
 } from '../api/signalr'
 import { ChangePasswordDialog } from '../components/ChangePasswordDialog'
 import { MenuList } from '../components/MenuList'
+import { TwoFactorDialog } from '../components/TwoFactorDialog'
 import { useAuthActions } from '../hooks/useAuthActions'
 import { useAuthStore } from '../stores/auth'
 import { useThemeStore } from '../stores/theme'
@@ -119,6 +121,8 @@ export function MainLayout() {
   const [collapsed, setCollapsed] = useState(false)
   // 自助改密(2026-09-28 B7):此前管理端无自助改密口,口令生命周期完全依赖管理员重置
   const [pwdOpen, setPwdOpen] = useState(false)
+  // 两步验证自助开关(绑定向导/关闭验密全在弹窗内,不引入新路由)
+  const [twoFactorOpen, setTwoFactorOpen] = useState(false)
   const HEADER_HEIGHT = 56
 
   const currentBase = scope?.bases.find((b) => b.id === scope.currentBaseId)
@@ -156,11 +160,13 @@ export function MainLayout() {
       },
       { type: 'divider' },
       { key: 'change-pwd', icon: <LockOutlined />, label: '修改密码' },
+      { key: 'two-factor', icon: <SafetyOutlined />, label: '两步验证' },
       { key: 'logout', icon: <LogoutOutlined />, label: '退出登录' },
     ],
     onClick: ({ key }) => {
       if (key === 'logout') void logout()
       if (key === 'change-pwd') setPwdOpen(true)
+      if (key === 'two-factor') setTwoFactorOpen(true)
     },
   }
 
@@ -273,6 +279,7 @@ export function MainLayout() {
       </Layout>
 
       <ChangePasswordDialog open={pwdOpen} onClose={() => setPwdOpen(false)} />
+      <TwoFactorDialog open={twoFactorOpen} onClose={() => setTwoFactorOpen(false)} />
     </Layout>
   )
 }

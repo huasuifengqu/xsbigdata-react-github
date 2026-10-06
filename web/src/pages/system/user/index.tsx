@@ -338,6 +338,11 @@ function ResetPwdDialog({
             <div style={{ marginBottom: 4 }}>
               <Typography.Text>新密码</Typography.Text>
             </div>
+            {/* 救援通道口径:重置密码无条件连带关闭该用户的两步验证(服务端幂等清列),
+                管理员事先无需知道目标是否开启 */}
+            <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block' }}>
+              将同时关闭该用户的两步验证,如需继续使用须重新扫码绑定。
+            </Typography.Text>
             <Controller
               name="password"
               control={control}

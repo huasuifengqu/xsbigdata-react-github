@@ -9,20 +9,33 @@
  * - 超时 30s 兜底,FormData(附件上传)自动落 300s 上传档;AbortSignal 透传承接 react-query 竞态取消。
  */
 
-/** 后端统一响应信封;文件流等端点不走信封(管线直通原始载荷)。 */
+/** 后端统一响应信封;文件流等端点不走信封(管线直通原始载荷)。
+ * code 是机器可判的业务错误码(可空,存量端点恒缺省):前端按码分支,不靠中文文案子串。 */
 export interface ApiEnvelope<T> {
   success: boolean
   data: T | null
   message: string | null
+  code?: string | null
 }
 
-/** 业务错误:200+success=false(业务拒绝)与 4xx/5xx 同构呈现。 */
+/** 信封机器码登记(消费面按码分支,与信封 code 字段配套):本仓现存的码随使用面落地。
+ * TwoFactorTicketInvalid——登录二步验证票据已死(过期/失败作废/账号态已变),登录页据此回密码步;
+ * TwoFactorSetupSessionInvalid——绑定会话已死(5 分钟 TTL/一次性),TwoFactorDialog 据此原位重铸 setupTicket。 */
+export const ApiErrorCode = {
+  TwoFactorTicketInvalid: 'TwoFactorTicketInvalid',
+  TwoFactorSetupSessionInvalid: 'TwoFactorSetupSessionInvalid',
+} as const
+
+/** 业务错误:200+success=false(业务拒绝)与 4xx/5xx 同构呈现。
+ * code 随信封透传(无则 null),与 message 同为调用方可判的稳定字段。 */
 export class ApiError extends Error {
   readonly status: number
+  readonly code: string | null
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code: string | null = null) {
     super(message)
     this.status = status
+    this.code = code
   }
 }
 
@@ -168,18 +181,23 @@ async function transport(
     // 带 success 字段却不是合法信封:宁可当场拒绝,也不能把来历不明的载荷当成 T 交给业务层
     if (checked.kind === 'malformed') throw new ApiError(res.status, '服务响应格式异常,请稍后重试')
     if (checked.envelope.success) return checked.envelope.data
-    throw new ApiError(res.status, checked.envelope.message ?? '操作失败')
+    // 机器码随信封透传:code 不进信封校核面(可空字段不触发 malformed),透传时守形状——
+    // 非 string 一律归 null(反代/异常体把字段塞成别的类型的防御)
+    const code = typeof checked.envelope.code === 'string' ? checked.envelope.code : null
+    throw new ApiError(res.status, checked.envelope.message ?? '操作失败', code)
   }
 
   // ---- 错误响应(res.ok 为 false)----
   const errBody = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
-  // 双口径:全局异常兜底是 ProblemDetails(title),业务主动失败是 ApiResponse(message)
+  // 双口径:全局异常兜底是 ProblemDetails(title),业务主动失败是 ApiResponse(message);
+  // 机器码与业务失败同构呈现——失败信封若带 code 同样透传(ProblemDetails 无此字段即 null)
   const server: string | undefined =
     typeof errBody.title === 'string' && errBody.title
       ? errBody.title
       : typeof errBody.message === 'string' && errBody.message
         ? errBody.message
         : undefined
+  const serverCode: string | null = typeof errBody.code === 'string' ? errBody.code : null
   const status = res.status
   // R7-2 轻量 403 分支:403 是"这类资源你能不能碰"的权限判定,不再是泛化状态码文案——
   // GET 403 由页面错误态就地呈现,写 403 由调用方 toast,表单输入不丢
@@ -191,7 +209,7 @@ async function transport(
         ? '网络异常,请检查网络连接后重试'
         : `请求失败(${status})`)
   if (status === 401) options.onSessionExpired()
-  throw new ApiError(status, message)
+  throw new ApiError(status, message, serverCode)
 }
 
 /** 与既有调用方同形的请求门面(get/post/put/delete + config.signal/timeout/headers)。

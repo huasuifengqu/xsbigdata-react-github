@@ -1,5 +1,5 @@
 import { valibotResolver } from '@hookform/resolvers/valibot'
-import { apiErrorMessage } from '@shared/api/http'
+import { ApiError, ApiErrorCode, apiErrorMessage } from '@shared/api/http'
 import { authKeys } from '@shared/api/queries'
 import { firstNavPath } from '@shared/api/types'
 import { adminLoginSchema, type AdminLoginForm } from '@shared/schema/auth'
@@ -8,28 +8,111 @@ import { safeRedirect } from '@shared/effects/sessionRedirect'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { Alert, Button, Card, Flex, Grid, Input, Typography } from 'antd'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { authApi } from '../../api/auth'
 import { useAuthActions } from '../../hooks/useAuthActions'
 import { useAuthStore } from '../../stores/auth'
 
-/** 管理端登录页:首次运行(required)自动转 /setup;成功后回跳 redirect 或首个可见菜单页。 */
+/**
+ * 二步验证态:密码关已过但登录未成立(Cookie 未签发),收码(动态码/恢复码二选一)后
+ * 经 useAuthActions.twoFactorVerify 收口。票据只在 React state 里(不落盘),
+ * 刷新即回密码步重新走一遍——服务端票据本就 5 分钟短命。
+ * 形态本地闸与 TwoFactorDialog 向导同口径:服务端才是真判定,这里只挡
+ * "半成品码白烧票据失败额度"——TOTP 必须整 6 位数字;恢复码按规范化后的
+ * 最短形态拦明显没输完的(≥8 字符)。无倒计时无重发(TOTP 常驻滚动)。
+ */
+function TwoFactorStep({
+  busy,
+  error,
+  onVerify,
+  onBack,
+}: {
+  busy: boolean
+  error: string | null
+  onVerify: (code: string) => Promise<void>
+  onBack: () => void
+}) {
+  const [code, setCode] = useState('')
+  const [recoveryMode, setRecoveryMode] = useState(false)
+
+  // 模式切换即清码:两模式的码形态互斥,残留值既过不了对侧本地闸也不该作二次材料
+  const toggle = () => {
+    setRecoveryMode((m) => !m)
+    setCode('')
+  }
+
+  const codeReady = recoveryMode ? code.trim().length >= 8 : /^\d{6}$/.test(code)
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (busy || !codeReady) return
+        // 尝试后即清码:失败码不作二次提交材料(同码防重放也不会放行),成功则随卸载消失
+        void onVerify(code).then(() => setCode(''))
+      }}
+      noValidate
+    >
+      <Flex vertical gap={16}>
+        <Typography.Text strong style={{ fontSize: 18 }}>
+          两步验证
+        </Typography.Text>
+        <Typography.Text type="secondary">
+          {recoveryMode
+            ? '请输入一组未使用过的恢复码(形如 XXXX-XXXX-XXXX-XXXX)'
+            : '请输入认证器中当前的 6 位动态码'}
+        </Typography.Text>
+        {recoveryMode ? (
+          <Input
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder="XXXX-XXXX-XXXX-XXXX"
+            autoComplete="off"
+            aria-label="恢复码"
+          />
+        ) : (
+          <Input.OTP length={6} value={code} onChange={setCode} aria-label="动态码" />
+        )}
+        <Button type="primary" htmlType="submit" block loading={busy} disabled={!codeReady}>
+          验证并登录
+        </Button>
+        {error && <Alert type="error" title={error} />}
+        <Flex justify="space-between">
+          <Button type="link" size="small" onClick={toggle} disabled={busy}>
+            {recoveryMode ? '使用动态码' : '使用恢复码'}
+          </Button>
+          <Button type="link" size="small" onClick={onBack} disabled={busy}>
+            返回重新登录
+          </Button>
+        </Flex>
+      </Flex>
+    </form>
+  )
+}
+
+/** 管理端登录页:首次运行(required)自动转 /setup;密码关过后直登或原位切二步态;
+ * 成功后回跳 redirect 或首个可见菜单页。 */
 export function LoginPage() {
   const navigate = useNavigate()
   // redirect 经 /login 路由的 validateSearch(loginSearchSchema)类型化解析:
   // 缺失为 undefined(地址栏裸路径),脏值回落 ''由 safeRedirect 白名单拒绝
   const { redirect } = useSearch({ from: '/login' })
-  const { login } = useAuthActions()
+  const { login, twoFactorVerify } = useAuthActions()
   const navItems = useAuthStore((s) => s.navItems)
   const [error, setError] = useState<string | null>(null)
   // 渐进人机验证(ALTCHA PoW,2026-10-04 替代图形验证码;B5 语义保留):首次登录失败后
   // 即展示控件,与后端"失败达阈值强制校验"配套——后端在失败次数 < 3 时不校验(带 payload
-  // 提交亦会正常消费),达到阈值后缺失/无效即拒
+  // 提交亦会正常消费),达到阈值后缺失/无效即拒。二步态不挂 ALTCHA:票据已绑定"密码关
+  // 已过 + 通过当次 ALTCHA 闸",验码面由服务端限流 + 用户级失败预算闸封住
   const [altchaRequired, setAltchaRequired] = useState(false)
   const [altchaPayload, setAltchaPayload] = useState<string | null>(null)
   // 失败后换新挑战的重挂键:旧 payload 已被服务端 nonce 一次性消费,重挂拉新题最确定
   const [altchaEpoch, setAltchaEpoch] = useState(0)
+  // 非空 = 服务端已判定需两步验证(密码正确性已被证明);值即服务端铸造的一次性收码票据。
+  // 与 ALTCHA 三态互斥呈现:二步态下密码表单整体退场
+  const [twoFactorTicket, setTwoFactorTicket] = useState<string | null>(null)
+  const [verifyBusy, setVerifyBusy] = useState(false)
   const screens = Grid.useBreakpoint()
 
   // 首次运行探测:bootstrap admin 未设密码时任何登录尝试都无从谈起,转设置页。
@@ -53,6 +136,17 @@ export function LoginPage() {
     defaultValues: { username: '', password: '' },
   })
 
+  // 回密码步:清票据与在途验证态,ALTCHA 三态一并复位(重新登录的密码关重新走,
+  // 渐进验证在下次失败后才再次强制;epoch 自增让 AltchaField 重挂拉新挑战)
+  const backToPassword = (message: string | null) => {
+    setTwoFactorTicket(null)
+    setVerifyBusy(false)
+    setAltchaRequired(false)
+    setAltchaPayload(null)
+    setAltchaEpoch((n) => n + 1)
+    setError(message)
+  }
+
   const onSubmit = handleSubmit(async (values) => {
     setError(null)
     // 渐进要求的验证未完成时前端先拦(免一次必败请求);真达阈值时后端同文案兜底
@@ -61,7 +155,13 @@ export function LoginPage() {
       return
     }
     try {
-      await login(values.username, values.password, altchaPayload ?? undefined)
+      const outcome = await login(values.username, values.password, altchaPayload ?? undefined)
+      // 二步态:登录未成立,原位切换并等待收码(不探测身份、不再有其它 IO)
+      if (outcome.kind === 'two-factor') {
+        setError(null)
+        setTwoFactorTicket(outcome.ticket)
+        return
+      }
       void navigate({
         to: safeRedirect(redirect) ?? firstNavPath(navItems) ?? '/',
         replace: true,
@@ -75,11 +175,125 @@ export function LoginPage() {
     }
   })
 
+  // 二步态收码:成功即完整登录,走与直登相同的 redirect/firstNavPath 落地;
+  // 票据死透(过期/失败作废/账号态已变)按信封机器码回密码步重走——留在这只会反复撞墙,
+  // 文案中性不透出具体原因
+  const onVerify = async (code: string): Promise<void> => {
+    if (verifyBusy || !twoFactorTicket) return
+    setError(null)
+    setVerifyBusy(true)
+    try {
+      await twoFactorVerify(twoFactorTicket, code)
+      void navigate({
+        to: safeRedirect(redirect) ?? firstNavPath(navItems) ?? '/',
+        replace: true,
+      })
+    } catch (e) {
+      if (e instanceof ApiError && e.code === ApiErrorCode.TwoFactorTicketInvalid) {
+        backToPassword('登录验证已失效,请重新登录')
+        return
+      }
+      setError(apiErrorMessage(e, '验证失败,请重试'))
+    } finally {
+      setVerifyBusy(false)
+    }
+  }
+
   // 首次运行转设置页:导航由上方 effect 落位,此处保证转场窗口不闪登录表单
   // (旧 <Navigate> 的渲染形态同为 null;TanStack 的组件式 Navigate 以 props 对象
   // 身份去重,转场异步窗口内会被每帧重渲染无限重启,弃用)
   if (setupRequired) return null
+  if (twoFactorTicket)
+    return (
+      <LoginShell screens={screens}>
+        <TwoFactorStep
+          busy={verifyBusy}
+          error={error}
+          onVerify={onVerify}
+          onBack={() => backToPassword(null)}
+        />
+      </LoginShell>
+    )
 
+  return (
+    <LoginShell screens={screens}>
+      <form onSubmit={onSubmit} noValidate>
+        <Flex vertical gap={16}>
+          <div>
+            <div style={{ marginBottom: 4 }}>
+              <Typography.Text>用户名</Typography.Text>
+            </div>
+            <Controller
+              name="username"
+              control={control}
+              render={({ field }) => (
+                <Input
+                  {...field}
+                  autoComplete="username"
+                  status={formState.errors.username ? 'error' : ''}
+                  style={{ width: '100%' }}
+                />
+              )}
+            />
+            {formState.errors.username && (
+              <div role="alert" style={{ marginTop: 2 }}>
+                <Typography.Text type="danger">{formState.errors.username.message}</Typography.Text>
+              </div>
+            )}
+          </div>
+          <div>
+            <div style={{ marginBottom: 4 }}>
+              <Typography.Text>密码</Typography.Text>
+            </div>
+            <Controller
+              name="password"
+              control={control}
+              render={({ field }) => (
+                <Input.Password
+                  {...field}
+                  autoComplete="current-password"
+                  status={formState.errors.password ? 'error' : ''}
+                  style={{ width: '100%' }}
+                />
+              )}
+            />
+            {formState.errors.password && (
+              <div role="alert" style={{ marginTop: 2 }}>
+                <Typography.Text type="danger">{formState.errors.password.message}</Typography.Text>
+              </div>
+            )}
+          </div>
+          {altchaRequired && (
+            <div>
+              <div style={{ marginBottom: 4 }}>
+                <Typography.Text>人机验证</Typography.Text>
+              </div>
+              {/* 失败后展示;key 重挂即拉新挑战(PoW 后台自动求解,用户无感) */}
+              <AltchaField
+                key={altchaEpoch}
+                challengeUrl="/api/auth/captcha"
+                onPayload={setAltchaPayload}
+              />
+            </div>
+          )}
+          {error && <Alert type="error" title={error} />}
+          <Button type="primary" htmlType="submit" block disabled={formState.isSubmitting}>
+            {formState.isSubmitting ? '登录中…' : '登 录'}
+          </Button>
+        </Flex>
+      </form>
+    </LoginShell>
+  )
+}
+
+/** 登录卡片外壳(背景/品牌区/标题在两态间共用):密码步与二步态只替换卡内表单区。 */
+function LoginShell({
+  screens,
+  children,
+}: {
+  screens: Record<string, boolean | undefined>
+  children: ReactNode
+}) {
   return (
     <div
       style={{
@@ -138,75 +352,7 @@ export function LoginPage() {
         <Typography.Paragraph type="secondary" style={{ textAlign: 'center', marginBottom: 24 }}>
           综合运营服务管理平台 · 管理端
         </Typography.Paragraph>
-        <form onSubmit={onSubmit} noValidate>
-          <Flex vertical gap={16}>
-            <div>
-              <div style={{ marginBottom: 4 }}>
-                <Typography.Text>用户名</Typography.Text>
-              </div>
-              <Controller
-                name="username"
-                control={control}
-                render={({ field }) => (
-                  <Input
-                    {...field}
-                    autoComplete="username"
-                    status={formState.errors.username ? 'error' : ''}
-                    style={{ width: '100%' }}
-                  />
-                )}
-              />
-              {formState.errors.username && (
-                <div role="alert" style={{ marginTop: 2 }}>
-                  <Typography.Text type="danger">
-                    {formState.errors.username.message}
-                  </Typography.Text>
-                </div>
-              )}
-            </div>
-            <div>
-              <div style={{ marginBottom: 4 }}>
-                <Typography.Text>密码</Typography.Text>
-              </div>
-              <Controller
-                name="password"
-                control={control}
-                render={({ field }) => (
-                  <Input.Password
-                    {...field}
-                    autoComplete="current-password"
-                    status={formState.errors.password ? 'error' : ''}
-                    style={{ width: '100%' }}
-                  />
-                )}
-              />
-              {formState.errors.password && (
-                <div role="alert" style={{ marginTop: 2 }}>
-                  <Typography.Text type="danger">
-                    {formState.errors.password.message}
-                  </Typography.Text>
-                </div>
-              )}
-            </div>
-            {altchaRequired && (
-              <div>
-                <div style={{ marginBottom: 4 }}>
-                  <Typography.Text>人机验证</Typography.Text>
-                </div>
-                {/* 失败后展示;key 重挂即拉新挑战(PoW 后台自动求解,用户无感) */}
-                <AltchaField
-                  key={altchaEpoch}
-                  challengeUrl="/api/auth/captcha"
-                  onPayload={setAltchaPayload}
-                />
-              </div>
-            )}
-            {error && <Alert type="error" title={error} />}
-            <Button type="primary" htmlType="submit" block disabled={formState.isSubmitting}>
-              {formState.isSubmitting ? '登录中…' : '登 录'}
-            </Button>
-          </Flex>
-        </form>
+        {children}
       </Card>
     </div>
   )

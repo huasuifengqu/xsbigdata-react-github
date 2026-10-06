@@ -67,6 +67,66 @@ describe('信封三态', () => {
   })
 })
 
+describe('信封机器码透传', () => {
+  it('200 业务失败信封带 code → ApiError.code 原样透传', async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(200, {
+        success: false,
+        data: null,
+        message: '登录验证已失效,请重新登录',
+        code: 'TwoFactorTicketInvalid',
+      }),
+    )
+    const err = await http.get('/api/x').catch((e: unknown) => e)
+    expect((err as ApiError).code).toBe('TwoFactorTicketInvalid')
+    expect((err as ApiError).message).toBe('登录验证已失效,请重新登录')
+  })
+
+  it('业务失败无 code 字段(存量端点)→ code 归一 null', async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(200, { success: false, data: null, message: '登录名已被使用' }),
+    )
+    const err = await http.get('/api/x').catch((e: unknown) => e)
+    expect((err as ApiError).code).toBeNull()
+  })
+
+  it('非 200 失败信封带 code → 与业务失败同构透传', async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(400, {
+        success: false,
+        data: null,
+        message: '绑定会话已过期',
+        code: 'TwoFactorSetupSessionInvalid',
+      }),
+    )
+    const err = await http.get('/api/x').catch((e: unknown) => e)
+    expect((err as ApiError).status).toBe(400)
+    expect((err as ApiError).code).toBe('TwoFactorSetupSessionInvalid')
+  })
+
+  it('ProblemDetails(全局异常兜底)无 code → null', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(500, { title: '数据库约束冲突' }))
+    const err = await http.get('/api/x').catch((e: unknown) => e)
+    expect((err as ApiError).code).toBeNull()
+  })
+
+  it('信封 code 形状异常(非字符串)不触发 malformed,按无码处理', async () => {
+    // EnvelopeCheck 只核稳定字段 success/message,code 不进校核面(加可空字段不触发 malformed)
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(200, { success: false, data: null, message: '操作失败', code: 42 }),
+    )
+    const err = await http.get('/api/x').catch((e: unknown) => e)
+    expect((err as ApiError).message).toBe('操作失败')
+    expect((err as ApiError).code).toBeNull()
+  })
+
+  it('传输层错误(超时/断网)code 恒 null', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('fetch failed'))
+    const err = await http.get('/api/x').catch((e: unknown) => e)
+    expect((err as ApiError).code).toBeNull()
+  })
+})
+
 describe('错误双口径', () => {
   it.each([
     [
