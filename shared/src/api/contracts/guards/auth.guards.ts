@@ -4,7 +4,8 @@
 // 装载点 src/api/schemas-loader.ts 按域动态 import（分域 chunk，rolldown 按需切），类型标注直接引用 ../schema 的类型层产物。
 import type { components } from '../schema'
 import type { Narrowed } from './_narrow'
-import { isMenuNode } from './common.guards'
+import { isMenuNode, isPasswordPolicyDescription } from './common.guards'
+import type { PasswordPolicyDescription } from './common.guards'
 
 type Schemas = components['schemas']
 
@@ -22,6 +23,9 @@ export type MeScopeItem = Narrowed<Schemas['MeScopeItem']>
 
 /** MeUser（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type MeUser = Narrowed<Schemas['MeUser']>
+
+/** PasswordRandomSuggestion（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type PasswordRandomSuggestion = Narrowed<Schemas['PasswordRandomSuggestion']>
 
 /** SetupStateResponse（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type SetupStateResponse = Narrowed<Schemas['SetupStateResponse']>
@@ -76,6 +80,14 @@ export function isMeUser(v: unknown): v is Narrowed<Schemas['MeUser']> {
   )
 }
 
+export function isPasswordRandomSuggestion(v: unknown): v is Narrowed<Schemas['PasswordRandomSuggestion']> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  return (
+    typeof o.password === 'string'
+  )
+}
+
 export function isSetupStateResponse(v: unknown): v is Narrowed<Schemas['SetupStateResponse']> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
   const o = v as Record<string, unknown>
@@ -103,6 +115,16 @@ export function isAuthAccount2faStatusData(v: unknown): v is TwoFactorStatusResu
 /** GET /api/auth/me 的 data 载荷守卫 */
 export function isAuthMeData(v: unknown): v is MeResponse {
   return isMeResponse(v)
+}
+
+/** GET /api/auth/password-policy 的 data 载荷守卫 */
+export function isAuthPasswordPolicyData(v: unknown): v is PasswordPolicyDescription {
+  return isPasswordPolicyDescription(v)
+}
+
+/** GET /api/auth/password-policy/random 的 data 载荷守卫 */
+export function isAuthPasswordPolicyRandomData(v: unknown): v is PasswordRandomSuggestion {
+  return isPasswordRandomSuggestion(v)
 }
 
 /** GET /api/auth/setup-state 的 data 载荷守卫 */

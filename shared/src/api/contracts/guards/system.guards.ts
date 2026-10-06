@@ -24,6 +24,9 @@ export type PagedResultOfAuditRow = Narrowed<Schemas['PagedResultOfAuditRow']>
 /** PagedResultOfUserRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type PagedResultOfUserRow = Narrowed<Schemas['PagedResultOfUserRow']>
 
+/** PasswordPolicySettings（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type PasswordPolicySettings = Narrowed<Schemas['PasswordPolicySettings']>
+
 /** ProxyProbeResult（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type ProxyProbeResult = Narrowed<Schemas['ProxyProbeResult']>
 
@@ -86,6 +89,14 @@ export function isPagedResultOfUserRow(v: unknown): v is Narrowed<Schemas['Paged
     (Array.isArray(o.items) && o.items.every(isUserRow)) &&
     typeof o.total === 'number' &&
     (o.pageSize === undefined || typeof o.pageSize === 'number')
+  )
+}
+
+export function isPasswordPolicySettings(v: unknown): v is Narrowed<Schemas['PasswordPolicySettings']> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  return (
+    (o.customDenyTokens === null || typeof o.customDenyTokens === 'string')
   )
 }
 
@@ -159,6 +170,11 @@ export function isSettingsExternalData(v: unknown): v is ExternalSettings {
 /** GET /api/settings/map 的 data 载荷守卫 */
 export function isSettingsMapData(v: unknown): v is MapSettings {
   return isMapSettings(v)
+}
+
+/** GET /api/settings/password-policy 的 data 载荷守卫 */
+export function isSettingsPasswordPolicyData(v: unknown): v is PasswordPolicySettings {
+  return isPasswordPolicySettings(v)
 }
 
 /** GET /api/settings/proxy/{service}/probe 的 data 载荷守卫 */

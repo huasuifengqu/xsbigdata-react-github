@@ -500,6 +500,24 @@ export interface components {
             readonly message: null | string;
             readonly code?: null | string;
         };
+        readonly ApiResponseOfPasswordPolicyDescription: {
+            readonly success: boolean;
+            readonly data: null | components["schemas"]["PasswordPolicyDescription"];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfPasswordPolicySettings: {
+            readonly success: boolean;
+            readonly data: null | components["schemas"]["PasswordPolicySettings"];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfPasswordRandomSuggestion: {
+            readonly success: boolean;
+            readonly data: null | components["schemas"]["PasswordRandomSuggestion"];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
         readonly ApiResponseOfPortalProfile: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PortalProfile"];
@@ -1736,6 +1754,15 @@ export interface components {
              * @default 0
              */
             readonly pageSize: number | string;
+        };
+        readonly PasswordPolicyDescription: {
+            readonly description: string;
+        };
+        readonly PasswordPolicySettings: {
+            readonly customDenyTokens: null | string;
+        };
+        readonly PasswordRandomSuggestion: {
+            readonly password: string;
         };
         readonly PlantItemRow: {
             /** Format: int32 */

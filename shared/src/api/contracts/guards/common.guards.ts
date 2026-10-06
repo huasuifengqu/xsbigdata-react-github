@@ -13,6 +13,9 @@ export type MenuNode = Narrowed<Schemas['MenuNode']>
 /** MenuType（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type MenuType = Narrowed<Schemas['MenuType']>
 
+/** PasswordPolicyDescription（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type PasswordPolicyDescription = Narrowed<Schemas['PasswordPolicyDescription']>
+
 /** PortalProjectItemStatus（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type PortalProjectItemStatus = Narrowed<Schemas['PortalProjectItemStatus']>
 
@@ -50,6 +53,14 @@ export function isMenuNode(v: unknown): v is Narrowed<Schemas['MenuNode']> {
 
 export function isMenuType(v: unknown): v is Narrowed<Schemas['MenuType']> {
   return v === "Directory" || v === "Page" || v === "Button"
+}
+
+export function isPasswordPolicyDescription(v: unknown): v is Narrowed<Schemas['PasswordPolicyDescription']> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  return (
+    typeof o.description === 'string'
+  )
 }
 
 export function isPortalProjectItemStatus(v: unknown): v is Narrowed<Schemas['PortalProjectItemStatus']> {
