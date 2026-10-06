@@ -8,11 +8,11 @@ import { safeRedirect } from '@shared/effects/sessionRedirect'
 
 import { portalLoginSchema, type PortalLoginForm } from '@shared/schema/portal'
 
-import { Link, useLocation, useNavigate } from '@tanstack/react-router'
+import { Link, useLocation, useNavigate, useSearch } from '@tanstack/react-router'
 
 import { Alert, Button, Card, Flex, Input, Typography } from 'antd'
 
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 
 import { Controller, useForm } from 'react-hook-form'
 
@@ -22,9 +22,9 @@ import { usePortalAuthActions } from '../../hooks/usePortalAuthActions'
 export function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  // search 临时内核:读原始查询串 searchStr(TanStack 的 location.search 是解析后
-  // 的对象,不能直接进 URLSearchParams),手工解析原样保留;schema 化另批处理
-  const params = useMemo(() => new URLSearchParams(location.searchStr), [location.searchStr])
+  // redirect 经 /login 路由的 validateSearch(loginSearchSchema)类型化解析:
+  // 缺失为 undefined(地址栏裸路径),脏值回落 ''由 safeRedirect 白名单拒绝
+  const { redirect } = useSearch({ from: '/login' })
   // 注册页跳转携带的 state(P9):注册已提交的回执提示;读后不清,登录成功 replace 跳走后自然不残留
   const registered = (location.state as { registered?: boolean } | null)?.registered === true
   const { login } = usePortalAuthActions()
@@ -49,7 +49,7 @@ export function LoginPage() {
     }
     try {
       await login(values.loginName, values.password, altchaPayload)
-      void navigate({ to: safeRedirect(params.get('redirect')) ?? '/', replace: true })
+      void navigate({ to: safeRedirect(redirect) ?? '/', replace: true })
     } catch (e) {
       setError(apiErrorMessage(e, '登录失败,请重试'))
       // 失败换新挑战:旧 payload 已被服务端 nonce 一次性消费,重挂拉新题

@@ -1,3 +1,4 @@
+import { loginSearchSchema } from '@shared/schema/search'
 import { createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
 
 import { PERMS } from '../api/perms'
@@ -73,6 +74,7 @@ const rootRoute = createRootRoute({
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/login',
+  validateSearch: loginSearchSchema,
   component: () => (
     <IfAuthedToHome>
       <LoginPage />

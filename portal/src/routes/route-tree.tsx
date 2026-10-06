@@ -1,3 +1,4 @@
+import { loginSearchSchema } from '@shared/schema/search'
 import { createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
 import type { ComponentType } from 'react'
 
@@ -162,6 +163,7 @@ const profileRoute = createRoute({
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/login',
+  validateSearch: loginSearchSchema,
   component: publicPage(LoginPage),
   errorComponent: RouteError,
 })
