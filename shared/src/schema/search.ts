@@ -11,5 +11,3 @@ import * as v from 'valibot'
 export const loginSearchSchema = v.object({
   redirect: v.optional(v.fallback(v.string(), '')),
 })
-
-export type LoginSearch = v.InferOutput<typeof loginSearchSchema>

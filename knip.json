@@ -13,7 +13,7 @@
     "web/src/api/request-align.ts",
     "portal/src/api/request-align.ts",
     "scripts/__fixtures__/**",
-    "shared/src/api/request-align.ts"
+    "shared/src/api/types.ts"
   ],
   "ignoreExportsUsedInFile": true
 }
