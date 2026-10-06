@@ -7,6 +7,7 @@ import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { authApi } from '../api/auth'
 import { toast } from '../stores/toast'
+import { PasswordPolicyHint } from './PasswordPolicyHint'
 
 /** 顶栏自助改密弹窗(2026-09-28 B7):旧密码校验 + 统一强度策略;服务端轮换安全戳后
  * 换发新票据,本会话无感续用,其他设备会话随之失效。 */
@@ -70,7 +71,7 @@ export function ChangePasswordDialog({ open, onClose }: { open: boolean; onClose
             )}
           </div>
           <div>
-            <Typography.Text>新密码(至少 10 位,须含字母和数字)</Typography.Text>
+            <Typography.Text>新密码</Typography.Text>
             <Controller
               name="password"
               control={control}
@@ -88,6 +89,9 @@ export function ChangePasswordDialog({ open, onClose }: { open: boolean; onClose
                 {formState.errors.password.message}
               </Typography.Text>
             )}
+            <div style={{ marginTop: 4 }}>
+              <PasswordPolicyHint />
+            </div>
           </div>
           <div>
             <Typography.Text>确认新密码</Typography.Text>

@@ -25,6 +25,8 @@ const mocks = vi.hoisted(() => ({
   deviceInfoGet: vi.fn(),
   deviceInfoSave: vi.fn(),
   deviceInfoCollectPoints: vi.fn(),
+  policyGet: vi.fn(),
+  policySave: vi.fn(),
 }))
 
 vi.mock('@/api/admin', () => ({
@@ -34,6 +36,10 @@ vi.mock('@/api/admin', () => ({
         get: mocks.externalGet,
         save: mocks.externalSave,
         probe: mocks.externalProbe,
+      },
+      passwordPolicy: {
+        get: mocks.policyGet,
+        save: mocks.policySave,
       },
     },
     machinery: {
@@ -70,6 +76,8 @@ beforeEach(() => {
   mocks.deviceInfoGet.mockResolvedValue({ baseUrl: null, username: null, hasPassword: false })
   mocks.deviceInfoSave.mockResolvedValue(null)
   mocks.deviceInfoCollectPoints.mockResolvedValue([])
+  mocks.policyGet.mockResolvedValue({ customDenyTokens: null })
+  mocks.policySave.mockResolvedValue(null)
 })
 
 describe('系统设置页:外部服务地址', () => {
@@ -175,6 +183,56 @@ describe('系统设置页:无人农机平台卡', () => {
 
   it('配置加载失败:卡内降级为错误提示', async () => {
     mocks.machineryGet.mockRejectedValueOnce(new Error('boom'))
+    renderPage(<SettingPage />, { permissions: ['systemSetting:manage'] })
+    expect(await screen.findByText('配置加载失败')).toBeTruthy()
+  })
+})
+
+describe('系统设置页:口令策略卡(密码方案批次 4)', () => {
+  it('无 systemSetting:manage 权限整卡不渲染(端点同权限码,不露加载失败)', async () => {
+    renderPage(<SettingPage />, { permissions: [] })
+    await screen.findByDisplayValue('http://10.0.0.9:9930')
+    expect(screen.queryByText('口令策略')).toBeNull()
+    expect(mocks.policyGet).not.toHaveBeenCalled()
+  })
+
+  it('违禁词回显到文本域,保存提交全量载荷并提示保存成功', async () => {
+    mocks.policyGet.mockResolvedValue({ customDenyTokens: '项目部\n办公室' })
+    renderPage(<SettingPage />, { permissions: ['systemSetting:manage'] })
+    // 多行回显:displayValue 的 exact 匹配默认 collapse 空白而查询串原样保留换行,
+    // 须显式关掉 collapse/trim 才能精确比对带换行的值
+    expect(
+      await screen.findByDisplayValue('项目部\n办公室', { collapseWhitespace: false, trim: false }),
+    ).toBeTruthy()
+
+    await userEvent.click(screen.getAllByRole('button', { name: /保\s*存/ })[3]!)
+    await waitFor(() =>
+      expect(mocks.policySave).toHaveBeenCalledWith({ customDenyTokens: '项目部\n办公室' }),
+    )
+    expect(await screen.findByText('保存成功')).toBeTruthy()
+  })
+
+  it('清空违禁词保存:空内容归一 null = 恢复默认词表', async () => {
+    mocks.policyGet.mockResolvedValue({ customDenyTokens: '项目部' })
+    renderPage(<SettingPage />, { permissions: ['systemSetting:manage'] })
+    const area = await screen.findByDisplayValue('项目部')
+    await userEvent.clear(area)
+    await userEvent.click(screen.getAllByRole('button', { name: /保\s*存/ })[3]!)
+    await waitFor(() => expect(mocks.policySave).toHaveBeenCalledWith({ customDenyTokens: null }))
+  })
+
+  it('保存失败:卡内错误 Alert 回显兜底文案', async () => {
+    mocks.policyGet.mockResolvedValue({ customDenyTokens: '项目部' })
+    mocks.policySave.mockRejectedValueOnce(new Error('boom'))
+    renderPage(<SettingPage />, { permissions: ['systemSetting:manage'] })
+    await screen.findByDisplayValue('项目部')
+
+    await userEvent.click(screen.getAllByRole('button', { name: /保\s*存/ })[3]!)
+    expect(await screen.findByText('操作失败,请重试')).toBeTruthy()
+  })
+
+  it('配置加载失败:卡内降级为错误提示', async () => {
+    mocks.policyGet.mockRejectedValueOnce(new Error('boom'))
     renderPage(<SettingPage />, { permissions: ['systemSetting:manage'] })
     expect(await screen.findByText('配置加载失败')).toBeTruthy()
   })

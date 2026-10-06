@@ -173,6 +173,8 @@ export const authKeys = {
   setupState: () => ['auth', 'setup-state'] as const,
   /** 两步验证启用状态(TwoFactorDialog 打开即查;绑定/关闭成功后同键作废回刷)。 */
   twoFactorStatus: () => ['auth', '2fa-status'] as const,
+  /** 口令策略文案(密码方案批次 4,匿名端点):PasswordPolicyHint 挂载即查,失败落回退常量。 */
+  passwordPolicy: () => ['auth', 'password-policy'] as const,
 }
 export const baseKeys = {
   all: ['bases'] as const,
@@ -231,4 +233,6 @@ export const settingKeys = {
   external: () => ['settings', 'external'] as const,
   machinery: () => ['settings', 'machinery'] as const,
   deviceInfo: () => ['settings', 'device-info'] as const,
+  /** 口令策略配置(密码方案批次 4,自定义违禁词回显/保存,PasswordPolicyCard 用)。 */
+  passwordPolicy: () => ['settings', 'password-policy'] as const,
 }

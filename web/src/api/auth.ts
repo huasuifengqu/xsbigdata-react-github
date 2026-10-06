@@ -2,10 +2,12 @@ import { withSignal } from '@shared/api/http'
 import { withGuard } from '@shared/api/schemas-loader'
 import type {
   LoginResult,
+  PasswordRandomSuggestion,
   TwoFactorConfirmResult,
   TwoFactorSetup,
   TwoFactorStatusResult,
 } from '@shared/api/contracts/guards/auth.guards'
+import type { PasswordPolicyDescription } from '@shared/api/contracts/guards/common.guards'
 import type { MeInfo, SetupState } from '@shared/api/types'
 import { http } from '../app/http'
 
@@ -72,6 +74,31 @@ export const authApi = {
   /** 自助改密(2026-09-28 B7):旧密码校验 + 统一策略 + 安全戳轮换后换发票据。 */
   changePassword: (oldPassword: string, newPassword: string) =>
     http.post<never, null>('/api/auth/password', { oldPassword, newPassword }),
+  /** 口令策略文案(密码方案批次 4):匿名可达——setup 首启页在登录前也要提示,
+   * 挂授权会被 401 拦截器整页弹 /login 死锁首启。 */
+  passwordPolicy: (signal?: AbortSignal) =>
+    withGuard(
+      http.get<never, PasswordPolicyDescription | null>(
+        '/api/auth/password-policy',
+        withSignal(signal),
+      ),
+      'auth',
+      '/api/auth/password-policy',
+      'PasswordPolicyDescription',
+      (g) => g.isAuthPasswordPolicyData,
+    ),
+  /** 随机口令建议(登录态):服务端 PasswordRandomizer 产物,已过滤自定义违禁词。 */
+  randomPassword: (signal?: AbortSignal) =>
+    withGuard(
+      http.get<never, PasswordRandomSuggestion | null>(
+        '/api/auth/password-policy/random',
+        withSignal(signal),
+      ),
+      'auth',
+      '/api/auth/password-policy/random',
+      'PasswordRandomSuggestion',
+      (g) => g.isAuthPasswordPolicyRandomData,
+    ),
   logout: () => http.post<never, null>('/api/auth/logout'),
   /** 首次运行探测:bootstrap admin 是否尚未设置密码。 */
   setupState: (signal?: AbortSignal) =>

@@ -1,24 +1,15 @@
 import { safeParse } from 'valibot'
 import { describe, expect, it } from 'vitest'
 
-import { adminChangePwdSchema, adminLoginSchema, passwordStrength } from './auth'
+import { adminChangePwdSchema, adminLoginSchema } from './auth'
 
 /**
- * 管理端账号表单 schema:强度正则与服务端 PasswordPolicy 同口径(B6,≥10 位+字母数字;
- * 黑名单在服务端判);改密一致性与 setup 同款 rawCheck 钉死。
+ * 管理端账号表单 schema(密码方案批次 4):前端强度正则退役,强度由服务端
+ * PasswordPolicy 权威校验——这里钉结构闸(非空/长度上限 128/一致性 rawCheck);
+ * 策略说明经策略端点下发,组件层测试见 web PasswordPolicyHint。
  */
-describe('passwordStrength', () => {
-  it.each(['Harvest#Xishan2026', 'a1b2c3d4e5', 'Orchard#Plough2026'])('达标:%s', (value) => {
-    expect(passwordStrength.test(value)).toBe(true)
-  })
-
-  it.each(['Abcdef12', '1234567890', 'abcdefghij', 'short1a'])('不达标:%s', (value) => {
-    expect(passwordStrength.test(value)).toBe(false)
-  })
-})
-
 describe('adminChangePwdSchema', () => {
-  it('合法三件套通过', () => {
+  it('合法三件套通过(强度不再前置拦截,短口令也放行直达服务端)', () => {
     expect(
       safeParse(adminChangePwdSchema, {
         oldPassword: 'Old1',
@@ -26,36 +17,49 @@ describe('adminChangePwdSchema', () => {
         confirm: 'Harvest#Xishan2026',
       }).success,
     ).toBe(true)
+    expect(
+      safeParse(adminChangePwdSchema, { oldPassword: 'x', password: 'y', confirm: 'y' }).success,
+    ).toBe(true)
   })
 
   it('两次输入不一致 → confirm 字段报"两次输入的密码不一致"', () => {
     const result = safeParse(adminChangePwdSchema, {
       oldPassword: 'Old1',
       password: 'Harvest#Xishan2026',
-      confirm: 'Abcdef1235',
+      confirm: 'Harvest#Xishan2027',
     })
     expect(result.success).toBe(false)
     expect(result.issues.some((i) => i.message.includes('两次输入的密码不一致'))).toBe(true)
   })
 
-  it('新密码强度不足 → 强度文案', () => {
+  it('新密码 129 位 → 超长文案(与服务端 MaxLength 对齐的提前拦)', () => {
+    const long = 'a'.repeat(129)
     const result = safeParse(adminChangePwdSchema, {
       oldPassword: 'Old1',
-      password: 'Abcdef12',
-      confirm: 'Abcdef12',
+      password: long,
+      confirm: long,
     })
     expect(result.success).toBe(false)
-    expect(result.issues.some((i) => i.message.includes('至少 10 位'))).toBe(true)
+    expect(result.issues.some((i) => i.message.includes('至多 128 位'))).toBe(true)
   })
 
-  it('原密码占位必填', () => {
-    const result = safeParse(adminChangePwdSchema, {
-      oldPassword: '',
+  it('原密码/新密码/确认占位必填', () => {
+    const base = {
+      oldPassword: 'Old1',
       password: 'Harvest#Xishan2026',
       confirm: 'Harvest#Xishan2026',
-    })
-    expect(result.success).toBe(false)
-    expect(result.issues.some((i) => i.message.includes('原密码'))).toBe(true)
+    }
+    const emptyOld = safeParse(adminChangePwdSchema, { ...base, oldPassword: '' })
+    expect(emptyOld.success).toBe(false)
+    expect(emptyOld.issues.some((i) => i.message.includes('原密码'))).toBe(true)
+
+    const emptyPwd = safeParse(adminChangePwdSchema, { ...base, password: '' })
+    expect(emptyPwd.success).toBe(false)
+    expect(emptyPwd.issues.some((i) => i.message.includes('新密码'))).toBe(true)
+
+    const emptyConfirm = safeParse(adminChangePwdSchema, { ...base, confirm: '' })
+    expect(emptyConfirm.success).toBe(false)
+    expect(emptyConfirm.issues.some((i) => i.message.includes('再次输入新密码'))).toBe(true)
   })
 })
 

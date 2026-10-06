@@ -1,17 +1,20 @@
 import { ApiError } from '@shared/api/http'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ChangePasswordDialog } from './ChangePasswordDialog'
 
 /**
- * 自助改密弹窗(批次 B7 前端配套):三字段校验、服务端文案回显、成功 toast + 关闭。
- * authApi 与 toast 模块级 mock,rhf+valibot 校验走真实现。
+ * 自助改密弹窗(批次 B7 前端配套;密码方案批次 4 断言语义重写):三字段结构闸、
+ * 服务端文案回显、成功 toast + 关闭;强度不再前置拦,弱口令直达服务端。
+ * authApi 与 toast 模块级 mock(mock 工厂须含 passwordPolicy 键——弹窗内
+ * PasswordPolicyHint 挂载即查),rhf+valibot 校验走真实现。
  */
 
 vi.mock('../api/auth', () => ({
-  authApi: { changePassword: vi.fn() },
+  authApi: { changePassword: vi.fn(), passwordPolicy: vi.fn() },
 }))
 
 vi.mock('../stores/toast', () => ({
@@ -22,7 +25,12 @@ import { authApi } from '../api/auth'
 import { toast } from '../stores/toast'
 
 function open() {
-  render(<ChangePasswordDialog open onClose={() => {}} />)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <ChangePasswordDialog open onClose={() => {}} />
+    </QueryClientProvider>,
+  )
 }
 
 const fill = async (label: RegExp, value: string) => {
@@ -33,6 +41,11 @@ const fill = async (label: RegExp, value: string) => {
 }
 
 describe('ChangePasswordDialog', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(authApi.passwordPolicy).mockResolvedValue({ description: '服务端策略文案' })
+  })
+
   it('三字段合法提交 → changePassword 调用 + 成功 toast', async () => {
     vi.mocked(authApi.changePassword).mockResolvedValueOnce(null)
     open()
@@ -61,14 +74,22 @@ describe('ChangePasswordDialog', () => {
     expect(authApi.changePassword).not.toHaveBeenCalled()
   })
 
-  it('新密码强度不足 → 强度文案', async () => {
+  it('弱口令不再被前端拦:直达服务端由权威策略打回', async () => {
+    vi.mocked(authApi.changePassword).mockResolvedValueOnce(null)
     open()
     await fill(/原密码/, 'OldPass123')
     await fill(/新密码/, 'short1a')
+    await fill(/确认新密码/, 'short1a')
     await userEvent.click(screen.getByRole('button', { name: '确 定' }))
 
-    await waitFor(() => expect(screen.getAllByText(/密码至少 10 位/).length).toBeGreaterThan(0))
-    expect(authApi.changePassword).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(authApi.changePassword).toHaveBeenCalledWith('OldPass123', 'short1a'),
+    )
+  })
+
+  it('新密码下方呈现口令策略提示(服务端文案覆盖回退常量)', async () => {
+    open()
+    expect(await screen.findByText('服务端策略文案')).toBeTruthy()
   })
 
   it('服务端拒绝(原密码不正确)→ 错误 Alert 回显', async () => {

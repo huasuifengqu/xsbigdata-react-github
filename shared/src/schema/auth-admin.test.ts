@@ -4,25 +4,36 @@ import { describe, expect, it } from 'vitest'
 import { adminResetPwdSchema, adminSetupSchema, adminChangePwdSchema } from './auth'
 
 /**
- * 管理端账号 schema 补臂(既有 auth.test.ts 钉强度与改密主路径,这里钉 setup/reset
+ * 管理端账号 schema 补臂(既有 auth.test.ts 钉改密主路径,这里钉 setup/reset
  * 及一致性 rawCheck 的「未定型早退」分支:基础档位未过时不再叠加一致性判定)。
+ * 密码方案批次 4 后强度不在前端拦:这里只钉非空/长度上限与一致性结构闸。
  */
 describe('adminSetupSchema', () => {
-  it('两次输入一致且达 10 位强度即通过', () => {
+  it('两次输入一致即通过(强度交服务端)', () => {
     expect(
-      safeParse(adminSetupSchema, { password: 'Harvest#Xishan2026', confirm: 'Harvest#Xishan2026' }).success,
+      safeParse(adminSetupSchema, { password: 'Harvest#Xishan2026', confirm: 'Harvest#Xishan2026' })
+        .success,
     ).toBe(true)
   })
 
   it('两次输入不一致 → 挂到 confirm 报一致性文案', () => {
-    const result = safeParse(adminSetupSchema, { password: 'Harvest#Xishan2026', confirm: 'Harvest#Xishan2027' })
+    const result = safeParse(adminSetupSchema, {
+      password: 'Harvest#Xishan2026',
+      confirm: 'Harvest#Xishan2027',
+    })
     expect(result.success).toBe(false)
     expect(result.issues?.some((i) => i.message.includes('两次输入的密码不一致'))).toBe(true)
   })
 
-  it('密码不足 10 位报强度文案', () => {
-    const result = safeParse(adminSetupSchema, { password: 'Abc123', confirm: 'Abc123' })
-    expect(result.issues?.some((i) => i.message.includes('密码至少 10 位'))).toBe(true)
+  it('密码为空报占位文案', () => {
+    const result = safeParse(adminSetupSchema, { password: '', confirm: '' })
+    expect(result.issues?.some((i) => i.message.includes('请输入密码'))).toBe(true)
+  })
+
+  it('密码 129 位报超长文案', () => {
+    const long = 'a'.repeat(129)
+    const result = safeParse(adminSetupSchema, { password: long, confirm: long })
+    expect(result.issues?.some((i) => i.message.includes('至多 128 位'))).toBe(true)
   })
 
   it('确认密码占位必填', () => {
@@ -32,15 +43,18 @@ describe('adminSetupSchema', () => {
 })
 
 describe('adminResetPwdSchema', () => {
-  it('与服务端同口径:字母+数字且满 10 位通过', () => {
+  it('非空即通过(强度全交服务端权威校验)', () => {
     expect(safeParse(adminResetPwdSchema, { password: 'Harvest#Xishan2026' }).success).toBe(true)
   })
 
-  it('不达标给完整强度文案', () => {
-    const result = safeParse(adminResetPwdSchema, { password: 'Abcdef12' })
-    expect(
-      result.issues?.some((i) => i.message.includes('密码至少 10 位,且同时包含字母和数字')),
-    ).toBe(true)
+  it('为空给占位文案', () => {
+    const result = safeParse(adminResetPwdSchema, { password: '' })
+    expect(result.issues?.some((i) => i.message.includes('请输入密码'))).toBe(true)
+  })
+
+  it('129 位报超长文案', () => {
+    const result = safeParse(adminResetPwdSchema, { password: 'a'.repeat(129) })
+    expect(result.issues?.some((i) => i.message.includes('至多 128 位'))).toBe(true)
   })
 })
 

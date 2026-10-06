@@ -4,6 +4,7 @@ import type {
   AuditRow,
   ExternalSettings,
   MapSettings,
+  PasswordPolicySettings,
   ProxyProbeResult,
   RoleRow,
   UserRow,
@@ -208,6 +209,23 @@ export const adminApi = {
           'ProxyProbeResult',
           (g) => g.isSettingsProxyByServiceProbeData,
         ),
+    },
+    /** 口令策略配置(密码方案批次 4):自定义违禁词原文回显/全量保存,systemSetting:manage。 */
+    passwordPolicy: {
+      get: (signal?: AbortSignal) =>
+        withGuard(
+          http.get<never, PasswordPolicySettings | null>(
+            '/api/settings/password-policy',
+            withSignal(signal),
+          ),
+          'system',
+          '/api/settings/password-policy',
+          'PasswordPolicySettings',
+          (g) => g.isSettingsPasswordPolicyData,
+        ),
+      // 空串归一为 null = 清空恢复默认词表(服务端空值删行语义)
+      save: (body: PasswordPolicySettings) =>
+        http.put<never, null>('/api/settings/password-policy', body),
     },
   },
   machinery: {

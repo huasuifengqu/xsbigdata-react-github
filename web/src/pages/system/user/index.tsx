@@ -1,8 +1,10 @@
 import { adminApi, type UserRow } from '@/api/admin'
+import { authApi } from '@/api/auth'
 import { PERMS } from '@/api/perms'
 import { AppTable } from '@/components/AppTable'
 import { Can } from '@/components/Can'
 import { EntityFormDialog, type FormValues } from '@/components/EntityFormDialog'
+import { PasswordPolicyHint } from '@/components/PasswordPolicyHint'
 import { PlusOutlined, SearchOutlined } from '@ant-design/icons'
 import { valibotResolver } from '@hookform/resolvers/valibot'
 import { apiErrorMessage } from '@shared/api/http'
@@ -19,8 +21,8 @@ import type { ColumnsType } from 'antd/es/table'
 import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 
-const PASSWORD_RULE = /^(?=.*[A-Za-z])(?=.*\d).{10,}$/
-
+// 初始密码不再前置强度校验(密码方案批次 4):15 位四类 + 三层黑名单 + 自定义违禁词
+// 全部由服务端 PasswordPolicy 权威校验,前端只留 EntityFormDialog 的占位必填闸
 const userFormFields = [
   {
     name: 'username',
@@ -37,7 +39,6 @@ const userFormFields = [
     required: true,
     addOnly: true,
     autoComplete: 'new-password',
-    pattern: { re: PASSWORD_RULE, message: '密码至少 10 位,且同时包含字母和数字' },
   },
   { name: 'remark', label: '备注', control: 'textarea' },
   { name: 'state', label: '启用', control: 'switch' },
@@ -266,7 +267,12 @@ export function UserListPage() {
             submitGuard.run((key) => void saveEdit.mutateAsync({ row: editDlg.row, values, key }))
           }
           onClose={() => setEditDlg(null)}
-          extra={saveEdit.isError && <Alert type="error" title={apiErrorMessage(saveEdit.error)} />}
+          extra={
+            <>
+              <PasswordPolicyHint />
+              {saveEdit.isError && <Alert type="error" title={apiErrorMessage(saveEdit.error)} />}
+            </>
+          }
         />
       )}
 
@@ -303,7 +309,8 @@ export function UserListPage() {
   )
 }
 
-/** 重置密码弹窗:密码规则与新增一致(复用 PASSWORD_RULE),成功后不刷新列表。 */
+/** 重置密码弹窗:强度交服务端权威校验(PasswordPolicyHint 实时提示),附「生成建议」
+ * 拉服务端随机口令回填(可手改,提交仍吃服务端全量校验);成功后不刷新列表。 */
 function ResetPwdDialog({
   row,
   saving,
@@ -318,9 +325,17 @@ function ResetPwdDialog({
   onClose: () => void
 }) {
   // Controller 受控接线:register 直展依赖 ref.value 读值,antd Input 的 ref 是命令式句柄,会把键入值刷成 undefined
-  const { control, handleSubmit, formState } = useForm<AdminResetPwdForm>({
+  const { control, handleSubmit, formState, setValue } = useForm<AdminResetPwdForm>({
     resolver: valibotResolver(adminResetPwdSchema),
     defaultValues: { password: '' },
+  })
+  // 「生成建议」(密码方案批次 4):产物经 Controller 受控 setValue 回填(antd Input ref 是
+  // 命令式句柄,禁直接操作 input);回填即触发校验,管理员可再手改
+  const suggest = useMutation({
+    mutationFn: () => authApi.randomPassword(),
+    onSuccess: (data) => {
+      if (data) setValue('password', data.password, { shouldValidate: true })
+    },
   })
   return (
     <Modal
@@ -342,9 +357,17 @@ function ResetPwdDialog({
       <form id="reset-pwd-form" noValidate onSubmit={handleSubmit((v) => onSubmit(v.password))}>
         <Flex vertical gap={16}>
           <div>
-            <div style={{ marginBottom: 4 }}>
+            <Flex align="center" justify="space-between" style={{ marginBottom: 4 }}>
               <Typography.Text>新密码</Typography.Text>
-            </div>
+              <Button
+                size="small"
+                variant="text"
+                loading={suggest.isPending}
+                onClick={() => suggest.mutate()}
+              >
+                生成建议
+              </Button>
+            </Flex>
             {/* 救援通道口径:重置密码无条件连带关闭该用户的两步验证(服务端幂等清列),
                 管理员事先无需知道目标是否开启 */}
             <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block' }}>
@@ -366,7 +389,13 @@ function ResetPwdDialog({
                 <Typography.Text type="danger">{formState.errors.password.message}</Typography.Text>
               </div>
             )}
+            <div style={{ marginTop: 4 }}>
+              <PasswordPolicyHint />
+            </div>
           </div>
+          {suggest.isError && (
+            <Alert type="error" title={apiErrorMessage(suggest.error, '生成失败,请重试')} />
+          )}
           {error && <Alert type="error" title={error} />}
         </Flex>
       </form>

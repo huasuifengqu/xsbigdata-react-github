@@ -22,6 +22,8 @@ const mocks = vi.hoisted(() => ({
   basesItems: vi.fn(),
   baseIds: vi.fn(),
   assignBases: vi.fn(),
+  passwordPolicy: vi.fn(),
+  randomPassword: vi.fn(),
   success: vi.fn(),
   warning: vi.fn(),
   error: vi.fn(),
@@ -42,6 +44,11 @@ vi.mock('@/api/admin', () => ({
     roles: { list: mocks.rolesList },
     bases: { items: mocks.basesItems },
   },
+}))
+
+// 页面挂 PasswordPolicyHint(auth 域,匿名策略文案)与重置弹窗「生成建议」(randomPassword)
+vi.mock('@/api/auth', () => ({
+  authApi: { passwordPolicy: mocks.passwordPolicy, randomPassword: mocks.randomPassword },
 }))
 
 vi.mock('@/stores/toast', () => ({
@@ -73,6 +80,8 @@ beforeEach(() => {
     { id: 11, name: '西园' },
   ])
   mocks.baseIds.mockResolvedValue([10])
+  mocks.passwordPolicy.mockResolvedValue({ description: '服务端策略文案' })
+  mocks.randomPassword.mockResolvedValue({ password: 'Suggest#Random2026x' })
 })
 
 async function openCreateDialog() {
@@ -158,7 +167,7 @@ describe('用户管理页:列表与编辑', () => {
 })
 
 describe('用户管理页:新增与密码规则', () => {
-  it('初始密码不合规则就地报错且不发请求', async () => {
+  it('初始密码留空就地报错且不发请求(强度不再前置拦,弱口令直达服务端权威)', async () => {
     renderPage(<UserListPage />, { permissions: ALL_PERMS })
     await openCreateDialog()
 
@@ -166,10 +175,10 @@ describe('用户管理页:新增与密码规则', () => {
     const boxes = within(dialog).getAllByRole('textbox')
     await userEvent.type(boxes[0]!, 'newop')
     await userEvent.type(boxes[1]!, '新操作员')
-    await userEvent.type(dialog.querySelector('input[type="password"]') as HTMLElement, 'short1')
+    // 初始密码留空直接保存:EntityFormDialog 占位必填闸拦截
     await userEvent.click(within(dialog).getByRole('button', { name: /保\s*存/ }))
 
-    expect(await screen.findByText('密码至少 10 位,且同时包含字母和数字')).toBeTruthy()
+    expect(await screen.findByText('初始密码不能为空')).toBeTruthy()
     expect(mocks.userAdd).not.toHaveBeenCalled()
   })
 
@@ -196,7 +205,7 @@ describe('用户管理页:新增与密码规则', () => {
 })
 
 describe('用户管理页:重置密码弹窗', () => {
-  it('弱密码拦截,合法密码按行 id 提交', async () => {
+  it('空密码拦截,合法密码按行 id 提交', async () => {
     renderPage(<UserListPage />, { permissions: ALL_PERMS })
     await waitFor(() => expect(screen.getByText('操作员一号')).toBeTruthy())
 
@@ -204,16 +213,32 @@ describe('用户管理页:重置密码弹窗', () => {
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('重置密码:op01')).toBeTruthy()
 
-    const pwd = dialog.querySelector('input[type="password"]') as HTMLInputElement
-    await userEvent.type(pwd, 'bad')
+    // 空密码:前端结构闸拦下,不发请求
     await userEvent.click(within(dialog).getByRole('button', { name: /确\s*定/ }))
-    expect(await screen.findByText('密码至少 10 位,且同时包含字母和数字')).toBeTruthy()
+    expect(await screen.findByText('请输入密码')).toBeTruthy()
     expect(mocks.resetPassword).not.toHaveBeenCalled()
 
-    await userEvent.clear(pwd)
+    const pwd = dialog.querySelector('input[type="password"]') as HTMLInputElement
     await userEvent.type(pwd, 'NewPass12345')
     await userEvent.click(within(dialog).getByRole('button', { name: /确\s*定/ }))
     await waitFor(() => expect(mocks.resetPassword).toHaveBeenCalledWith(7, 'NewPass12345'))
+  })
+
+  it('生成建议:服务端随机口令经受控回填进输入框,可再手改后提交', async () => {
+    renderPage(<UserListPage />, { permissions: ALL_PERMS })
+    await waitFor(() => expect(screen.getByText('操作员一号')).toBeTruthy())
+
+    await userEvent.click(screen.getByRole('button', { name: /重\s*置\s*密\s*码/ }))
+    const dialog = await screen.findByRole('dialog')
+
+    await userEvent.click(within(dialog).getByRole('button', { name: /生\s*成\s*建\s*议/ }))
+    const pwd = dialog.querySelector('input[type="password"]') as HTMLInputElement
+    await waitFor(() => expect(pwd.value).toBe('Suggest#Random2026x'))
+
+    // 回填后仍可手改,提交吃手改值(服务端全量校验兜底)
+    await userEvent.type(pwd, '!')
+    await userEvent.click(within(dialog).getByRole('button', { name: /确\s*定/ }))
+    await waitFor(() => expect(mocks.resetPassword).toHaveBeenCalledWith(7, 'Suggest#Random2026x!'))
   })
 })
 

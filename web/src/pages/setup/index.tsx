@@ -10,6 +10,7 @@ import { useState } from 'react'
 
 import { Controller, useForm } from 'react-hook-form'
 
+import { PasswordPolicyHint } from '../../components/PasswordPolicyHint'
 import { useAuthActions } from '../../hooks/useAuthActions'
 
 /**
@@ -85,6 +86,10 @@ export function SetupPage() {
                   </Typography.Text>
                 </div>
               )}
+              {/* 首启页在登录前,Hint 走匿名策略端点 + 回退常量兜底 */}
+              <div style={{ marginTop: 4 }}>
+                <PasswordPolicyHint />
+              </div>
             </div>
             <div>
               <div style={{ marginBottom: 4 }}>

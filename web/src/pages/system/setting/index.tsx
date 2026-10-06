@@ -18,6 +18,8 @@ import type { ReactNode } from 'react'
 
 import { useState } from 'react'
 
+import { PasswordPolicyCard } from './PasswordPolicyCard'
+
 /** 外部服务地址四配置项的展示元数据。 */
 const EXTERNAL_ITEMS: {
   key: keyof ExternalSettings
@@ -88,7 +90,7 @@ function FieldShell({
   )
 }
 
-/** 系统设置:外部服务地址 / 无人农机平台 / 农联网平台 三卡;全部写操作走 systemSetting:manage。 */
+/** 系统设置:外部服务地址 / 无人农机平台 / 农联网平台 / 口令策略 四卡;写操作走 systemSetting:manage。 */
 export function SettingPage() {
   return (
     <Flex vertical gap={24} style={{ maxWidth: 768 }}>
@@ -119,6 +121,10 @@ export function SettingPage() {
           return '连接正常,采集点清单获取成功'
         }}
       />
+      {/* 口令策略卡:端点与写位都挂 systemSetting:manage,无权限整卡不渲染(不露加载失败) */}
+      <Can permission={PERMS.systemSetting.manage}>
+        <PasswordPolicyCard />
+      </Can>
     </Flex>
   )
 }
