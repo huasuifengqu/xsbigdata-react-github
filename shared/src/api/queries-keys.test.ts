@@ -171,6 +171,7 @@ describe('长尾域根键', () => {
     expect(auditLogKeys.all).toEqual(['audit-logs'])
     expect(authKeys.setupState()).toEqual(['auth', 'setup-state'])
     expect(authKeys.passwordPolicy()).toEqual(['auth', 'password-policy'])
+    expect(portalKeys.passwordPolicy()).toEqual(['portal', 'password-policy'])
     expect(baseKeys.all).toEqual(['bases'])
     expect(baseKeys.items()).toEqual(['bases', 'items'])
     expect(plotKeys.all).toEqual(['plots'])

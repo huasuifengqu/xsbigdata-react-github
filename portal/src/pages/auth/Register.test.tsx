@@ -42,6 +42,12 @@ function countMethodUrl(mock: FetchMock, method: string, url: string): number {
 function stubRegisterRoutes(registerRespond?: () => Response) {
   return stubFetch([
     {
+      // 口令策略提示(密码方案批次 5):注册页挂载即查,桩替服务端文案
+      method: 'GET',
+      url: '/api/portal/auth/password-policy',
+      respond: () => envelopeOk({ description: '服务端口令策略文案' }),
+    },
+    {
       method: 'POST',
       url: '/api/portal/auth/register',
       respond: registerRespond ?? (() => envelopeOk(null)),
@@ -91,6 +97,13 @@ afterEach(() => {
 })
 
 describe('注册页(RegisterPage)', () => {
+  it('密码字段下方挂口令策略提示,服务端下发文案覆盖显示', async () => {
+    stubRegisterRoutes()
+    await renderRegister()
+
+    expect(await screen.findByText('服务端口令策略文案')).toBeTruthy()
+  })
+
   it('身份档位只有个人/企业,专家不给选项', async () => {
     stubRegisterRoutes()
     await renderRegister()

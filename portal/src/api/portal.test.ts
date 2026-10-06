@@ -166,6 +166,11 @@ function stubAllEndpoints(): FetchMock {
     { method: 'GET', url: '/api/portal/auth/me', respond: () => envelopeOk(PROFILE) },
     {
       method: 'GET',
+      url: '/api/portal/auth/password-policy',
+      respond: () => envelopeOk({ description: '密码长度需为 15-128 位' }),
+    },
+    {
+      method: 'GET',
       url: '/api/portal/supply-demands?page=1&pageSize=20&category=Land',
       respond: () => envelopeOk({ items: [SUPPLY_ITEM], total: 1 }),
     },
@@ -306,6 +311,12 @@ const READ_CASES = [
     call: () => portalApi.auth.profile(),
     url: '/api/portal/auth/me',
     data: PROFILE,
+  },
+  {
+    name: '口令策略文案(匿名端点,密码方案批次 5)',
+    call: () => portalApi.auth.passwordPolicy(),
+    url: '/api/portal/auth/password-policy',
+    data: { description: '密码长度需为 15-128 位' },
   },
   {
     name: '供需分页(带类目过滤)',

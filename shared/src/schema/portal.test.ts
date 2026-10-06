@@ -71,15 +71,23 @@ describe('portalRegisterSchema', () => {
     expect(noTax.issues?.some((i) => i.message.includes('企业用户必须填写公司税号'))).toBe(true)
   })
 
-  it('密码强度:不足 8 位或缺字母/数字给同一条文案', () => {
-    for (const weak of ['Abc123', 'abcdefgh', '12345678']) {
-      const result = safeParse(portalRegisterSchema, {
-        ...validRegister,
-        password: weak,
-        confirmPassword: weak,
-      })
-      expect(result.issues?.some((i) => i.message.includes('密码至少 8 位'))).toBe(true)
-    }
+  it('密码强度不前置拦截(服务端权威):弱口令过 schema,只拦空值与 128 超长', () => {
+    // 底稿密码 Abcdef12(8 位)即弱口令仍通过——前端不做强度拦截,短口令由服务端打回
+    expect(safeParse(portalRegisterSchema, validRegister).success).toBe(true)
+
+    const empty = safeParse(portalRegisterSchema, {
+      ...validRegister,
+      password: '',
+      confirmPassword: '',
+    })
+    expect(empty.issues?.some((i) => i.message.includes('请输入密码'))).toBe(true)
+
+    const tooLong = safeParse(portalRegisterSchema, {
+      ...validRegister,
+      password: `Aa1!${'x'.repeat(125)}`,
+      confirmPassword: `Aa1!${'x'.repeat(125)}`,
+    })
+    expect(tooLong.issues?.some((i) => i.message.includes('密码至多 128 位'))).toBe(true)
   })
 
   it('手机号 1[3-9] 档位之外不通过', () => {

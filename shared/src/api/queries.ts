@@ -19,6 +19,10 @@
 export const portalKeys = {
   all: ['portal'] as const,
   profile: () => [...portalKeys.all, 'profile'] as const,
+  /** 门户口令策略文案(密码方案批次 5,匿名端点):portal 侧 PasswordPolicyHint 挂载即查,
+   * 失败落回退常量。与 web 管理端的 authKeys.passwordPolicy 分键——两端点不同
+   * (/api/portal/auth/password-policy vs /api/auth/password-policy),键语义不混用。 */
+  passwordPolicy: () => [...portalKeys.all, 'password-policy'] as const,
   categories: () => [...portalKeys.all, 'categories'] as const,
   stats: () => [...portalKeys.all, 'stats'] as const,
   /** 文章列表族(slug = 频道):pageSize 入键——首页精选(8 条)与栏目列表(15 条)同页码不同页大,少该维度会缓存互染。 */

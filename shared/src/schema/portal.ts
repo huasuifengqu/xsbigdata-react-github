@@ -28,10 +28,9 @@ export const portalRegisterSchema = v.pipe(
       v.minLength(2, '登录名至少 2 位'),
       v.maxLength(64, '登录名最长 64 位'),
     ),
-    password: v.pipe(
-      v.string(),
-      v.regex(/^(?=.*[A-Za-z])(?=.*\d).{8,}$/, '密码至少 8 位,且同时包含字母和数字'),
-    ),
+    // 强度全交服务端权威校验(密码方案决策 12),前端只拦空值与超长——旧 8 位正则与
+    // 服务端 15 位四类口径漂移,已拆除;提示文案由 PasswordPolicyHint 服务端下发
+    password: v.pipe(v.string(), v.minLength(1, '请输入密码'), v.maxLength(128, '密码至多 128 位')),
     confirmPassword: v.string(),
     customerName: v.optional(v.pipe(v.string(), v.maxLength(50))),
     mobilePhone: v.pipe(v.string(), v.regex(/^1[3-9]\d{9}$/, '手机号格式不正确')),

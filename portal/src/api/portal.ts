@@ -1,4 +1,5 @@
 import type { PortalSupplyCategory } from '@shared/api/contracts/enums'
+import type { PasswordPolicyDescription } from '@shared/api/contracts/guards/common.guards'
 import type {
   ArticleDetailItem,
   ArticleListItem,
@@ -142,6 +143,19 @@ export const portalApi = {
         '/api/portal/auth/me',
         'PortalProfile',
         (g) => g.isPortalAuthMeData,
+      ),
+    /** 口令策略文案(密码方案批次 5):匿名可达——注册页在登录前也要提示;
+     * 拉取失败由 PasswordPolicyHint 落回退常量,不在 API 层兜底。 */
+    passwordPolicy: (signal?: AbortSignal) =>
+      withGuard(
+        http.get<never, PasswordPolicyDescription | null>(
+          '/api/portal/auth/password-policy',
+          withSignal(signal),
+        ),
+        'portal',
+        '/api/portal/auth/password-policy',
+        'PasswordPolicyDescription',
+        (g) => g.isPortalAuthPasswordPolicyData,
       ),
     // 豁免直通:写路径(PUT)生成器不发守卫,更新结果运行期不核
     updateProfile: (body: Record<string, string | undefined>) =>

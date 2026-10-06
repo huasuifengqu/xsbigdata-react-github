@@ -14,6 +14,7 @@ import { useState, type ReactNode } from 'react'
 
 import { Controller, useForm, useWatch } from 'react-hook-form'
 
+import { PasswordPolicyHint } from '../../components/PasswordPolicyHint'
 import { usePortalAuthActions } from '../../hooks/usePortalAuthActions'
 
 /** label 在上的字段包装(antd 输入控件 + rhf 错误文案自渲染)。 */
@@ -166,6 +167,10 @@ export function RegisterPage() {
                     <Input.Password {...field} status={formState.errors.password ? 'error' : ''} />
                   )}
                 />
+                {/* 强度全交服务端权威校验,前端仅提示策略(匿名端点 + 回退常量兜底) */}
+                <div style={{ marginTop: 4 }}>
+                  <PasswordPolicyHint />
+                </div>
               </Field>
               <Field label="确认密码" required error={formState.errors.confirmPassword?.message}>
                 <Controller

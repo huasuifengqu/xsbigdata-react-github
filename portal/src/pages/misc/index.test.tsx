@@ -190,6 +190,12 @@ describe('我的信息(ProfileView)', () => {
     const mock = stubFetch([
       { method: 'GET', url: '/api/portal/auth/me', respond: () => envelopeOk(PROFILE) },
       { method: 'PUT', url: '/api/portal/auth/me', respond: () => envelopeOk(PROFILE) },
+      {
+        // 改密卡挂口令策略提示(密码方案批次 5),挂载即查
+        method: 'GET',
+        url: '/api/portal/auth/password-policy',
+        respond: () => envelopeOk({ description: '服务端口令策略文案' }),
+      },
     ])
     renderPage(<ProfileView />)
 
@@ -221,6 +227,11 @@ describe('我的信息(ProfileView)', () => {
     stubFetch([
       { method: 'GET', url: '/api/portal/auth/me', respond: () => envelopeOk(ENTERPRISE_PROFILE) },
       { method: 'PUT', url: '/api/portal/auth/me', respond: () => envelopeOk(ENTERPRISE_PROFILE) },
+      {
+        method: 'GET',
+        url: '/api/portal/auth/password-policy',
+        respond: () => envelopeOk({ description: '服务端口令策略文案' }),
+      },
     ])
     renderPage(<ProfileView />)
 
@@ -229,13 +240,21 @@ describe('我的信息(ProfileView)', () => {
     expect(screen.getByText('类型:企业')).toBeTruthy()
   })
 
-  it('改密码:两次不一致前置拦截不发请求;一致后按载荷提交', async () => {
+  it('改密码:两次不一致前置拦截不发请求;一致后按载荷提交;新密码下挂策略提示', async () => {
     const mock = stubFetch([
       { method: 'GET', url: '/api/portal/auth/me', respond: () => envelopeOk(PROFILE) },
       { method: 'POST', url: '/api/portal/auth/password', respond: () => envelopeOk(null) },
+      {
+        method: 'GET',
+        url: '/api/portal/auth/password-policy',
+        respond: () => envelopeOk({ description: '服务端口令策略文案' }),
+      },
     ])
     renderPage(<ProfileView />)
     await screen.findByDisplayValue('门户用户')
+
+    // 硬编码「8 位」旧标签已拆,策略文案由服务端下发(密码方案批次 5)
+    expect(await screen.findByText('服务端口令策略文案')).toBeTruthy()
 
     const pwdBoxes = document.querySelectorAll('input[type="password"]')
     expect(pwdBoxes).toHaveLength(3)

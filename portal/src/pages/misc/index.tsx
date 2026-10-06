@@ -6,6 +6,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { Alert, Badge, Button, Card, Flex, Input, Skeleton, Space, Tag, Typography } from 'antd'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { portalApi, type MessageItem, type PortalProfile } from '../../api/portal'
+import { PasswordPolicyHint } from '../../components/PasswordPolicyHint'
 import { usePortalAuth } from '../../stores/auth'
 import { toast } from '../../stores/toast'
 
@@ -467,11 +468,15 @@ function ProfileForm({ profile: p }: { profile: PortalProfile }) {
                   onChange={(e) => setPwd({ ...pwd, oldPassword: e.target.value })}
                 />
               </Field>
-              <Field label="新密码(8 位以上,含字母和数字) *">
+              <Field label="新密码 *">
                 <Input.Password
                   value={pwd.newPassword}
                   onChange={(e) => setPwd({ ...pwd, newPassword: e.target.value })}
                 />
+                {/* 强度全交服务端权威校验(密码方案批次 5),硬编码「8 位」旧文案由策略提示替代 */}
+                <div style={{ marginTop: 4 }}>
+                  <PasswordPolicyHint />
+                </div>
               </Field>
               <Field label="确认新密码 *">
                 <Input.Password
