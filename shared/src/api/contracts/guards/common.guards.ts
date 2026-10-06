@@ -7,9 +7,6 @@ import type { Narrowed } from './_narrow'
 
 type Schemas = components['schemas']
 
-/** Challenge（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
-export type Challenge = Narrowed<Schemas['Challenge']>
-
 /** MenuNode（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type MenuNode = Narrowed<Schemas['MenuNode']>
 
@@ -30,15 +27,6 @@ export type PortalUserLevel = Narrowed<Schemas['PortalUserLevel']>
 
 /** PortalUserStatus（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type PortalUserStatus = Narrowed<Schemas['PortalUserStatus']>
-
-export function isChallenge(v: unknown): v is Narrowed<Schemas['Challenge']> {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
-  const o = v as Record<string, unknown>
-  return (
-    typeof o.captchaId === 'string' &&
-    typeof o.image === 'string'
-  )
-}
 
 export function isMenuNode(v: unknown): v is Narrowed<Schemas['MenuNode']> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false

@@ -304,8 +304,13 @@ builder.Services.AddScoped<DataScopeContext>();
 builder.Services.AddScoped<LoginAttemptGuard>();
 // 幂等键仲裁(R6):创建类 POST 的 Idempotency-Key 按(用户, 路由, 键)唯一索引仲裁
 builder.Services.AddScoped<IdempotencyService>();
-// 门户图形验证码(注册/登录端点参数注入;漏注册会让 GET /captcha 把复杂类型推断为 Body,启动即崩)
-builder.Services.AddScoped<PortalCaptchaService>();
+// ALTCHA 人机验证(2026-10-04 替代图形验证码;管理端登录与门户注册/登录共用):
+// HMAC secret 可经 Altcha:HmacKey 注入(多实例部署须显式固定),缺省进程内随机——
+// 单实例语义,重启只会让未提交的旧挑战失效(挑战 TTL 10 分钟,无状态签发无迁移负担)
+builder.Services.AddSingleton(new AltchaGuard(
+    builder.Configuration["Altcha:HmacKey"] is { Length: > 0 } hmacKey
+        ? hmacKey
+        : System.Security.Cryptography.RandomNumberGenerator.GetHexString(64)));
 // 补充报告 B2:全局异常兜底(见 GlobalExceptionHandler)
 builder.Services.AddProblemDetails();
 builder.Services.AddSingleton<IExceptionHandler, GlobalExceptionHandler>();
@@ -385,8 +390,6 @@ builder.Services.AddSingleton<TimeProvider>(XsBigData.Api.Infrastructure.Beijing
 if (!isContractGen)
 {
     builder.Services.AddHostedService<PartitionMaintenanceService>();
-    // 审查 XS-PERF-03:验证码过期题底由后台周期清扫,签发热路径零清扫
-    builder.Services.AddHostedService<PortalCaptchaSweeper>();
     builder.Services.AddHostedService<AlertEvaluationBackgroundService>();
     // 会话吊销对常驻 WebSocket 生效:建连后无 HTTP 请求,Cookie 回查覆盖不到
     builder.Services.AddHostedService<AlertConnectionGuard>();

@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Security.Claims;
+using Altcha;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -30,8 +31,10 @@ public static class PortalAuthEndpoints
         var anon = app.MapGroup("/api/portal/auth")
             .AllowAnonymous()
             .RequireRateLimiting(PortalRateLimiter.AuthPolicyName);
-        anon.MapGet("/captcha", CaptchaAsync)
-            .ProducesEnvelope<PortalCaptchaService.Challenge>();
+        // ALTCHA 挑战签发(2026-10-04 替代图形验证码):裸 JSON(信封外),altcha-widget
+        // 直连解析(信封包装会让 widget 解析失败);签发无服务端状态,不再有容量饱和 429。
+        // ExcludeFromDescription:挑战载荷供 widget 直连,不属于前端契约面
+        anon.MapGet("/captcha", CaptchaAsync).ExcludeFromDescription();
         anon.MapGet("/state", StateAsync)
             .ProducesEnvelope<PortalStateResponse>();
         anon.MapPost("/register", RegisterAsync)
@@ -80,8 +83,7 @@ public static class PortalAuthEndpoints
     public sealed record PortalLoginRequest(
         [property: Required, MaxLength(64)] string LoginName = null!,
         [property: Required, MaxLength(128)] string Password = null!,
-        [property: Required, MaxLength(64)] string CaptchaId = null!,
-        [property: Required, MaxLength(8)] string CaptchaCode = null!);
+        [property: Required, MaxLength(4096)] string Altcha = null!);
 
     /// <summary>
     /// 资料修改(登录名/证件/手机号/用户类型锁定不可改——老门户亦如此,改类型影响审核语义)。
@@ -97,12 +99,9 @@ public static class PortalAuthEndpoints
         [property: Required, MaxLength(128)] string OldPassword = null!,
         [property: Required, MaxLength(128)] string NewPassword = null!);
 
-    private static IResult CaptchaAsync(PortalCaptchaService captcha) =>
-        // 审查 XS-PERF-03:容量饱和返回 null → 业务文案(不向匿名调用方暴露内部细节)
-        captcha.Issue() is { } challenge
-            ? Results.Ok(ApiResponse<PortalCaptchaService.Challenge>.Ok(challenge))
-            : Results.Json(ApiResponse<PortalCaptchaService.Challenge>.Fail("请求过于频繁,请稍后再试"),
-                statusCode: StatusCodes.Status429TooManyRequests);
+    /// <summary>ALTCHA 挑战签发:裸 JSON(信封外),altcha-widget 直连解析,前端契约不采集本端点。</summary>
+    private static IResult CaptchaAsync(AltchaGuard altcha) =>
+        Results.Json(altcha.Issue(), AltchaJson.SerializerOptions);
 
     private static async Task<IResult> StateAsync(HttpContext http, XsBigDataDbContext db, CancellationToken ct)
     {
@@ -143,7 +142,7 @@ public static class PortalAuthEndpoints
         HttpContext http,
         XsBigDataDbContext db,
         AuditService audit,
-        PortalCaptchaService captcha,
+        AltchaGuard altcha,
         CancellationToken ct)
     {
         // 豁免 CSRF 中间件的前提是"跨站表单发不出 application/json"(对齐 AuthEndpoints L-3),显式钉死
@@ -152,9 +151,9 @@ public static class PortalAuthEndpoints
             return Results.Json(ApiResponse<ApiResult>.Fail("不支持的请求内容类型"), statusCode: 415);
         }
 
-        if (!captcha.Verify(req.CaptchaId, req.CaptchaCode))
+        if (!altcha.Verify(req.Altcha))
         {
-            return Results.Ok(ApiResult.Fail("验证码错误或已过期"));
+            return Results.Ok(ApiResult.Fail("人机验证未通过,请重试"));
         }
 
         if (PortalRegistration.Check(req) is { } businessError)
@@ -215,7 +214,7 @@ public static class PortalAuthEndpoints
         XsBigDataDbContext db,
         AuditService audit,
         LoginAttemptGuard loginGuard,
-        PortalCaptchaService captcha,
+        AltchaGuard altcha,
         CancellationToken ct)
     {
         // 同 register:L-3 口径,JSON content-type 前提显式钉死
@@ -224,9 +223,9 @@ public static class PortalAuthEndpoints
             return Results.Json(ApiResponse<PortalSessionUser>.Fail("不支持的请求内容类型"), statusCode: 415);
         }
 
-        if (!captcha.Verify(req.CaptchaId, req.CaptchaCode))
+        if (!altcha.Verify(req.Altcha))
         {
-            return Results.Ok(ApiResponse<PortalSessionUser>.Fail("验证码错误或已过期"));
+            return Results.Ok(ApiResponse<PortalSessionUser>.Fail("人机验证未通过,请重试"));
         }
 
         var ip = http.Connection.RemoteIpAddress?.ToString();

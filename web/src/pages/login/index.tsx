@@ -3,9 +3,10 @@ import { apiErrorMessage } from '@shared/api/http'
 import { authKeys } from '@shared/api/queries'
 import { firstNavPath } from '@shared/api/types'
 import { adminLoginSchema, type AdminLoginForm } from '@shared/schema/auth'
+import { AltchaField } from '@shared/components/AltchaField'
 import { safeRedirect } from '@shared/effects/sessionRedirect'
 import { useQuery } from '@tanstack/react-query'
-import { Alert, Button, Card, Flex, Grid, Input, Space, Typography } from 'antd'
+import { Alert, Button, Card, Flex, Grid, Input, Typography } from 'antd'
 import { useEffect, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { Navigate, useNavigate, useSearchParams } from 'react-router'
@@ -20,23 +21,14 @@ export function LoginPage() {
   const { login } = useAuthActions()
   const navItems = useAuthStore((s) => s.navItems)
   const [error, setError] = useState<string | null>(null)
-  // 渐进验证码(2026-09-28 B5):首次登录失败后即展示,与后端"失败达阈值强制校验"配套——
-  // 后端在失败次数 < 3 时不校验(带验证码提交亦会正常消费),达到阈值后缺失/错误即拒
-  const [captcha, setCaptcha] = useState<{ captchaId: string; image: string } | null>(null)
-  const [captchaCode, setCaptchaCode] = useState('')
+  // 渐进人机验证(ALTCHA PoW,2026-10-04 替代图形验证码;B5 语义保留):首次登录失败后
+  // 即展示控件,与后端"失败达阈值强制校验"配套——后端在失败次数 < 3 时不校验(带 payload
+  // 提交亦会正常消费),达到阈值后缺失/无效即拒
+  const [altchaRequired, setAltchaRequired] = useState(false)
+  const [altchaPayload, setAltchaPayload] = useState<string | null>(null)
+  // 失败后换新挑战的重挂键:旧 payload 已被服务端 nonce 一次性消费,重挂拉新题最确定
+  const [altchaEpoch, setAltchaEpoch] = useState(0)
   const screens = Grid.useBreakpoint()
-
-  const refreshCaptcha = () => {
-    setCaptchaCode('')
-    authApi
-      .captcha()
-      .then(setCaptcha)
-      .catch(() => setCaptcha(null))
-  }
-  useEffect(() => {
-    // 验证码模块卸载时不再持有一次性题底引用
-    return () => setCaptcha(null)
-  }, [])
 
   // 首次运行探测:bootstrap admin 未设密码时任何登录尝试都无从谈起,转设置页。
   // 探测失败(后端不可达)按无需设置处理,不把后端故障伪装成"需要初始化"
@@ -61,21 +53,22 @@ export function LoginPage() {
 
   const onSubmit = handleSubmit(async (values) => {
     setError(null)
+    // 渐进要求的验证未完成时前端先拦(免一次必败请求);真达阈值时后端同文案兜底
+    if (altchaRequired && !altchaPayload) {
+      setError('请完成人机验证后再登录')
+      return
+    }
     try {
-      await login(
-        values.username,
-        values.password,
-        captcha && captchaCode.trim()
-          ? { captchaId: captcha.captchaId, captchaCode: captchaCode.trim() }
-          : undefined,
-      )
+      await login(values.username, values.password, altchaPayload ?? undefined)
       void navigate(safeRedirect(params.get('redirect')) ?? firstNavPath(navItems) ?? '/', {
         replace: true,
       })
     } catch (e) {
       setError(apiErrorMessage(e, '登录失败,请重试'))
-      // 失败后展示验证码并换新题底(旧题底可能已被本次提交消费)
-      refreshCaptcha()
+      // 失败后展示人机验证并换新挑战(payload 已被消费则必失效,未消费也一并作废取新)
+      setAltchaRequired(true)
+      setAltchaPayload(null)
+      setAltchaEpoch((n) => n + 1)
     }
   })
 
@@ -189,36 +182,17 @@ export function LoginPage() {
                 </div>
               )}
             </div>
-            {captcha && (
+            {altchaRequired && (
               <div>
                 <div style={{ marginBottom: 4 }}>
-                  <Typography.Text>验证码</Typography.Text>
+                  <Typography.Text>人机验证</Typography.Text>
                 </div>
-                <Space.Compact style={{ width: '100%' }}>
-                  <Input
-                    value={captchaCode}
-                    onChange={(e) => setCaptchaCode(e.target.value)}
-                    maxLength={8}
-                    autoComplete="off"
-                    placeholder="区分大小写不限,看不清点图刷新"
-                    style={{ width: '100%' }}
-                  />
-                  {captcha.image && (
-                    // 一次性题底的验证码图,点击即换新题(服务端一次性消费,失败自动刷新)
-                    <Button
-                      type="text"
-                      aria-label="刷新验证码"
-                      onClick={refreshCaptcha}
-                      style={{ padding: 0, height: 32, lineHeight: 0 }}
-                    >
-                      <img
-                        alt="验证码"
-                        src={captcha.image}
-                        style={{ height: 32, border: '1px solid #d9d9d9' }}
-                      />
-                    </Button>
-                  )}
-                </Space.Compact>
+                {/* 失败后展示;key 重挂即拉新挑战(PoW 后台自动求解,用户无感) */}
+                <AltchaField
+                  key={altchaEpoch}
+                  challengeUrl="/api/auth/captcha"
+                  onPayload={setAltchaPayload}
+                />
               </div>
             )}
             {error && <Alert type="error" title={error} />}

@@ -21,15 +21,14 @@ export const authApi = {
   login: (
     username: string,
     password: string,
-    // 渐进验证码(2026-09-28 B5):登录失败达阈值后服务端要求;平时可不带
-    captcha?: { captchaId: string; captchaCode: string },
-  ) => http.post<never, null>('/api/auth/login', { username, password, ...captcha }),
-  /** 登录图形验证码(失败达阈值后登录页展示;一次性,点击图片刷新)。 */
-  captcha: (signal?: AbortSignal) =>
-    http.get<never, { captchaId: string; image: string } | null>(
-      '/api/auth/captcha',
-      withSignal(signal),
-    ),
+    // 渐进人机验证(ALTCHA PoW,B5 语义保留):登录失败达阈值后服务端要求;平时可不带
+    altcha?: string,
+  ) =>
+    http.post<never, null>('/api/auth/login', {
+      username,
+      password,
+      ...(altcha ? { altcha } : {}),
+    }),
   /** 自助改密(2026-09-28 B7):旧密码校验 + 统一策略 + 安全戳轮换后换发票据。 */
   changePassword: (oldPassword: string, newPassword: string) =>
     http.post<never, null>('/api/auth/password', { oldPassword, newPassword }),

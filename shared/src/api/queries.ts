@@ -18,7 +18,6 @@
 
 export const portalKeys = {
   all: ['portal'] as const,
-  captcha: () => [...portalKeys.all, 'captcha'] as const,
   profile: () => [...portalKeys.all, 'profile'] as const,
   categories: () => [...portalKeys.all, 'categories'] as const,
   stats: () => [...portalKeys.all, 'stats'] as const,

@@ -94,14 +94,9 @@ describe('useAuthActions:login', () => {
     mocks.me.mockResolvedValueOnce(ME)
     const { result } = renderHook(() => useAuthActions())
 
-    await act(() =>
-      result.current.login('admin', 'Pass#12345', { captchaId: 'cap-1', captchaCode: 'ab3d' }),
-    )
+    await act(() => result.current.login('admin', 'Pass#12345', 'pow-payload-1'))
 
-    expect(mocks.login).toHaveBeenCalledWith('admin', 'Pass#12345', {
-      captchaId: 'cap-1',
-      captchaCode: 'ab3d',
-    })
+    expect(mocks.login).toHaveBeenCalledWith('admin', 'Pass#12345', 'pow-payload-1')
   })
 })
 

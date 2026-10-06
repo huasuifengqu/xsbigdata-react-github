@@ -50,11 +50,9 @@
     </PackageReference>
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="10.10.0" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
-    <!-- R6 复审 M-1:验证码改服务端栅格化出图(拍板 §九-5 的"不引第三方"指外部验证码服务
-         可达性,本地渲染库不在其列;已拍板选 SkiaSharp)。原 SVG 的 <text> 节点明文含答案,
-         脚本可 100% 提取;Linux 部署需配套 NativeAssets(Windows/mac 随主包自带) -->
-    <PackageReference Include="SkiaSharp" Version="3.116.1" />
-    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="3.116.1" />
+    <!-- ALTCHA 工作量证明验证(2026-10-04 迁移):官方 altcha-lib-dotnet,仅 v2 PoW 协议,
+         canonical JSON/PBKDF2 派生验证由库承担;替代原 SkiaSharp 图形验证码(题底出图整链路移除) -->
+    <PackageReference Include="Altcha" Version="1.1.0" />
   </ItemGroup>
 
   <ItemGroup>

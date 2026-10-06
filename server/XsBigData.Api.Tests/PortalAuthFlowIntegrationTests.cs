@@ -19,13 +19,12 @@ public class PortalAuthFlowIntegrationTests(ServerFixture fixture)
 
     private async Task<SessionClient> PortalLoginAsync(SessionClient client, string loginName)
     {
-        var (captchaId, code) = await fixture.NewPortalCaptchaAsync(client);
+        var payload = await fixture.NewAltchaPayloadAsync(client);
         var res = await client.PostJsonAsync("/api/portal/auth/login", new
         {
             loginName,
             password = PortalPassword,
-            captchaId,
-            captchaCode = code,
+            altcha = payload,
         });
         var body = await res.ReadEnvelopeAsync();
         Assert.True(body.Success, body.Message);
@@ -37,26 +36,24 @@ public class PortalAuthFlowIntegrationTests(ServerFixture fixture)
     {
         var anon = fixture.NewSessionClient();
 
-        var (id1, code1) = await fixture.NewPortalCaptchaAsync(anon);
+        var expertPayload = await fixture.NewAltchaPayloadAsync(anon);
         var expert = await anon.PostEnvelopeAsync("/api/portal/auth/register", new
         {
             loginName = $"expert-x-{Guid.NewGuid():N}"[..18],
             password = PortalPassword,
-            captchaId = id1,
-            captchaCode = code1,
+            altcha = expertPayload,
             mobilePhone = "13801380001",
             level = "Expert",
         });
         Assert.False(expert.Success);
         Assert.Equal("用户类型无效,请选择个人用户或企业用户", expert.Message);
 
-        var (id2, code2) = await fixture.NewPortalCaptchaAsync(anon);
+        var enterprisePayload = await fixture.NewAltchaPayloadAsync(anon);
         var enterprise = await anon.PostEnvelopeAsync("/api/portal/auth/register", new
         {
             loginName = $"ent-x-{Guid.NewGuid():N}"[..16],
             password = PortalPassword,
-            captchaId = id2,
-            captchaCode = code2,
+            altcha = enterprisePayload,
             mobilePhone = "13801380002",
             level = "Enterprise",
         });
@@ -64,25 +61,23 @@ public class PortalAuthFlowIntegrationTests(ServerFixture fixture)
         Assert.Contains("公司名称与公司税号", enterprise.Message);
 
         var loginName = $"puser-{Guid.NewGuid():N}"[..16];
-        var (id3, code3) = await fixture.NewPortalCaptchaAsync(anon);
+        var okPayload = await fixture.NewAltchaPayloadAsync(anon);
         var ok = await anon.PostEnvelopeAsync("/api/portal/auth/register", new
         {
             loginName,
             password = PortalPassword,
-            captchaId = id3,
-            captchaCode = code3,
+            altcha = okPayload,
             mobilePhone = "13801380003",
             level = "Personal",
         });
         Assert.True(ok.Success);
 
-        var (id4, code4) = await fixture.NewPortalCaptchaAsync(anon);
+        var dupPayload = await fixture.NewAltchaPayloadAsync(anon);
         var dup = await anon.PostEnvelopeAsync("/api/portal/auth/register", new
         {
             loginName,
             password = PortalPassword,
-            captchaId = id4,
-            captchaCode = code4,
+            altcha = dupPayload,
             mobilePhone = "13801380003",
             level = "Personal",
         });
@@ -95,25 +90,23 @@ public class PortalAuthFlowIntegrationTests(ServerFixture fixture)
     {
         var loginName = $"pending-{Guid.NewGuid():N}"[..17];
         var anon = fixture.NewSessionClient();
-        var (id, code) = await fixture.NewPortalCaptchaAsync(anon);
+        var registerPayload = await fixture.NewAltchaPayloadAsync(anon);
         await anon.PostEnvelopeAsync("/api/portal/auth/register", new
         {
             loginName,
             password = PortalPassword,
-            captchaId = id,
-            captchaCode = code,
+            altcha = registerPayload,
             mobilePhone = "13801380004",
             level = "Personal",
         });
 
         var pending = fixture.NewSessionClient();
-        var (pid, pcode) = await fixture.NewPortalCaptchaAsync(pending);
+        var loginPayload = await fixture.NewAltchaPayloadAsync(pending);
         var loginRes = await pending.PostJsonAsync("/api/portal/auth/login", new
         {
             loginName,
             password = PortalPassword,
-            captchaId = pid,
-            captchaCode = pcode,
+            altcha = loginPayload,
         });
         Assert.Contains("账号审核中", (await loginRes.ReadEnvelopeAsync()).Message);
 

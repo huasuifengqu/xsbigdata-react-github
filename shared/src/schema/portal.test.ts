@@ -32,23 +32,17 @@ const without = <T extends object>(base: T, key: keyof T): Omit<T, typeof key> =
 }
 
 describe('portalLoginSchema', () => {
-  it('登录名/密码/验证码三占位齐备即通过', () => {
-    expect(
-      safeParse(portalLoginSchema, { loginName: 'portal', password: 'p', captchaCode: '1234' })
-        .success,
-    ).toBe(true)
+  it('登录名/密码占位齐备即通过(人机验证由 ALTCHA 控件承载,不进表单)', () => {
+    expect(safeParse(portalLoginSchema, { loginName: 'portal', password: 'p' }).success).toBe(
+      true,
+    )
   })
 
-  it('三占位各自的必填文案', () => {
+  it('两占位各自的必填文案', () => {
     const issues = (value: Record<string, string>) =>
       safeParse(portalLoginSchema, value).issues?.map((i) => i.message) ?? []
-    expect(issues({ loginName: '', password: 'p', captchaCode: '1234' })).toContain('请输入登录名')
-    expect(issues({ loginName: 'portal', password: '', captchaCode: '1234' })).toContain(
-      '请输入密码',
-    )
-    expect(issues({ loginName: 'portal', password: 'p', captchaCode: '' })).toContain(
-      '请输入验证码',
-    )
+    expect(issues({ loginName: '', password: 'p' })).toContain('请输入登录名')
+    expect(issues({ loginName: 'portal', password: '' })).toContain('请输入密码')
   })
 })
 

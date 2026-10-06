@@ -14,7 +14,7 @@ import { ApiError } from './http'
 describe('guardsOf / preloadGuardChunks', () => {
   it('按域装载守卫模块,重复取用复用同一份模块', async () => {
     const first = await guardsOf('common')
-    expect(typeof first.isChallenge).toBe('function')
+    expect(typeof first.isMenuNode).toBe('function')
     expect(await guardsOf('common')).toBe(first)
   })
 
@@ -46,30 +46,30 @@ describe('guardsOf / preloadGuardChunks', () => {
 
 describe('withGuard', () => {
   it('载荷过守卫后原样返回(不复制不改写)', async () => {
-    const payload = { captchaId: 'c-1', image: 'data:image/png;base64,x' }
+    const payload = 'Personal'
     await expect(
       withGuard(
         Promise.resolve(payload),
         'common',
-        '/api/auth/captcha',
-        'Challenge',
-        (g) => g.isChallenge,
+        '/api/x/level',
+        'PortalUserLevel',
+        (g) => g.isPortalUserLevel,
       ),
     ).resolves.toBe(payload)
   })
 
   it('形状漂移当场拒:status 0、路径与期望形状进文案', async () => {
     const err = await withGuard(
-      Promise.resolve({ captchaId: 42 }),
+      Promise.resolve(42),
       'common',
-      '/api/auth/captcha',
-      'Challenge',
-      (g) => g.isChallenge,
+      '/api/x/level',
+      'PortalUserLevel',
+      (g) => g.isPortalUserLevel,
     ).catch((e: unknown) => e)
     expect(err).toBeInstanceOf(ApiError)
     expect((err as ApiError).status).toBe(0)
-    expect((err as ApiError).message).toContain('/api/auth/captcha')
-    expect((err as ApiError).message).toContain('Challenge')
+    expect((err as ApiError).message).toContain('/api/x/level')
+    expect((err as ApiError).message).toContain('PortalUserLevel')
   })
 
   it('请求本身失败原样穿透,守卫不掺和错误路径', async () => {

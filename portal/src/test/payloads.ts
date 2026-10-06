@@ -16,7 +16,6 @@ export const SESSION_USER = {
   level: 'Personal',
 }
 export const AUTHED_STATE = { authenticated: true, user: SESSION_USER, unreadMessages: 2 }
-export const CHALLENGE = { captchaId: 'cap-1', image: 'data:image/png;base64,AAA' }
 
 export const PROFILE = {
   id: 7,

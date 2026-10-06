@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Text.Json;
-using System.Text.RegularExpressions;
+using Altcha;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -70,15 +70,14 @@ public class PortalAuthMeAuthorizationTests(ITestOutputHelper output)
         var meWithMgmtCookie = await client.GetAsync("/api/portal/auth/me");
         Assert.Equal(HttpStatusCode.Unauthorized, meWithMgmtCookie.StatusCode);
 
-        // 3) 门户 Cookie:走真实注册(验证码从 SVG 题底解析)→ 库内过审 → 登录 → /me 200
-        var captchaCode = await AcquireCaptchaCodeAsync(client);
+        // 3) 门户 Cookie:走真实注册(ALTCHA PoW 本地求解)→ 库内过审 → 登录 → /me 200
+        var registerPayload = await AcquireAltchaPayloadAsync(client);
         var loginName = $"it_xssec01_{Path.GetRandomFileName().Replace(".", "").ToLowerInvariant()}";
         var register = await client.PostAsJsonAsync("/api/portal/auth/register", new
         {
             LoginName = loginName,
             Password = "Portal#Test#2026#A",
-            CaptchaId = captchaCode.Id,
-            CaptchaCode = captchaCode.Code,
+            Altcha = registerPayload,
             MobilePhone = "13800001234",
             Level = nameof(PortalUserLevel.Personal),
             CustomerName = "XS-SEC-01 回归",
@@ -93,13 +92,12 @@ public class PortalAuthMeAuthorizationTests(ITestOutputHelper output)
                 .ExecuteUpdateAsync(u => u.SetProperty(p => p.Status, PortalUserStatus.Approved));
         }
 
-        var loginCaptcha = await AcquireCaptchaCodeAsync(client);
+        var loginPayload = await AcquireAltchaPayloadAsync(client);
         var portalLogin = await client.PostAsJsonAsync("/api/portal/auth/login", new
         {
             LoginName = loginName,
             Password = "Portal#Test#2026#A",
-            CaptchaId = loginCaptcha.Id,
-            CaptchaCode = loginCaptcha.Code,
+            Altcha = loginPayload,
         });
         Assert.True(portalLogin.IsSuccessStatusCode, $"门户登录失败:{(int)portalLogin.StatusCode}");
         var portalBody = await portalLogin.Content.ReadAsStringAsync();
@@ -111,19 +109,15 @@ public class PortalAuthMeAuthorizationTests(ITestOutputHelper output)
         Assert.Contains(loginName, meBody);
     }
 
-    /// <summary>取验证码并从 SVG 文本节点按序解析题底(出图字符逐一渲染,顺序即码序)。</summary>
-    private static async Task<(string Id, string Code)> AcquireCaptchaCodeAsync(HttpClient client)
+    /// <summary>拉 ALTCHA 挑战(裸 JSON)→ 本地解 PoW → 组 base64 payload(widget 同款组装)。</summary>
+    private static async Task<string> AcquireAltchaPayloadAsync(HttpClient client)
     {
-        var response = await client.GetAsync("/api/portal/auth/captcha");
-        response.EnsureSuccessStatusCode();
-        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
-        var id = json.GetProperty("data").GetProperty("captchaId").GetString()!;
-        var svg = json.GetProperty("data").GetProperty("svg").GetString()!;
-        var chars = Regex.Matches(svg, "<text[^>]*>([^<]+)</text>")
-            .Select(m => m.Groups[1].Value.Single());
-        var code = string.Concat(chars);
-        Assert.False(string.IsNullOrWhiteSpace(code), "验证码 SVG 解析失败");
-        return (id, code);
+        var json = await client.GetStringAsync("/api/portal/auth/captcha");
+        var challenge = JsonSerializer.Deserialize<Altcha.Challenge>(json, AltchaJson.SerializerOptions);
+        Assert.NotNull(challenge);
+        var solution = AltchaPow.SolveChallenge(new SolveChallengeOptions { Challenge = challenge });
+        return Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(
+            new Altcha.Payload { Challenge = challenge, Solution = solution }, AltchaJson.SerializerOptions));
     }
 
     /// <summary>

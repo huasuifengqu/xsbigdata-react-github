@@ -8,11 +8,10 @@ import type { PortalUserLevel } from '../api/contracts/enums'
  * 枚举档位引用生成契约(PortalUserLevel),后端加档编译期即红。
  */
 
-/** 门户登录(loginName + 图形验证码)。 */
+/** 门户登录(loginName + 密码;ALTCHA 人机验证由控件承载,不进 rhf 表单)。 */
 export const portalLoginSchema = v.object({
   loginName: v.pipe(v.string(), v.minLength(1, '请输入登录名')),
   password: v.pipe(v.string(), v.minLength(1, '请输入密码')),
-  captchaCode: v.pipe(v.string(), v.minLength(1, '请输入验证码')),
 })
 export type PortalLoginForm = v.InferOutput<typeof portalLoginSchema>
 
@@ -42,7 +41,6 @@ export const portalRegisterSchema = v.pipe(
     companyName: v.optional(v.string()),
     companyTaxNo: v.optional(v.string()),
     bio: v.optional(v.pipe(v.string(), v.maxLength(1024))),
-    captchaCode: v.pipe(v.string(), v.minLength(1, '请输入验证码')),
   }),
   v.rawCheck(({ dataset, addIssue }) => {
     if (!dataset.typed) return

@@ -21,7 +21,6 @@ import { portalApi, type SupplyPublishBody } from './portal'
 // ---- 契约同形的测试载荷(逐字段满足 portal 域生成守卫) ----
 const SESSION_USER = { id: 7, loginName: 'portal-user', customerName: null, level: 'Personal' }
 const AUTHED_STATE = { authenticated: true, user: SESSION_USER, unreadMessages: 2 }
-const CHALLENGE = { captchaId: 'cap-1', image: 'data:image/png;base64,AAA' }
 const PROFILE = {
   id: 7,
   loginName: 'portal-user',
@@ -163,7 +162,6 @@ function stubAllEndpoints(): FetchMock {
       url: '/api/portal/statistics/summary',
       respond: () => envelopeOk({ news: 12 }),
     },
-    { method: 'GET', url: '/api/portal/auth/captcha', respond: () => envelopeOk(CHALLENGE) },
     { method: 'GET', url: '/api/portal/auth/state', respond: () => envelopeOk(AUTHED_STATE) },
     { method: 'GET', url: '/api/portal/auth/me', respond: () => envelopeOk(PROFILE) },
     {
@@ -298,12 +296,6 @@ const READ_CASES = [
     data: { news: 12 },
   },
   {
-    name: '验证码挑战',
-    call: () => portalApi.auth.captcha(),
-    url: '/api/portal/auth/captcha',
-    data: CHALLENGE,
-  },
-  {
     name: '会话状态',
     call: () => portalApi.auth.state(),
     url: '/api/portal/auth/state',
@@ -410,16 +402,14 @@ const WRITE_CASES = [
       portalApi.auth.login({
         loginName: 'portal-user',
         password: 'Secret#123',
-        captchaId: 'cap-1',
-        captchaCode: 'ab3d',
+        altcha: 'pow-payload-1',
       }),
     url: '/api/portal/auth/login',
     method: 'POST',
     body: {
       loginName: 'portal-user',
       password: 'Secret#123',
-      captchaId: 'cap-1',
-      captchaCode: 'ab3d',
+      altcha: 'pow-payload-1',
     },
     resolves: SESSION_USER,
   },
@@ -583,8 +573,7 @@ describe('portalApi 错误口径', () => {
       .login({
         loginName: 'portal-user',
         password: 'wrong',
-        captchaId: 'cap-1',
-        captchaCode: '0000',
+        altcha: 'pow-payload-1',
       })
       .catch((e: unknown) => e)
     expect(err).toBeInstanceOf(ApiError)

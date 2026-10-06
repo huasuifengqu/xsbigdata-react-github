@@ -1,5 +1,4 @@
 import type { PortalSupplyCategory } from '@shared/api/contracts/enums'
-import type { Challenge } from '@shared/api/contracts/guards/common.guards'
 import type {
   ArticleDetailItem,
   ArticleListItem,
@@ -62,7 +61,6 @@ export type {
   PublicityListItem,
   SupplyListItem,
 }
-export type CaptchaChallenge = Challenge
 export type PortalState = PortalStateResponse
 export type SupplyItem = SupplyListItem
 export type PublicityDetail = PublicityDetailItem
@@ -122,15 +120,8 @@ export const portalApi = {
       ),
   },
   auth: {
-    captcha: (signal?: AbortSignal) =>
-      withGuard(
-        http.get<never, CaptchaChallenge | null>('/api/portal/auth/captcha', withSignal(signal)),
-        'portal',
-        '/api/portal/auth/captcha',
-        'Challenge',
-        (g) => g.isPortalAuthCaptchaData,
-      ),
-    /** 兼作 CSRF 防伪令牌签发(写 XSRF-REQUEST cookie),登录/注册前调用。 */
+    /** 兼作 CSRF 防伪令牌签发(写 XSRF-REQUEST cookie),登录/注册前调用。
+     * ALTCHA 挑战端点(裸 JSON)由 altcha-widget 直连,不经本 API 层。 */
     state: (signal?: AbortSignal) =>
       withGuard(
         http.get<never, PortalState | null>('/api/portal/auth/state', withSignal(signal)),
@@ -141,12 +132,8 @@ export const portalApi = {
       ),
     register: (body: Record<string, string | undefined>) =>
       http.post<never, null>('/api/portal/auth/register', body),
-    login: (body: {
-      loginName: string
-      password: string
-      captchaId: string
-      captchaCode: string
-    }) => http.post<never, PortalSessionUser | null>('/api/portal/auth/login', body),
+    login: (body: { loginName: string; password: string; altcha: string }) =>
+      http.post<never, PortalSessionUser | null>('/api/portal/auth/login', body),
     logout: () => http.post<never, null>('/api/portal/auth/logout'),
     profile: (signal?: AbortSignal) =>
       withGuard(

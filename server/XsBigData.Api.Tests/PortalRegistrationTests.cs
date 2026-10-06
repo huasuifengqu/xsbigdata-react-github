@@ -11,8 +11,7 @@ public class PortalRegistrationTests
     {
         LoginName = "portaluser",
         Password = "Abcdef1234",
-        CaptchaId = "captcha-id",
-        CaptchaCode = "AB12",
+        Altcha = "test-payload",
         MobilePhone = "13801380000",
         Level = PortalUserLevel.Personal,
     };
@@ -30,8 +29,7 @@ public class PortalRegistrationTests
         {
             LoginName = "portaluser",
             Password = "Abcdef1234",
-            CaptchaId = "captcha-id",
-            CaptchaCode = "AB12",
+            Altcha = "test-payload",
             MobilePhone = "13801380000",
             Level = PortalUserLevel.Enterprise,
         });
@@ -41,8 +39,7 @@ public class PortalRegistrationTests
         {
             LoginName = "portaluser",
             Password = "Abcdef1234",
-            CaptchaId = "captcha-id",
-            CaptchaCode = "AB12",
+            Altcha = "test-payload",
             MobilePhone = "13801380000",
             Level = PortalUserLevel.Enterprise,
             CompanyName = "锡山某农业公司",
@@ -57,8 +54,7 @@ public class PortalRegistrationTests
         {
             LoginName = "portaluser",
             Password = "Abcdef1234",
-            CaptchaId = "captcha-id",
-            CaptchaCode = "AB12",
+            Altcha = "test-payload",
             MobilePhone = "13801380000",
             Level = PortalUserLevel.Enterprise,
             CompanyName = "锡山某农业公司",
@@ -74,8 +70,7 @@ public class PortalRegistrationTests
         {
             LoginName = "portaluser",
             Password = "12345678",
-            CaptchaId = "captcha-id",
-            CaptchaCode = "AB12",
+            Altcha = "test-payload",
             MobilePhone = "13801380000",
             Level = PortalUserLevel.Personal,
         });
@@ -85,8 +80,7 @@ public class PortalRegistrationTests
         {
             LoginName = "portaluser",
             Password = "Ab1",
-            CaptchaId = "captcha-id",
-            CaptchaCode = "AB12",
+            Altcha = "test-payload",
             MobilePhone = "13801380000",
             Level = PortalUserLevel.Personal,
         });
@@ -102,8 +96,7 @@ public class PortalRegistrationTests
         {
             LoginName = "portaluser",
             Password = "Abcdef1234",
-            CaptchaId = "captcha-id",
-            CaptchaCode = "AB12",
+            Altcha = "test-payload",
             MobilePhone = "13801380000",
             Level = PortalUserLevel.Expert,
         });

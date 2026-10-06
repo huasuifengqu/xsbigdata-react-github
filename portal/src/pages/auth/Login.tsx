@@ -2,15 +2,11 @@ import { valibotResolver } from '@hookform/resolvers/valibot'
 
 import { apiErrorMessage } from '@shared/api/http'
 
-import { portalKeys } from '@shared/api/queries'
-
-import { portalLoginSchema, type PortalLoginForm } from '@shared/schema/portal'
+import { AltchaField } from '@shared/components/AltchaField'
 
 import { safeRedirect } from '@shared/effects/sessionRedirect'
 
-import { keyActivator } from '@shared/utils/a11y'
-
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { portalLoginSchema, type PortalLoginForm } from '@shared/schema/portal'
 
 import { Alert, Button, Card, Flex, Input, Typography } from 'antd'
 
@@ -19,8 +15,6 @@ import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
-
-import { portalApi, type CaptchaChallenge } from '../../api/portal'
 
 import { usePortalAuthActions } from '../../hooks/usePortalAuthActions'
 
@@ -33,39 +27,32 @@ export function LoginPage() {
   const registered = (location.state as { registered?: boolean } | null)?.registered === true
   const { login } = usePortalAuthActions()
   const [error, setError] = useState<string | null>(null)
-  // 验证码经 react-query 加载(点击刷新 = invalidate)
-  const queryClient = useQueryClient()
-  const captchaQuery = useQuery({
-    queryKey: portalKeys.captcha(),
-    queryFn: ({ signal }) => portalApi.auth.captcha(signal),
-    retry: false,
-    staleTime: 0,
-    gcTime: 0,
-  })
-  const captcha: CaptchaChallenge | null = captchaQuery.data ?? null
-  const refreshCaptcha = () =>
-    void queryClient.invalidateQueries({ queryKey: portalKeys.captcha() })
+  // ALTCHA 人机验证(2026-10-04 替代图形验证码,强制):常驻控件自动求解,失败后重挂换新挑战
+  const [altchaPayload, setAltchaPayload] = useState<string | null>(null)
+  const [altchaEpoch, setAltchaEpoch] = useState(0)
 
   // Controller 受控接线:register 直展依赖 ref.value 读值,antd Input 的 ref 是命令式
   // 句柄而非 DOM 元素,会把键入值刷成 undefined
   const { control, handleSubmit, formState } = useForm<PortalLoginForm>({
     resolver: valibotResolver(portalLoginSchema),
-    defaultValues: { loginName: '', password: '', captchaCode: '' },
+    defaultValues: { loginName: '', password: '' },
   })
 
   const onSubmit = handleSubmit(async (values) => {
     setError(null)
-    if (!captcha) {
-      void refreshCaptcha()
-      setError('验证码未加载,请点击验证码区域重试')
+    // 强制人机验证:payload 未就绪前端先拦(后端必拒,文案一致兜底)
+    if (!altchaPayload) {
+      setError('请完成人机验证')
       return
     }
     try {
-      await login(values.loginName, values.password, captcha.captchaId, values.captchaCode)
+      await login(values.loginName, values.password, altchaPayload)
       void navigate(safeRedirect(params.get('redirect')) ?? '/', { replace: true })
     } catch (e) {
       setError(apiErrorMessage(e, '登录失败,请重试'))
-      void refreshCaptcha()
+      // 失败换新挑战:旧 payload 已被服务端 nonce 一次性消费,重挂拉新题
+      setAltchaPayload(null)
+      setAltchaEpoch((n) => n + 1)
     }
   })
 
@@ -176,69 +163,17 @@ export function LoginPage() {
                 </div>
               )}
             </div>
-            <Flex align="center" gap={8}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ marginBottom: 4 }}>
-                  <Typography.Text>验证码</Typography.Text>
-                </div>
-                <Controller
-                  name="captchaCode"
-                  control={control}
-                  render={({ field }) => (
-                    <Input
-                      {...field}
-                      maxLength={8}
-                      status={formState.errors.captchaCode ? 'error' : ''}
-                    />
-                  )}
-                />
-                {formState.errors.captchaCode && (
-                  <div role="alert" style={{ marginTop: 2 }}>
-                    <Typography.Text type="danger">
-                      {formState.errors.captchaCode.message}
-                    </Typography.Text>
-                  </div>
-                )}
+            <div>
+              <div style={{ marginBottom: 4 }}>
+                <Typography.Text>人机验证</Typography.Text>
               </div>
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={refreshCaptcha}
-                onKeyDown={keyActivator(refreshCaptcha)}
-                title="点击刷新"
-                style={{
-                  width: 120,
-                  height: 40,
-                  cursor: 'pointer',
-                  flexShrink: 0,
-                  border: '1px solid #f0f0f0',
-                  borderRadius: 8,
-                  overflow: 'hidden',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                {captchaQuery.isError ? (
-                  <Typography.Text type="danger" style={{ fontSize: 12 }}>
-                    加载失败,点击重试
-                  </Typography.Text>
-                ) : captcha ? (
-                  // 服务端栅格化的 PNG data URL(非用户内容),img 直出——
-                  // R6 复审后不再有 dangerouslySetInnerHTML(SVG 明文含答案且走内联 HTML)
-                  <img
-                    className="captcha-box"
-                    src={captcha.image}
-                    alt="图形验证码"
-                    style={{ width: 120, height: 40, display: 'block', borderRadius: 4 }}
-                  />
-                ) : (
-                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    加载中
-                  </Typography.Text>
-                )}
-              </div>
-            </Flex>
+              {/* 常驻强制验证;key 重挂即拉新挑战(PoW 后台自动求解,用户无感) */}
+              <AltchaField
+                key={altchaEpoch}
+                challengeUrl="/api/portal/auth/captcha"
+                onPayload={setAltchaPayload}
+              />
+            </div>
             {error && <Alert type="error" title={error} />}
             <Button type="primary" htmlType="submit" block disabled={formState.isSubmitting}>
               {formState.isSubmitting ? '登录中…' : '登 录'}

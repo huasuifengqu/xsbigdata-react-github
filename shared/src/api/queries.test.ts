@@ -9,7 +9,6 @@ import { portalKeys } from './queries'
 describe('portalKeys 层级契约', () => {
   it('域根片段是全部键的前缀', () => {
     expect(portalKeys.all).toEqual(['portal'])
-    expect(portalKeys.captcha()).toEqual(['portal', 'captcha'])
     expect(portalKeys.profile()).toEqual(['portal', 'profile'])
     expect(portalKeys.myMessages()).toEqual(['portal', 'my-messages'])
   })

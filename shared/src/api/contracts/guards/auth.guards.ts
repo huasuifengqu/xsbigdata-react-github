@@ -4,8 +4,7 @@
 // 装载点 src/api/schemas-loader.ts 按域动态 import（分域 chunk，rolldown 按需切），类型标注直接引用 ../schema 的类型层产物。
 import type { components } from '../schema'
 import type { Narrowed } from './_narrow'
-import { isChallenge, isMenuNode } from './common.guards'
-import type { Challenge } from './common.guards'
+import { isMenuNode } from './common.guards'
 
 type Schemas = components['schemas']
 
@@ -75,11 +74,6 @@ export function isSetupStateResponse(v: unknown): v is Narrowed<Schemas['SetupSt
 
 // ---- 读端点入口守卫：信封已由 http 传输层解包，这里核的是 data 载荷本体 ----
 // 缺省拒绝 null data（success=true 却无载荷 = 漂移）；语义性可空端点在生成器白名单里放行
-
-/** GET /api/auth/captcha 的 data 载荷守卫 */
-export function isAuthCaptchaData(v: unknown): v is Challenge {
-  return isChallenge(v)
-}
 
 /** GET /api/auth/me 的 data 载荷守卫 */
 export function isAuthMeData(v: unknown): v is MeResponse {

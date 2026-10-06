@@ -11,8 +11,7 @@ namespace XsBigData.Api.Features.Portal;
 public sealed record PortalRegisterRequest(
     [property: Required, MinLength(2), MaxLength(64)] string LoginName = null!,
     [property: Required, MaxLength(128)] string Password = null!,
-    [property: Required, MaxLength(64)] string CaptchaId = null!,
-    [property: Required, MaxLength(8)] string CaptchaCode = null!,
+    [property: Required, MaxLength(4096)] string Altcha = null!,
     [property: Required, RegularExpression(@"^1[3-9]\d{9}$", ErrorMessage = "手机号格式不正确")] string MobilePhone = null!,
     [property: Required] PortalUserLevel Level = PortalUserLevel.Personal,
     [property: MaxLength(50)] string? CustomerName = null,

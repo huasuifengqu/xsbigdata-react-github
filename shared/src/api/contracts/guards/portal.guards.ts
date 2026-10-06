@@ -4,8 +4,7 @@
 // 装载点 src/api/schemas-loader.ts 按域动态 import（分域 chunk，rolldown 按需切），类型标注直接引用 ../schema 的类型层产物。
 import type { components } from '../schema'
 import type { Narrowed } from './_narrow'
-import { isChallenge, isPortalProjectItemStatus, isPortalSupplyCategory, isPortalSupplyStatus, isPortalUserLevel, isPortalUserStatus } from './common.guards'
-import type { Challenge } from './common.guards'
+import { isPortalProjectItemStatus, isPortalSupplyCategory, isPortalSupplyStatus, isPortalUserLevel, isPortalUserStatus } from './common.guards'
 
 type Schemas = components['schemas']
 
@@ -349,11 +348,6 @@ export function isPortalArticlesData(v: unknown): v is PagedResultOfArticleListI
 /** GET /api/portal/articles/{id} 的 data 载荷守卫 */
 export function isPortalArticlesByIdData(v: unknown): v is ArticleDetailItem {
   return isArticleDetailItem(v)
-}
-
-/** GET /api/portal/auth/captcha 的 data 载荷守卫 */
-export function isPortalAuthCaptchaData(v: unknown): v is Challenge {
-  return isChallenge(v)
 }
 
 /** GET /api/portal/auth/me 的 data 载荷守卫 */

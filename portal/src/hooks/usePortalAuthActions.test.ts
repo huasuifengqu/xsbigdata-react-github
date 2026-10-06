@@ -89,15 +89,14 @@ describe('usePortalAuthActions', () => {
       { method: 'GET', url: '/api/portal/auth/state', respond: () => envelopeOk(AUTHED_STATE) },
     ])
     const { result } = renderHook(() => usePortalAuthActions())
-    await result.current.login('portal-user', 'Secret#123', 'cap-1', 'ab3d')
+    await result.current.login('portal-user', 'Secret#123', 'pow-payload-1')
 
     const { url, init } = nthCall(fetchMock, 0)
     expect(url).toBe('/api/portal/auth/login')
     expect(JSON.parse(String(init.body))).toEqual({
       loginName: 'portal-user',
       password: 'Secret#123',
-      captchaId: 'cap-1',
-      captchaCode: 'ab3d',
+      altcha: 'pow-payload-1',
     })
     const s = usePortalAuth.getState()
     expect(s.ready).toBe(true)
@@ -114,8 +113,7 @@ describe('usePortalAuthActions', () => {
       result.current.register({
         loginName: 'new-user',
         password: 'Secret#123',
-        captchaId: 'cap-1',
-        captchaCode: 'ab3d',
+        altcha: 'pow-payload-1',
         mobilePhone: '13800000000',
         level: 'Personal',
       }),

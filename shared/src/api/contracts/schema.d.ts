@@ -93,11 +93,6 @@ export interface components {
             readonly data: null | components["schemas"]["AttachmentItem"];
             readonly message: null | string;
         };
-        readonly ApiResponseOfChallenge: {
-            readonly success: boolean;
-            readonly data: null | components["schemas"]["Challenge"];
-            readonly message: null | string;
-        };
         readonly ApiResponseOfDeviceStatusRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["DeviceStatusRow"];
@@ -704,10 +699,6 @@ export interface components {
             readonly sortOrder: number | string;
             readonly memo?: null | string;
         };
-        readonly Challenge: {
-            readonly captchaId: string;
-            readonly image: string;
-        };
         readonly ChangePasswordRequest: {
             readonly oldPassword?: string;
             readonly newPassword?: string;
@@ -1066,8 +1057,7 @@ export interface components {
         readonly LoginRequest: {
             readonly username?: string;
             readonly password?: string;
-            readonly captchaId?: null | string;
-            readonly captchaCode?: null | string;
+            readonly altcha?: null | string;
         };
         readonly MachineryConfig: {
             readonly baseUrl: null | string;
@@ -1801,8 +1791,7 @@ export interface components {
         readonly PortalLoginRequest: {
             readonly loginName: string;
             readonly password: string;
-            readonly captchaId: string;
-            readonly captchaCode: string;
+            readonly altcha: string;
         };
         readonly PortalMessageRequest: {
             readonly content: string;
@@ -1876,8 +1865,7 @@ export interface components {
         readonly PortalRegisterRequest: {
             readonly loginName: string;
             readonly password: string;
-            readonly captchaId: string;
-            readonly captchaCode: string;
+            readonly altcha: string;
             readonly mobilePhone: string;
             readonly level: components["schemas"]["PortalUserLevel"];
             readonly customerName?: null | string;

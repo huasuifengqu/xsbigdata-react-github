@@ -3,40 +3,40 @@ import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { AUTHED_STATE, CHALLENGE, SESSION_USER } from '../../test/payloads'
-import {
-  clearXsrfCookie,
-  envelopeOk,
-  jsonResponse,
-  stubFetch,
-  type FetchMock,
-} from '../../test/http-stub'
+import { AUTHED_STATE, SESSION_USER } from '../../test/payloads'
+import { clearXsrfCookie, envelopeOk, jsonResponse, stubFetch } from '../../test/http-stub'
 import { renderPage } from '../../test/ui'
 import { LoginPage } from './Login'
 
 /**
- * 门户登录页判据:
- * - 验证码经 react-query 加载(点击刷新 = invalidate,网络面可见);
- * - 校验不过不发请求;验证码未加载时提交被拦并给指引文案;
- * - 提交载荷(验证码挑战 id 一并携带);401 服务端文案就地呈现;
+ * 门户登录页判据(2026-10-04 起 ALTCHA 人机验证,强制):
+ * - 人机验证控件常驻(AltchaField 以受控 stub 替代——真实 web component 依赖
+ *   crypto.subtle 的 secure context,jsdom 不可用);
+ * - 校验不过不发请求;验证未完成时提交被拦并给指引文案;
+ * - 提交载荷携带 altcha payload;401 服务端文案就地呈现;
  * - 登录成功按 redirect 参数回跳;注册回执提示经 location.state 透出。
- * fetch 全程桩替,零真实网络。
+ * fetch 全程桩替,零真实网络(挑战由 widget 直连,不在 http 桩面内)。
  */
 
+vi.mock('@shared/components/AltchaField', () => ({
+  // 受控 stub:点击即视为 PoW 解出,onPayload 上抛 payload(与真实 widget 的
+  // statechange→verified 语义对齐)
+  AltchaField: ({ onPayload }: { onPayload: (payload: string | null) => void }) => (
+    <button type="button" onClick={() => onPayload('pow-payload-1')}>
+      模拟验证完成
+    </button>
+  ),
+}))
+
 /** 统计「方法 + 精确 URL」的调用次数。 */
-function countMethodUrl(mock: FetchMock, method: string, url: string): number {
+function countMethodUrl(mock: ReturnType<typeof stubFetch>, method: string, url: string): number {
   return mock.mock.calls.filter(
     (c) => String(c[0] ?? '') === url && String(c[1]?.method ?? 'GET').toUpperCase() === method,
   ).length
 }
 
-function stubLoginRoutes(loginRespond?: () => Response, captchaRespond?: () => Response) {
+function stubLoginRoutes(loginRespond?: () => Response) {
   return stubFetch([
-    {
-      method: 'GET',
-      url: '/api/portal/auth/captcha',
-      respond: captchaRespond ?? (() => envelopeOk(CHALLENGE)),
-    },
     {
       method: 'POST',
       url: '/api/portal/auth/login',
@@ -61,6 +61,19 @@ function renderLogin(opts?: { redirect?: string; state?: { registered?: boolean 
   )
 }
 
+/** 填登录名/密码并(可选)完成人机验证。 */
+async function fillCredentials(completeAltcha: boolean) {
+  const boxes = screen.getAllByRole('textbox')
+  await userEvent.type(boxes[0] as HTMLElement, 'portal-user')
+  await userEvent.type(
+    document.querySelector('input[type="password"]') as HTMLElement,
+    'Secret#123',
+  )
+  if (completeAltcha) {
+    await userEvent.click(screen.getByRole('button', { name: '模拟验证完成' }))
+  }
+}
+
 beforeEach(() => {
   clearXsrfCookie()
 })
@@ -70,37 +83,41 @@ afterEach(() => {
 })
 
 describe('登录页(LoginPage)', () => {
-  it('验证码加载后以图片展示', async () => {
+  it('人机验证控件常驻渲染', async () => {
     stubLoginRoutes()
     renderLogin()
 
-    const img = await screen.findByAltText('图形验证码')
-    expect(img.getAttribute('src')).toBe(CHALLENGE.image)
+    expect(await screen.findByText('人机验证')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '模拟验证完成' })).toBeTruthy()
   })
 
-  it('校验不过不发请求:登录名/密码/验证码必填', async () => {
+  it('校验不过不发请求:登录名/密码必填', async () => {
     const mock = stubLoginRoutes()
     renderLogin()
 
     fireEvent.click(screen.getByRole('button', { name: /登\s*录/ }))
     expect(await screen.findByText('请输入登录名')).toBeTruthy()
     expect(screen.getByText('请输入密码')).toBeTruthy()
-    expect(screen.getByText('请输入验证码')).toBeTruthy()
     expect(countMethodUrl(mock, 'POST', '/api/portal/auth/login')).toBe(0)
   })
 
-  it('登录成功:载荷带验证码挑战 id,并按 redirect 参数回跳', async () => {
+  it('验证未完成:提交被拦且不发登录请求', async () => {
+    const mock = stubLoginRoutes()
+    renderLogin()
+
+    await fillCredentials(false)
+    fireEvent.click(screen.getByRole('button', { name: /登\s*录/ }))
+
+    expect(await screen.findByText('请完成人机验证')).toBeTruthy()
+    expect(countMethodUrl(mock, 'POST', '/api/portal/auth/login')).toBe(0)
+  })
+
+  it('登录成功:载荷带 altcha payload,并按 redirect 参数回跳', async () => {
     const mock = stubLoginRoutes()
     renderLogin({ redirect: '/supply' })
-    await screen.findByAltText('图形验证码')
+    await screen.findByText('人机验证')
 
-    const boxes = screen.getAllByRole('textbox')
-    await userEvent.type(boxes[0] as HTMLElement, 'portal-user')
-    await userEvent.type(
-      document.querySelector('input[type="password"]') as HTMLElement,
-      'Secret#123',
-    )
-    await userEvent.type(boxes[1] as HTMLElement, 'ab12')
+    await fillCredentials(true)
     fireEvent.click(screen.getByRole('button', { name: /登\s*录/ }))
 
     await waitFor(() => expect(countMethodUrl(mock, 'POST', '/api/portal/auth/login')).toBe(1))
@@ -110,50 +127,21 @@ describe('登录页(LoginPage)', () => {
     expect(JSON.parse(String(call[1].body))).toEqual({
       loginName: 'portal-user',
       password: 'Secret#123',
-      captchaId: 'cap-1',
-      captchaCode: 'ab12',
+      altcha: 'pow-payload-1',
     })
     expect(await screen.findByText('供需页探针')).toBeTruthy()
   })
 
-  it('401:服务端文案就地呈现,且验证码自动刷新', async () => {
-    const mock = stubLoginRoutes(() =>
+  it('401:服务端文案就地呈现', async () => {
+    stubLoginRoutes(() =>
       jsonResponse(401, { success: false, data: null, message: '登录名或密码不正确' }),
     )
     renderLogin({ redirect: '/supply' })
-    await screen.findByAltText('图形验证码')
 
-    const boxes = screen.getAllByRole('textbox')
-    await userEvent.type(boxes[0] as HTMLElement, 'portal-user')
-    await userEvent.type(
-      document.querySelector('input[type="password"]') as HTMLElement,
-      'wrong-password',
-    )
-    await userEvent.type(boxes[1] as HTMLElement, 'ab12')
+    await fillCredentials(true)
     fireEvent.click(screen.getByRole('button', { name: /登\s*录/ }))
 
     expect(await screen.findByText('登录名或密码不正确')).toBeTruthy()
-    await waitFor(() => expect(countMethodUrl(mock, 'GET', '/api/portal/auth/captcha')).toBe(2))
-  })
-
-  it('验证码加载失败:图位给重试文案,提交被拦且不发登录请求', async () => {
-    const mock = stubLoginRoutes(undefined, () =>
-      jsonResponse(500, { success: false, data: null, message: 'boom' }),
-    )
-    renderLogin()
-
-    expect(await screen.findByText('加载失败,点击重试')).toBeTruthy()
-    const boxes = screen.getAllByRole('textbox')
-    await userEvent.type(boxes[0] as HTMLElement, 'portal-user')
-    await userEvent.type(
-      document.querySelector('input[type="password"]') as HTMLElement,
-      'Secret#123',
-    )
-    await userEvent.type(boxes[1] as HTMLElement, 'ab12')
-    fireEvent.click(screen.getByRole('button', { name: /登\s*录/ }))
-
-    expect(await screen.findByText('验证码未加载,请点击验证码区域重试')).toBeTruthy()
-    expect(countMethodUrl(mock, 'POST', '/api/portal/auth/login')).toBe(0)
   })
 
   it('注册已提交的回执提示经 location.state 透出', async () => {

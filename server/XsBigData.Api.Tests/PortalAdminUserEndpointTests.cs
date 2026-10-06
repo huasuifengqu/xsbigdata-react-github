@@ -16,13 +16,12 @@ public class PortalAdminUserEndpointTests(ServerFixture fixture)
     {
         var loginName = $"au-{marker}";
         var anon = fixture.NewSessionClient();
-        var (captchaId, code) = await fixture.NewPortalCaptchaAsync(anon);
+        var payload = await fixture.NewAltchaPayloadAsync(anon);
         var registered = await anon.PostEnvelopeAsync("/api/portal/auth/register", new
         {
             loginName,
             password = "Portal#2026",
-            captchaId,
-            captchaCode = code,
+            altcha = payload,
             mobilePhone = "13801380021",
             level,
         });

@@ -4,9 +4,9 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
+using Altcha;
 using XsBigData.Api.Domain.Identity;
 using XsBigData.Api.Features.Menus;
-using XsBigData.Api.Features.Portal;
 using XsBigData.Api.Infrastructure;
 using XsBigData.Api.Infrastructure.Data;
 
@@ -48,10 +48,14 @@ public static class AuthEndpoints
         group.MapPost("/login", LoginAsync).AllowAnonymous()
             .RequireRateLimiting(LoginRateLimitPolicyName)
             .ProducesEnvelope<MeResponse>();
-        // 登录验证码签发(B5):匿名但与登录共用 30 次/分/IP 档,题底一次性消费(复用门户服务)
+        // ALTCHA 挑战签发(2026-10-04 替代图形验证码):匿名但与登录共用 30 次/分/IP 档,
+        // 签发无服务端状态。返回裸 JSON(信封外)——altcha-widget 自行 fetch 本端点并按
+        // {parameters, signature} 解析,包 ApiResponse 信封反而让 widget 解析失败;
+        // ExcludeFromDescription:挑战载荷供 widget 直连,不属于前端契约面(信封体系外的
+        // 端点会被契约生成器按"绕开单源"拦下,排除即双免)
         group.MapGet("/captcha", CaptchaAsync).AllowAnonymous()
             .RequireRateLimiting(LoginRateLimitPolicyName)
-            .ProducesEnvelope<PortalCaptchaService.Challenge>();
+            .ExcludeFromDescription();
         // 安全审查 S1:logout 补挂授权——登出属会话操作,匿名调用无意义且可被用于刷审计
         group.MapPost("/logout", LogoutAsync).RequireAuthorization()
             .ProducesEnvelope();
@@ -79,9 +83,8 @@ public static class AuthEndpoints
     public sealed record LoginRequest(
         [Required, MaxLength(64)] string Username = null!,
         [Required, MaxLength(128)] string Password = null!,
-        // 渐进验证码(B5):平时可不带;失败次数达阈值后缺失/错误即被拒
-        [MaxLength(64)] string? CaptchaId = null,
-        [MaxLength(8)] string? CaptchaCode = null);
+        // 渐进人机验证(ALTCHA PoW,B5 语义保留):平时可不带;失败次数达阈值后缺失/错误即被拒
+        [MaxLength(4096)] string? Altcha = null);
 
     /// <summary>自助改密(B7):旧密码校验 + 新密码走统一策略;成功后当前会话换发新票据。</summary>
     public sealed record ChangePasswordRequest(
@@ -112,7 +115,7 @@ public static class AuthEndpoints
         XsBigDataDbContext db,
         AuditService audit,
         LoginAttemptGuard loginGuard,
-        PortalCaptchaService captcha,
+        AltchaGuard altcha,
         CancellationToken ct)
     {
         // 审查 L-3:本端点豁免 CSRF 中间件(Program.cs)的前提是"跨站表单发不出 application/json"。
@@ -131,14 +134,14 @@ public static class AuthEndpoints
             return Results.Ok(ApiResponse<MeResponse>.Fail("尝试次数过多,请稍后再试"));
         }
 
-        // 渐进验证码(B5):窗口内失败已达 CaptchaFreeAttempts 后,缺失/错误即拒。
-        // 验证码错误不累计失败(对齐门户语义):一次性题底 + 本端点限流已封住爆破面,
+        // 渐进人机验证(B5 语义保留):窗口内失败已达 CaptchaFreeAttempts 后,缺失/错误即拒。
+        // 验证不通过不累计失败(对齐门户语义):nonce 一次性消费 + 本端点限流已封住爆破面,
         // 计失败只会让被定向攻击的受害者更快触锁
-        var captchaRequired = verdict.RemainingAttempts != int.MaxValue
+        var altchaRequired = verdict.RemainingAttempts != int.MaxValue
             && verdict.RemainingAttempts <= loginGuard.MaxFailedAttempts - CaptchaFreeAttempts;
-        if (captchaRequired && !captcha.Verify(req.CaptchaId, req.CaptchaCode))
+        if (altchaRequired && !altcha.Verify(req.Altcha))
         {
-            return Results.Ok(ApiResponse<MeResponse>.Fail("请完成图形验证码后再登录"));
+            return Results.Ok(ApiResponse<MeResponse>.Fail("请完成人机验证后再登录"));
         }
 
         // 审查 2026-09-08 A-7:菜单/权限各自另查(LoadUserMenusAsync/PrincipalPermissions),
@@ -170,13 +173,9 @@ public static class AuthEndpoints
         return await CompleteSignInAsync(db, http, user, AuthSession.NewOrigClaim(), ct);
     }
 
-    /// <summary>首次运行探测:bootstrap admin 存在且尚未设置密码(前端路由引导的唯一依据)。</summary>
-    private static IResult CaptchaAsync(PortalCaptchaService captcha) =>
-        // 容量饱和返回 null → 业务文案(对齐门户 CaptchaAsync,不向匿名调用方暴露内部细节)
-        captcha.Issue() is { } challenge
-            ? Results.Ok(ApiResponse<PortalCaptchaService.Challenge>.Ok(challenge))
-            : Results.Json(ApiResponse<PortalCaptchaService.Challenge>.Fail("请求过于频繁,请稍后再试"),
-                statusCode: StatusCodes.Status429TooManyRequests);
+    /// <summary>ALTCHA 挑战签发:裸 JSON(信封外),altcha-widget 直连解析,前端契约不采集本端点。</summary>
+    private static IResult CaptchaAsync(AltchaGuard altcha) =>
+        Results.Json(altcha.Issue(), AltchaJson.SerializerOptions);
 
     private static async Task<IResult> SetupStateAsync(
         HttpContext http, XsBigDataDbContext db, ILoggerFactory loggerFactory, CancellationToken ct)

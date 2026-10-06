@@ -144,9 +144,15 @@ public class DeviceScreenEndpointTests(ServerFixture fixture)
         var ids = await fixture.SeedScreenGraphAsync(marker, $"蔬菜{marker}");
         var admin = await fixture.AdminAsync();
 
-        // 10001 点落在独立时间窗(秒级间隔),用 generate_series 批量直插(毫秒级)
+        // 10001 点落在独立时间窗(秒级间隔),用 generate_series 批量直插(毫秒级)。
+        // 先清空该传感器的既有读数:种子里 sensorOldOnly 自带一条 now-30d 相对日期读数,
+        // 固定窗口落在其漂移区间时它会随运行日期滑入(2026-10-04 实测翻车:10001+1=10002);
+        // 每用例独立种子新建传感器,清空只影响本用例,窗口内行数自此恒定
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
+        await db.Database.ExecuteSqlAsync($"""
+            DELETE FROM sensor_readings WHERE sensor_id = {ids.SensorOldReadingOnlyId}
+            """);
         await db.Database.ExecuteSqlAsync($"""
             INSERT INTO sensor_readings (sensor_id, recorded_at, value)
             SELECT {ids.SensorOldReadingOnlyId},

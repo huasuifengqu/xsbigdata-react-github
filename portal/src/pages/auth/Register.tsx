@@ -2,19 +2,17 @@ import { valibotResolver } from '@hookform/resolvers/valibot'
 
 import { apiErrorMessage } from '@shared/api/http'
 
-import { portalRegisterSchema, type PortalRegisterForm } from '@shared/schema/portal'
+import { AltchaField } from '@shared/components/AltchaField'
 
-import { keyActivator } from '@shared/utils/a11y'
+import { portalRegisterSchema, type PortalRegisterForm } from '@shared/schema/portal'
 
 import { Alert, Button, Card, Flex, Input, Typography } from 'antd'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import { Controller, useForm, useWatch } from 'react-hook-form'
 
 import { Link, useNavigate } from 'react-router'
-
-import { portalApi, type CaptchaChallenge } from '../../api/portal'
 
 import { usePortalAuthActions } from '../../hooks/usePortalAuthActions'
 
@@ -48,22 +46,14 @@ function Field({
   )
 }
 
-/** 门户注册:注册成功 = 待审核;失败须刷新验证码。 */
+/** 门户注册:注册成功 = 待审核;人机验证(ALTCHA)强制,失败后重挂换新挑战。 */
 export function RegisterPage() {
   const navigate = useNavigate()
   const { register: registerAction } = usePortalAuthActions()
-  const [captcha, setCaptcha] = useState<CaptchaChallenge | null>(null)
   const [error, setError] = useState<string | null>(null)
-
-  const refreshCaptcha = () => {
-    void portalApi.auth
-      .captcha()
-      .then(setCaptcha)
-      .catch(() => setCaptcha(null))
-  }
-  useEffect(() => {
-    refreshCaptcha()
-  }, [])
+  // ALTCHA 人机验证(2026-10-04 替代图形验证码,强制):常驻控件自动求解
+  const [altchaPayload, setAltchaPayload] = useState<string | null>(null)
+  const [altchaEpoch, setAltchaEpoch] = useState(0)
 
   // Controller 受控接线:register 直展依赖 ref.value 读值,antd Input 的 ref 是命令式
   // 句柄而非 DOM 元素,会把键入值刷成 undefined
@@ -80,7 +70,6 @@ export function RegisterPage() {
       companyName: '',
       companyTaxNo: '',
       bio: '',
-      captchaCode: '',
     },
   })
   // 单字段订阅:render 期 watch() 会让整个表单任一键入都触发本组件重渲染
@@ -88,8 +77,9 @@ export function RegisterPage() {
 
   const onSubmit = handleSubmit(async (values) => {
     setError(null)
-    if (!captcha) {
-      setError('验证码未加载,请刷新重试')
+    // 强制人机验证:payload 未就绪前端先拦(后端必拒,文案一致兜底)
+    if (!altchaPayload) {
+      setError('请完成人机验证')
       return
     }
     try {
@@ -97,8 +87,7 @@ export function RegisterPage() {
         level: values.level,
         loginName: values.loginName,
         password: values.password,
-        captchaId: captcha.captchaId,
-        captchaCode: values.captchaCode,
+        altcha: altchaPayload,
         mobilePhone: values.mobilePhone,
         customerName: values.customerName || undefined,
         email: values.email || undefined,
@@ -109,7 +98,9 @@ export function RegisterPage() {
       void navigate('/login', { state: { registered: true } })
     } catch (e) {
       setError(apiErrorMessage(e, '注册失败,请重试'))
-      refreshCaptcha()
+      // 失败换新挑战:旧 payload 已被服务端 nonce 一次性消费,重挂拉新题
+      setAltchaPayload(null)
+      setAltchaEpoch((n) => n + 1)
     }
   })
 
@@ -234,57 +225,14 @@ export function RegisterPage() {
                 render={({ field }) => <Input.TextArea {...field} rows={3} maxLength={1024} />}
               />
             </Field>
-            <Flex align="center" gap={8}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <Field label="验证码" required error={formState.errors.captchaCode?.message}>
-                  <Controller
-                    name="captchaCode"
-                    control={control}
-                    render={({ field }) => (
-                      <Input
-                        {...field}
-                        maxLength={8}
-                        status={formState.errors.captchaCode ? 'error' : ''}
-                      />
-                    )}
-                  />
-                </Field>
-              </div>
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={() => refreshCaptcha()}
-                onKeyDown={keyActivator(() => refreshCaptcha())}
-                title="点击刷新"
-                style={{
-                  width: 120,
-                  height: 40,
-                  cursor: 'pointer',
-                  flexShrink: 0,
-                  border: '1px solid #f0f0f0',
-                  borderRadius: 8,
-                  overflow: 'hidden',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                {captcha ? (
-                  // 服务端栅格化的 PNG data URL(非用户内容),img 直出——
-                  // R6 复审后不再有 dangerouslySetInnerHTML(SVG 明文含答案且走内联 HTML)
-                  <img
-                    className="captcha-box"
-                    src={captcha.image}
-                    alt="图形验证码"
-                    style={{ width: 120, height: 40, display: 'block', borderRadius: 4 }}
-                  />
-                ) : (
-                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    加载中
-                  </Typography.Text>
-                )}
-              </div>
-            </Flex>
+            <Field label="人机验证" required>
+              {/* 常驻强制验证;key 重挂即拉新挑战(PoW 后台自动求解,用户无感) */}
+              <AltchaField
+                key={altchaEpoch}
+                challengeUrl="/api/portal/auth/captcha"
+                onPayload={setAltchaPayload}
+              />
+            </Field>
             {error && <Alert type="error" title={error} />}
             <div>
               <Button type="primary" htmlType="submit" disabled={formState.isSubmitting}>

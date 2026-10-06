@@ -37,14 +37,13 @@ public class AuthFlowIntegrationTests(ServerFixture fixture)
         return username;
     }
 
-    private async Task<HttpResponseMessage> LoginRawAsync(SessionClient client, string username, string password, string? captchaId = null, string? captchaCode = null)
+    private async Task<HttpResponseMessage> LoginRawAsync(SessionClient client, string username, string password, string? altcha = null)
     {
         return await client.PostJsonAsync("/api/auth/login", new
         {
             username,
             password,
-            captchaId = captchaId ?? string.Empty,
-            captchaCode = captchaCode ?? string.Empty,
+            altcha = altcha ?? string.Empty,
         });
     }
 
@@ -76,20 +75,19 @@ public class AuthFlowIntegrationTests(ServerFixture fixture)
             await LoginRawAsync(client, username, "TotallyWrong1");
         }
 
-        // 正确密码但无验证码 → 拒绝并要求验证码
+        // 正确密码但无人机验证 → 拒绝并要求验证
         var withoutCaptcha = await LoginRawAsync(client, username, "TestPass123");
         var body = await withoutCaptcha.ReadEnvelopeAsync();
         Assert.False(body.Success);
-        Assert.Equal("请完成图形验证码后再登录", body.Message);
+        Assert.Equal("请完成人机验证后再登录", body.Message);
 
-        // 验证码错误 → 同样以"请完成图形验证码"拒绝(一次性题底,错误码不累计锁定失败)
-        var (badId, _) = await fixture.NewPortalCaptchaAsync(client);
-        var wrongCaptcha = await LoginRawAsync(client, username, "TestPass123", badId, "XXXX");
-        Assert.Equal("请完成图形验证码后再登录", (await wrongCaptcha.ReadEnvelopeAsync()).Message);
+        // 伪造 payload → 同文案拒绝(验签不过,不累计锁定失败)
+        var badPayload = await LoginRawAsync(client, username, "TestPass123", "bm90LWEtdmFsaWQtcG93");
+        Assert.Equal("请完成人机验证后再登录", (await badPayload.ReadEnvelopeAsync()).Message);
 
-        // 正确验证码 + 正确密码 → 放行
-        var (id, code) = await fixture.NewPortalCaptchaAsync(client);
-        var ok = await LoginRawAsync(client, username, "TestPass123", id, code);
+        // 合法 PoW payload + 正确密码 → 放行(管理端挑战与门户同端点服务,路径不同)
+        var payload = await fixture.NewAltchaPayloadAsync(client, "/api/auth/captcha");
+        var ok = await LoginRawAsync(client, username, "TestPass123", payload);
         Assert.True((await ok.ReadEnvelopeAsync()).Success);
     }
 

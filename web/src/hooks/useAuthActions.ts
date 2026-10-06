@@ -23,12 +23,8 @@ export function useAuthActions() {
   }, [setSession])
 
   const login = useCallback(
-    async (
-      username: string,
-      password: string,
-      captcha?: { captchaId: string; captchaCode: string },
-    ) => {
-      await authApi.login(username, password, captcha)
+    async (username: string, password: string, altcha?: string) => {
+      await authApi.login(username, password, altcha)
       // 登录后令牌 purpose 变化(绑定用户名),须以已认证身份重签令牌对,
       // 否则后续写请求校验必报 swapped——前后端分离调试下这是唯一的签发时机
       await ensureCsrfToken()

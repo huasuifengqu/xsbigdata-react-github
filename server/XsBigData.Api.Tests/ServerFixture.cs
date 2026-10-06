@@ -1,10 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Altcha;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Testcontainers.PostgreSql;
-using XsBigData.Api.Features.Portal;
 using Xunit;
 
 namespace XsBigData.Api.Tests;
@@ -78,23 +78,20 @@ public sealed class ServerFixture : IAsyncLifetime
         return client;
     }
 
-    /// <summary>门户验证码的码值:题底表 internal,测试直读(InternalsVisibleTo),不出图识别。</summary>
-    public async Task<(string CaptchaId, string Code)> NewPortalCaptchaAsync(SessionClient client)
+    /// <summary>
+    /// ALTCHA 合法 payload(2026-10-04 替代验证码码值直读):拉挑战 → AltchaPow.SolveChallenge
+    /// 本地解 PoW → 组 base64(JSON{challenge, solution})(widget 同款组装)。每个 payload
+    /// 求解平均 256 次 PBKDF2-5000(约 1s),兼作协议连通性测试——能解出即证明签发形状与库兼容。
+    /// </summary>
+    public async Task<string> NewAltchaPayloadAsync(
+        SessionClient client, string path = "/api/portal/auth/captcha")
     {
-        var res = await client.Http.GetAsync("/api/portal/auth/captcha");
-        var body = await res.ReadEnvelopeAsync();
-        Assert.True(body.Success);
-        var captchaId = body.Data.GetProperty("captchaId").GetString()!;
-        return (captchaId, PortalCaptchaService.Challenges[captchaId].Code);
-    }
-
-    private static async Task<(string CaptchaId, string Code)> NewCaptchaOnAsync(SessionClient client)
-    {
-        var res = await client.Http.GetAsync("/api/portal/auth/captcha");
-        var body = await res.ReadEnvelopeAsync();
-        Assert.True(body.Success);
-        var captchaId = body.Data.GetProperty("captchaId").GetString()!;
-        return (captchaId, PortalCaptchaService.Challenges[captchaId].Code);
+        var json = await client.Http.GetStringAsync(path);
+        var challenge = JsonSerializer.Deserialize<Challenge>(json, AltchaJson.SerializerOptions);
+        Assert.NotNull(challenge);
+        var solution = AltchaPow.SolveChallenge(new SolveChallengeOptions { Challenge = challenge });
+        return Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(
+            new Payload { Challenge = challenge, Solution = solution }, AltchaJson.SerializerOptions));
     }
 
     private static async Task<SessionClient> AdminClientOnAsync(
@@ -209,13 +206,12 @@ public sealed class ServerFixture : IAsyncLifetime
 
             var factory = PortalHostFactory(this);
             var anon = new SessionClient(factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false }));
-            var (captchaId, code) = await NewCaptchaOnAsync(anon);
+            var registerPayload = await NewAltchaPayloadAsync(anon);
             var registered = await anon.PostEnvelopeAsync("/api/portal/auth/register", new
             {
                 loginName,
                 password = "Portal#2026",
-                captchaId,
-                captchaCode = code,
+                altcha = registerPayload,
                 mobilePhone = "13801380000",
                 level = "Personal",
                 customerName = "测试户",
@@ -235,13 +231,12 @@ public sealed class ServerFixture : IAsyncLifetime
             var http = new HttpClient(portalHandler) { BaseAddress = new Uri("http://localhost") };
             var client = new SessionClient(http);
 
-            var (loginId, loginCode) = await NewCaptchaOnAsync(client);
+            var loginPayload = await NewAltchaPayloadAsync(client);
             var login = await client.PostJsonAsync("/api/portal/auth/login", new
             {
                 loginName,
                 password = "Portal#2026",
-                captchaId = loginId,
-                captchaCode = loginCode,
+                altcha = loginPayload,
             });
             var loginBody = await login.ReadEnvelopeAsync();
             Assert.True(loginBody.Success, loginBody.Message);
@@ -317,13 +312,12 @@ public sealed class ServerFixture : IAsyncLifetime
     public async Task<SessionClient> RegisterApprovedPortalUserAsync(string loginName, bool grantExpert = false)
     {
         var anon = NewSessionClient();
-        var (captchaId, code) = await NewPortalCaptchaAsync(anon);
+        var registerPayload = await NewAltchaPayloadAsync(anon);
         var registered = await anon.PostEnvelopeAsync("/api/portal/auth/register", new
         {
             loginName,
             password = "Portal#2026",
-            captchaId,
-            captchaCode = code,
+            altcha = registerPayload,
             mobilePhone = "13801380000",
             level = "Personal",
             customerName = "测试户",
@@ -337,13 +331,12 @@ public sealed class ServerFixture : IAsyncLifetime
         Assert.True(review.Success, review.Message);
 
         var client = NewSessionClient();
-        var (loginId, loginCode) = await NewPortalCaptchaAsync(client);
+        var loginPayload = await NewAltchaPayloadAsync(client);
         var login = await client.PostJsonAsync("/api/portal/auth/login", new
         {
             loginName,
             password = "Portal#2026",
-            captchaId = loginId,
-            captchaCode = loginCode,
+            altcha = loginPayload,
         });
         var loginBody = await login.ReadEnvelopeAsync();
         Assert.True(loginBody.Success, loginBody.Message);
