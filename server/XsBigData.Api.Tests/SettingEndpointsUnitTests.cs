@@ -60,14 +60,16 @@ public class SettingEndpointsUnitTests
     /// <summary>按块重复生成指定总长的只读流(避免一次性分配 9MB 字节数组)。</summary>
     private sealed class RepeatingStream(long total) : Stream
     {
+        // CS9124:主构造参数被字段捕获后又直接在成员中使用——统一经只读字段消费,行为等价
+        private readonly long _total = total;
         private long remaining = total;
         private static readonly byte[] Chunk = new byte[81920];
 
         public override bool CanRead => true;
         public override bool CanSeek => false;
         public override bool CanWrite => false;
-        public override long Length => total;
-        public override long Position { get => total - remaining; set => throw new NotSupportedException(); }
+        public override long Length => _total;
+        public override long Position { get => _total - remaining; set => throw new NotSupportedException(); }
 
         public override int Read(byte[] buffer, int offset, int count)
         {
