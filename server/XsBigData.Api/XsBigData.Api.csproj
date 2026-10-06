@@ -32,19 +32,19 @@
     <InternalsVisibleTo Include="XsBigData.Api.Tests" />
     <PackageReference Include="HtmlSanitizer" Version="9.2.1039" />
     <!-- 审查 N-9:禁用宿主本地时间直读(见仓库根 BannedSymbols.txt 与 .editorconfig) -->
-    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="4.14.0" PrivateAssets="all" />
-    <PackageReference Include="BCrypt.Net-Next" Version="4.2.0" />
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" PrivateAssets="all" />
+    <PackageReference Include="BCrypt.Net-Next" Version="4.2.1" />
     <!-- 审查 D-14 复核:10.0.3 不存在(各包独立发版),10.0.1 即该包最新;不同包补丁号不同属正常 -->
     <PackageReference Include="EFCore.NamingConventions" Version="10.0.1" />
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.11" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.12" />
     <!-- 构建期契约生成的 MSBuild 侧(GenerateOpenApiDocuments 目标与进程拉起逻辑)。
          运行期文档管线只靠上面的 Microsoft.AspNetCore.OpenApi;本包 PrivateAssets=all,
          不进发布产物。构建期生成必须配契约模式开关 XS_CONTRACT_GEN=1(防呆见下方 Target) -->
-    <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" Version="10.0.11">
+    <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" Version="10.0.12">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.11">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.12">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
