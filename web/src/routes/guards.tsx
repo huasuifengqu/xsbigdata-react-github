@@ -43,10 +43,13 @@ export function RequireAuth() {
 
   // redirect 组装用原始查询串 searchStr(带"?"前缀,空查询为空串)——TanStack 的
   // location.search 是解析后的对象,不能直接拼 URL
-  // 已在登录页时判定必须收手:转场窗口里旧匹配会带着新地址(/login)重渲染,目标串
-  // 又嵌着当前地址,再跳就是把 /login 跳向自己——redirect 参数逐层套娃无限自跳
+  // 两个收手条件:①已在登录页——转场窗口里旧匹配会带着新地址(/login)重渲染,目标串
+  // 又嵌着当前地址,再跳就是把 /login 跳向自己,redirect 参数逐层套娃无限自跳;
+  // ②探测未就绪(loaded=false)——此刻 me 恒为 null,已登录用户深链受保护页会先被拉去
+  // /login、就绪后再被 IfAuthedToHome 甩回首页,白白丢掉 redirect 参数;未就绪窗口
+  // 渲染 Splash 不跳,就绪后的判定才是可信判定
   const loginTarget =
-    me || location.pathname === '/login'
+    !loaded || me || location.pathname === '/login'
       ? null
       : `/login?redirect=${encodeURIComponent(location.pathname + location.searchStr)}`
   useGuardRedirect(loginTarget)

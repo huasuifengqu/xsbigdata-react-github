@@ -1,12 +1,18 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router'
 import { render, waitFor } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { PERMS } from '../api/perms'
 import { useAuthStore } from '../stores/auth'
 
 import { routeTree } from './route-tree'
+
+// probe 桩:真实探测会立刻失败并置 loaded=true,把"未就绪窗口不跳转"的断言窗收窄成
+// 不确定时序——桩成永不 resolve,窗口长短完全由用例自己控制
+vi.mock('../hooks/useAuthActions', () => ({
+  useAuthActions: () => ({ probe: () => new Promise(() => {}) }),
+}))
 
 /**
  * 守卫跳转收敛性冒烟(生产路由树直挂内存历史的端到端):RequireAuth 未登录带
@@ -46,6 +52,18 @@ describe('守卫跳转收敛性(生产路由树)', () => {
       me: null,
     } as never)
     const router = mountAt('/nyzy/system/user?page=2')
+    await waitForLocation(router, '/login?redirect=%2Fnyzy%2Fsystem%2Fuser%3Fpage%3D2')
+  })
+
+  it('探测未就绪不跳转:loaded=false 窗口地址原样,就绪后才按未登录口径落 /login', async () => {
+    useAuthStore.setState({ loaded: false, me: null } as never)
+    const router = mountAt('/nyzy/system/user?page=2')
+    // me 空窗不得把已登录深链用户拉去 /login(否则就绪后靠 IfAuthedToHome 兜一圈回首页,redirect 参数丢失)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(router.state.location.pathname + router.state.location.searchStr).toBe(
+      '/nyzy/system/user?page=2',
+    )
+    useAuthStore.setState({ loaded: true, me: null } as never)
     await waitForLocation(router, '/login?redirect=%2Fnyzy%2Fsystem%2Fuser%3Fpage%3D2')
   })
 
