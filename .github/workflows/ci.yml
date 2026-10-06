@@ -19,11 +19,21 @@ jobs:
       - uses: actions/checkout@v4
 
       # API 工程编译期链接兄弟仓的 ETL 契约(<Compile Include> ..\..\..\xsbigdata-migrator\Contracts):
-      # 检出到 workspace 的兄弟目录,目录名必须为 xsbigdata-migrator(与 csproj 相对路径一致)
-      - uses: actions/checkout@v4
-        with:
-          repository: huasuifengqu/xsbigdata-migrator-github
-          path: ../xsbigdata-migrator
+      # 克隆到 workspace 的兄弟目录,目录名必须为 xsbigdata-migrator(与 csproj 相对路径一致)。
+      # 不用 actions/checkout 的两点原因:migrator 是私仓且跨仓,默认 GITHUB_TOKEN 无读权限;
+      # 其 path 入参硬性要求落在 GITHUB_WORKSPACE 之内,.. 逃逸(兄弟目录)被 action 直接拒收。
+      # 改走原生 git clone + migrator 仓只读部署键(私钥存本仓 secret MIGRATOR_DEPLOY_KEY,
+      # 公钥见 migrator 仓部署键「xsbigdata-react-github CI 只读」)
+      - name: 克隆 migrator 契约仓(部署键只读)
+        env:
+          MIGRATOR_DEPLOY_KEY: ${{ secrets.MIGRATOR_DEPLOY_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$MIGRATOR_DEPLOY_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts
+          git clone --depth 1 --branch main git@github.com:huasuifengqu/xsbigdata-migrator-github.git \
+            "${GITHUB_WORKSPACE}/../xsbigdata-migrator"
 
       - uses: actions/setup-dotnet@v4
         with:
