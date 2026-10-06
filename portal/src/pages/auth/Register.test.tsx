@@ -93,7 +93,7 @@ afterEach(() => {
 describe('注册页(RegisterPage)', () => {
   it('身份档位只有个人/企业,专家不给选项', async () => {
     stubRegisterRoutes()
-    renderRegister()
+    await renderRegister()
 
     await screen.findByRole('button', { name: /个\s*人/ })
     expect(screen.getByRole('button', { name: /企\s*业/ })).toBeTruthy()
@@ -102,7 +102,7 @@ describe('注册页(RegisterPage)', () => {
 
   it('验证未完成:就地报错且不发请求', async () => {
     const mock = stubRegisterRoutes()
-    renderRegister()
+    await renderRegister()
     await fillRequired(await textboxes(), false)
 
     fireEvent.click(screen.getByRole('button', { name: /注\s*册/ }))
@@ -112,7 +112,7 @@ describe('注册页(RegisterPage)', () => {
 
   it('密码不一致:确认密码字段就地报错且不发请求', async () => {
     const mock = stubRegisterRoutes()
-    renderRegister()
+    await renderRegister()
     await fillRequired(await textboxes(), false)
     const pwds = document.querySelectorAll('input[type="password"]')
     await userEvent.type(pwds[1] as HTMLElement, '9')
@@ -124,7 +124,7 @@ describe('注册页(RegisterPage)', () => {
 
   it('企业档缺公司名称/税号被拦截,不发请求', async () => {
     const mock = stubRegisterRoutes()
-    renderRegister()
+    await renderRegister()
     fireEvent.click(await screen.findByRole('button', { name: /企\s*业/ }))
     await fillRequired(await textboxes(), true)
 
@@ -136,7 +136,7 @@ describe('注册页(RegisterPage)', () => {
 
   it('个人档合法提交:载荷折叠选填空串并携 altcha payload,成功携回执跳登录页', async () => {
     const mock = stubRegisterRoutes()
-    renderRegister()
+    await renderRegister()
     const boxes = await textboxes()
     await fillRequired(boxes, true)
     await userEvent.type(boxes[2] as HTMLInputElement, '张新')
@@ -162,7 +162,7 @@ describe('注册页(RegisterPage)', () => {
     stubRegisterRoutes(() =>
       jsonResponse(200, { success: false, data: null, message: '登录名已存在' }),
     )
-    renderRegister()
+    await renderRegister()
     await fillRequired(await textboxes(), true)
 
     fireEvent.click(screen.getByRole('button', { name: /注\s*册/ }))

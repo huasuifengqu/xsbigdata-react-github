@@ -1,6 +1,7 @@
 name: CI
 
-# 门禁流水线(与本地同一套口径):lint / 双端构建 / knip 死代码巡检 /
+# 门禁流水线(与本地同一套口径):lint(普通 + 类型感知)/ 分层边界 / 格式 / 双端构建 /
+# 首屏闭包守卫与体积预算 / knip 死代码巡检 / 契约生成器回归与契约产物新鲜度 /
 # 四口径覆盖率与服务端集成测试(Testcontainers 自起 postgres,不依赖外部 service 容器),
 # 最后由 scripts/coverage-summary.mjs --check 做区域级阈值拦截,跌破即红。
 on:
@@ -39,11 +40,41 @@ jobs:
       - name: Lint(oxlint)
         run: npm run lint
 
+      # 类型感知 lint(tsgolint):比普通 lint 慢,但能查跨文件类型语义,单独成步
+      - name: Lint(类型感知)
+        run: npm run lint:type-aware
+
+      # 纯源码静态检查(不依赖任何构建产物),趁早跑、失败快
+      - name: 分层边界检查(lint 边界守则)
+        run: npm run check:boundaries
+
+      - name: 格式检查(oxfmt --check)
+        run: npm run check:format
+
       - name: 构建(tsc -b + vite,双端)
         run: npm run build
 
+      # 以下两步依赖上一步的 web/dist 与 portal/dist 产物
+      - name: 首屏闭包守卫(契约 chunk 不得进入口静态引用面)
+        run: npm run check:boundary
+
+      - name: 体积预算(size-limit)
+        run: npm run size
+
       - name: 死代码巡检(knip)
         run: npx knip
+
+      # 生成器回归:夹具文档 → 产物逐字节钉住(纯夹具,不依赖契约文档与构建产物)
+      - name: 契约生成器回归(gen-contracts 夹具测试)
+        run: npm run test:contracts
+
+      # 契约产物新鲜度:契约模式构建 API 工程(XS_CONTRACT_GEN=1 才允许构建期执行 Program.cs,
+      # 该模式迁移/种子/后台服务全部短路,CI 无数据库可安全跑),生成 OpenAPI 文档后比对入库产物。
+      # 这一步在前,后面 coverage 的 dotnet test 增量复用本次构建,不重复编译
+      - name: 契约产物新鲜度(契约模式构建生成 OpenAPI 文档后比对)
+        run: |
+          XS_CONTRACT_GEN=1 dotnet build server/XsBigData.Api -p:OpenApiGenerateDocuments=true --nologo
+          npm run contracts:check
 
       - name: 四口径覆盖率与阈值拦截(dotnet 集成测试经 Testcontainers 起 postgres:18-alpine)
         run: npm run coverage -- --check

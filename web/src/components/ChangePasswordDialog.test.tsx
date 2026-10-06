@@ -27,8 +27,6 @@ function open() {
 
 const fill = async (label: RegExp, value: string) => {
   // antd Input.Password 渲染 type=password 的 input,label 文案在其上方段落里,按 DOM 顺序取
-  const boxes = screen.getAllByPlaceholderText
-  void boxes
   const inputs = document.querySelectorAll('input[type="password"]')
   const index = label.source.includes('原') ? 0 : label.source.includes('确认') ? 2 : 1
   await userEvent.type(inputs[index] as HTMLElement, value)

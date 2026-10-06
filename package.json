@@ -14,6 +14,7 @@
     "lint": "oxlint",
     "test": "npm run test --workspaces --if-present && npm run test:shared",
     "test:shared": "vitest run --root shared",
+    "test:contracts": "vitest run scripts/gen-contracts.test.mjs",
     "test:coverage:shared": "vitest run --coverage --root shared",
     "test:watch": "npm run test --workspace web -- --watch",
     "coverage": "node scripts/coverage-run.mjs",

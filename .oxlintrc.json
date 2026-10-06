@@ -43,6 +43,10 @@
       { "checksVoidReturn": { "attributes": false, "arguments": true, "returns": true } }
     ],
     "typescript/await-thenable": "error",
+    // correctness 类别在 --type-aware 下会顺带激活此条(非上面声明的三条之内):违例全部是
+    // 测试桩对 fetch 首参 RequestInfo|URL 联合做 String() 取值(运行时恒 string 档),
+    // 生产代码零违例——先关到零分歧,与下方风格项同口径;要开先给测试桩收敛出类型安全的取值助手
+    "typescript/no-base-to-string": "off",
     "typescript/no-meaningless-void-operator": "off",
     "typescript/require-array-sort-compare": "off",
     "typescript/restrict-template-expressions": "off",

@@ -72,7 +72,7 @@ describe('TwoFactorDialog', () => {
   it('未启用态:打开即铸绑定会话,QRCode active 且手工录入串在场', async () => {
     const setup = vi.spyOn(authApi, 'twoFactorSetup').mockResolvedValue(setupFixture)
     mockStatus(false)
-    await open()
+    open()
 
     await waitFor(() => expect(setup).toHaveBeenCalled())
     expect(await screen.findByTestId('qr-stub')).toBeTruthy()
@@ -86,7 +86,7 @@ describe('TwoFactorDialog', () => {
   it('已启用态:状态展示 + 关闭表单,空密码不发请求', async () => {
     const disable = vi.spyOn(authApi, 'twoFactorDisable')
     mockStatus(true)
-    await open()
+    open()
 
     expect(await screen.findByText('两步验证已开启')).toBeTruthy()
     const okButton = screen.getByRole('button', { name: '确认关闭' })
@@ -126,7 +126,7 @@ describe('TwoFactorDialog', () => {
       new ApiError(200, '绑定会话已过期或不存在,请重新开始绑定', 'TwoFactorSetupSessionInvalid'),
     )
     mockStatus(false)
-    await open()
+    open()
 
     await waitFor(() => expect(setup).toHaveBeenCalledTimes(1))
     fireEvent.click(await screen.findByRole('button', { name: '下一步' }))
@@ -147,7 +147,7 @@ describe('TwoFactorDialog', () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
     const setup = vi.spyOn(authApi, 'twoFactorSetup').mockResolvedValue(setupFixture)
     mockStatus(false)
-    await open()
+    open()
 
     // 打开即铸(react-query/mutation 的 promise 微任务随假时钟推进落地)
     await vi.advanceTimersByTimeAsync(0)
@@ -187,7 +187,7 @@ describe('TwoFactorDialog', () => {
         '已开启两步验证;如需更换认证器,请先关闭两步验证(需验证登录密码)后再重新绑定',
       ),
     )
-    await open()
+    open()
 
     // setup 被拒:服务端文案原样透出(refetch 在途,界面还停在向导的 isError 分支)
     await waitFor(() => expect(screen.getByText(/请先关闭两步验证/)).toBeTruthy())
@@ -202,7 +202,7 @@ describe('TwoFactorDialog', () => {
     const disable = vi.spyOn(authApi, 'twoFactorDisable')
     disable.mockRejectedValueOnce(new ApiError(200, '密码不正确或两步验证未开启'))
     mockStatus(true)
-    await open()
+    open()
 
     const okButton = await screen.findByRole('button', { name: '确认关闭' })
     await userEvent.type(screen.getByLabelText('当前登录密码'), 'wrong-pass')
@@ -215,7 +215,7 @@ describe('TwoFactorDialog', () => {
     const status = mockStatus(true)
     const disable = vi.spyOn(authApi, 'twoFactorDisable').mockResolvedValueOnce(null)
     const setup = vi.spyOn(authApi, 'twoFactorSetup').mockResolvedValue(setupFixture)
-    await open()
+    open()
 
     await userEvent.type(await screen.findByLabelText('当前登录密码'), 'right-pass')
     // 第二次取数的回执要在点击前换好:invalidate 触发的 refetch 读的是当时的 mock

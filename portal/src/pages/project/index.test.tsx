@@ -192,13 +192,13 @@ describe('项目申报表单(ApplyFormView)', () => {
 
   it('仅首次到达详情时预填标题', async () => {
     stubApplyRoutes()
-    renderApplyFlow()
+    await renderApplyFlow()
     expect(await screen.findByDisplayValue('「项目详情标题」申报')).toBeTruthy()
   })
 
   it('标题校验不过不发请求', async () => {
     const mock = stubApplyRoutes()
-    renderApplyFlow()
+    await renderApplyFlow()
     await screen.findByDisplayValue('「项目详情标题」申报')
 
     const title = screen.getByDisplayValue('「项目详情标题」申报') as HTMLInputElement
@@ -232,7 +232,7 @@ describe('项目申报表单(ApplyFormView)', () => {
 
   it('合法提交:载荷带公示 id/标题/摘要/附件逗号拼接,成功跳我的申报', async () => {
     const mock = stubApplyRoutes()
-    renderApplyFlow()
+    await renderApplyFlow()
     const title = await screen.findByDisplayValue('「项目详情标题」申报')
 
     const fileInput = (
@@ -280,7 +280,7 @@ describe('项目申报表单(ApplyFormView)', () => {
           jsonResponse(200, { success: false, data: null, message: '该事项不在申报期' }),
       },
     ])
-    renderApplyFlow()
+    await renderApplyFlow()
     const title = await screen.findByDisplayValue('「项目详情标题」申报')
     await userEvent.click(screen.getByRole('button', { name: /提\s*交\s*申\s*报/ }))
 
