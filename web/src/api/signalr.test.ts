@@ -1,6 +1,9 @@
 import * as signalR from '@microsoft/signalr'
+import { guardsOf } from '@shared/api/schemas-loader'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  droppedPushCount,
+  isAlertPushPayload,
   isUnauthorizedRetryReason,
   onAlertPush,
   onUnreadChanged,
@@ -14,9 +17,33 @@ import {
  * 告警推送连接测试(替身口径,不断言传输细节):
  * - 401 判定纯函数(signalr 10.x 重连 retryReason 恒为包装 Error,钉住消息特征判定);
  * - 模块级单例的连接生命周期:单飞、代次废弃、401 跳登录、停止复位;
- * - 事件面:ALERT 按基地过滤、ALERT_READ/-1 基线信号、SESSION_REVOKED 跳登录。
+ * - 事件面:ALERT 按基地过滤、ALERT_READ/-1 基线信号、SESSION_REVOKED 跳登录;
+ * - 载荷校验:ALERT 信封谓词(合法通过/字段缺失/类型错档)、ALERT_READ 整数核、
+ *   核不过丢弃且 droppedPushCount 递增。
  * @microsoft/signalr 以替身注入(FakeConn),零真实网络。
  */
+
+/** 合法 AlertEventRow(过 isAlertEventRow 全字段核验的最小完整形态,与生成契约对账)。 */
+function makeEvent(baseId: number, id = 1): AlertPushPayload['event'] {
+  return {
+    id,
+    targetType: 'Sensor',
+    targetId: 11,
+    targetName: '传感器-01',
+    alertType: 'OverUpper',
+    value: 88,
+    threshold: 80,
+    content: '超上限',
+    notifyState: 'Sent',
+    notifyError: null,
+    notifiedAt: null,
+    isRead: false,
+    readAt: null,
+    resolvedAt: null,
+    occurredAt: '2026-10-06T08:00:00+08:00',
+    baseId,
+  }
+}
 
 const mocks = vi.hoisted(() => ({
   redirectToLogin: vi.fn(),
@@ -113,6 +140,12 @@ beforeEach(async () => {
   vi.clearAllMocks()
   hub.fix.built.length = 0
   hub.fix.nextStartError = null
+  // 丢弃计数是模块级可变状态,用例间重置避免串扰
+  droppedPushCount.ALERT = 0
+  droppedPushCount.ALERT_READ = 0
+  // 统一在守卫 chunk 就绪态下测试:与 startAlertHub 内部预热共享同一条 pending,
+  // 之后 push 的载荷必走全量行校验分支(不依赖降级档的时序)
+  await guardsOf('devices')
   await stopAlertHub()
 })
 
@@ -206,18 +239,9 @@ describe('告警推送连接:事件面', () => {
     const seen: AlertPushPayload[] = []
     const off = onAlertPush((p) => seen.push(p))
 
-    lastConn().push('ALERT', {
-      event: { baseId: 3 },
-      source: 'auto',
-    } as unknown as AlertPushPayload)
-    lastConn().push('ALERT', {
-      event: { baseId: 2 },
-      source: 'auto',
-    } as unknown as AlertPushPayload)
-    lastConn().push('ALERT', {
-      event: { baseId: 0 },
-      source: 'manual',
-    } as unknown as AlertPushPayload)
+    lastConn().push('ALERT', { event: makeEvent(3), source: 'auto' })
+    lastConn().push('ALERT', { event: makeEvent(2), source: 'auto' })
+    lastConn().push('ALERT', { event: makeEvent(0), source: 'manual' })
 
     expect(seen.map((p) => p.event.baseId)).toEqual([2, 0])
     off()
@@ -229,10 +253,7 @@ describe('告警推送连接:事件面', () => {
     const seen: AlertPushPayload[] = []
     const off = onAlertPush((p) => seen.push(p))
 
-    lastConn().push('ALERT', {
-      event: { baseId: 5 },
-      source: 'auto',
-    } as unknown as AlertPushPayload)
+    lastConn().push('ALERT', { event: makeEvent(5), source: 'auto' })
     expect(seen).toHaveLength(1)
     off()
   })
@@ -254,5 +275,76 @@ describe('告警推送连接:事件面', () => {
     lastConn().push('SESSION_REVOKED', null)
 
     expect(mocks.redirectToLogin).toHaveBeenCalled()
+  })
+})
+
+describe('推送载荷运行时校验', () => {
+  it('isAlertPushPayload:合法信封通过,信封形状/source 越档拒绝', () => {
+    // 行守卫桩:除哨兵值外一律放行,聚焦信封层判定
+    const checkRow = (v: unknown): boolean => v !== 'BAD'
+
+    expect(isAlertPushPayload({ event: makeEvent(0), source: 'auto' }, checkRow)).toBe(true)
+    expect(isAlertPushPayload({ event: {}, source: 'manual' }, checkRow)).toBe(true)
+    // 信封本体:非对象 / 数组 / source 越档(后端仅 auto/manual 具名常量)
+    expect(isAlertPushPayload(null, checkRow)).toBe(false)
+    expect(isAlertPushPayload('ALERT', checkRow)).toBe(false)
+    expect(isAlertPushPayload([makeEvent(0)], checkRow)).toBe(false)
+    expect(isAlertPushPayload({ event: makeEvent(0), source: 'poll' }, checkRow)).toBe(false)
+    expect(isAlertPushPayload({ event: makeEvent(0) }, checkRow)).toBe(false)
+    // 行核不过即整条拒绝
+    expect(isAlertPushPayload({ event: 'BAD', source: 'auto' }, checkRow)).toBe(false)
+  })
+
+  it('isAlertPushPayload:守卫未就绪走降级档,仅核 event 对象性', () => {
+    expect(isAlertPushPayload({ event: { baseId: 2 }, source: 'auto' }, null)).toBe(true)
+    expect(isAlertPushPayload({ event: null, source: 'auto' }, null)).toBe(false)
+    expect(isAlertPushPayload({ event: 42, source: 'auto' }, null)).toBe(false)
+    expect(isAlertPushPayload({ event: {}, source: 'poll' }, null)).toBe(false)
+  })
+
+  it('ALERT:合法载荷通过守卫链路照常投递', async () => {
+    await startAlertHub()
+    const seen: AlertPushPayload[] = []
+    const off = onAlertPush((p) => seen.push(p))
+
+    lastConn().push('ALERT', { event: makeEvent(0, 7), source: 'auto' })
+
+    expect(seen).toHaveLength(1)
+    expect(seen[0]!.event.id).toBe(7)
+    expect(droppedPushCount.ALERT).toBe(0)
+    off()
+  })
+
+  it('ALERT:event 行字段缺失/类型错档被丢弃且计数递增,handler 不触发', async () => {
+    await startAlertHub()
+    const seen: AlertPushPayload[] = []
+    const off = onAlertPush((p) => seen.push(p))
+
+    // 字段缺失:只有 baseId,不满足生成行守卫的全字段核
+    lastConn().push('ALERT', { event: { baseId: 2 }, source: 'auto' })
+    // 类型错档:alertType 越出枚举档位
+    lastConn().push('ALERT', { event: { ...makeEvent(2), alertType: 42 }, source: 'auto' })
+    // 信封错档:source 非法
+    lastConn().push('ALERT', { event: makeEvent(2), source: 'webhook' })
+
+    expect(seen).toHaveLength(0)
+    expect(droppedPushCount.ALERT).toBe(3)
+    off()
+  })
+
+  it('ALERT_READ:整数(含 -1 基线信号)放行,非整数丢弃计数', async () => {
+    await startAlertHub()
+    const unread: number[] = []
+    const off = onUnreadChanged((c) => unread.push(c))
+
+    lastConn().push('ALERT_READ', 7)
+    lastConn().push('ALERT_READ', -1)
+    lastConn().push('ALERT_READ', '3')
+    lastConn().push('ALERT_READ', 1.5)
+    lastConn().push('ALERT_READ', null)
+
+    expect(unread).toEqual([7, -1])
+    expect(droppedPushCount.ALERT_READ).toBe(3)
+    off()
   })
 })

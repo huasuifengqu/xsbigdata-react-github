@@ -1,5 +1,6 @@
 import * as signalR from '@microsoft/signalr'
 import { redirectToLogin as redirectToLoginShared } from '@shared/effects/sessionRedirect'
+import { guardsOf, type GuardsOf } from '@shared/api/schemas-loader'
 import type { AlertEventRow } from './devices'
 
 /**
@@ -7,6 +8,9 @@ import type { AlertEventRow } from './devices'
  * - /alert-hub,断线自动重连(指数退避封顶 60s,无限次——有限次放弃会让长断网后的
  *   推送静默失效直到整页刷新;仅 401 会话吊销交还 onclose 走跳登录),cookie 随同源请求携带;
  * - 服务端事件:ALERT(新告警,{event, source})/ ALERT_READ(未读数变更,-1 = 重连后重拉基线);
+ * - 推送载荷在回调入口做运行时窄化(hub 消息是 OpenAPI 契约外的唯一外部数据入口,
+ *   .on 泛型标注只是断言):event 复用 devices 域生成行守卫,source/count 手写核查,
+ *   核不过整条丢弃并计入 droppedPushCount(静默,理由见该计数器注释);
  * - 客户端按当前基地过滤(baseId=0 为全域告警不丢),基地获取器由布局层注入避免模块环;
  * - onclose 含 Unauthorized → 整页跳登录;登出时 stopAlertHub() 显式关闭。
  */
@@ -14,6 +18,46 @@ import type { AlertEventRow } from './devices'
 export interface AlertPushPayload {
   event: AlertEventRow
   source: 'auto' | 'manual'
+}
+
+/** devices 域生成行守卫(isAlertEventRow)的函数类型,经 GuardsOf 索引与生成产物对账。 */
+type EventRowGuard = GuardsOf<'devices'>['isAlertEventRow']
+
+/**
+ * 生成行守卫的运行时引用:startAlertHub 每次建连时经 guardsOf('devices') 装载
+ * (生成守卫唯一入口,按需 chunk 不进首屏静态依赖——与 withGuard 同款装载纪律);
+ * 装载失败不驻留(guardsOf 内部清槽),下次建连自动重试。
+ */
+let eventRowGuard: EventRowGuard | null = null
+
+/**
+ * 推送载荷校核失败的丢弃计数(按事件名分键):形状漂移的观测位,供测试断言与
+ * 将来上报共用。刻意不输出 console——形状漂移属契约级异常,开发期由单测与该计数
+ * 暴露,生产期静默丢弃与全仓 console 纪律(仅 ErrorBoundary 一处豁免)一致。
+ */
+export const droppedPushCount: Record<'ALERT' | 'ALERT_READ', number> = {
+  ALERT: 0,
+  ALERT_READ: 0,
+}
+
+/**
+ * ALERT 信封谓词({event, source}):hub 消息不经 OpenAPI 契约生成,.on 泛型标注
+ * 只是编译期断言,这里按生成守卫同款防御风格(先 typeof 核查再断言)收窄。
+ * - source:后端 AlertPushSources 仅 auto/manual 两个具名常量(审查 X-16,与前端
+ *   联合类型互指),越档即整条丢弃——后端若新增来源,计数器先行暴露而非静默改义;
+ * - event:守卫未就绪(chunk 弱网装载失败的极小概率窗口)时降级——与 withGuard
+ *   "宁可放过不可误杀"同口径(推送短命不可重放,chunk 失败不该吞掉正常推送),
+ *   但 event 的对象性仍核,行内字段待守卫就绪后自然恢复全量校验。
+ */
+export function isAlertPushPayload(
+  v: unknown,
+  checkEventRow: ((v: unknown) => boolean) | null,
+): v is AlertPushPayload {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  if (o.source !== 'auto' && o.source !== 'manual') return false
+  if (checkEventRow === null) return typeof o.event === 'object' && o.event !== null
+  return checkEventRow(o.event)
 }
 
 let connection: signalR.HubConnection | null = null
@@ -74,14 +118,26 @@ function redirectToLogin(): void {
 }
 
 function ensureHandlers(conn: signalR.HubConnection): void {
-  conn.on('ALERT', (payload: AlertPushPayload) => {
+  // 回调入口 unknown + 谓词窄化:SignalR .on 回调实参类型是 (...args: any[]),泛型标注
+  // 只是断言——这里显式封堵 any 缺口,核不过整条丢弃并计数,形状漂移不再静默流入 UI
+  conn.on('ALERT', (payload: unknown) => {
+    if (!isAlertPushPayload(payload, eventRowGuard)) {
+      droppedPushCount.ALERT += 1
+      return
+    }
     const baseId = baseGetter()
     const event = payload.event
     // 按基地过滤:全域告警(0)不丢;其余仅在无基地过滤或匹配当前基地时投递
     if (event.baseId !== 0 && baseId !== null && event.baseId !== baseId) return
     pushHandlers.forEach((h) => h(payload))
   })
-  conn.on('ALERT_READ', (count: number) => {
+  conn.on('ALERT_READ', (count: unknown) => {
+    // 服务端该载荷恒为 int(具体未读数,或 -1 = 重拉基线广播),故核整数不限符号;
+    // 非整数(字符串/小数/NaN/null)即形状漂移,丢弃计数
+    if (typeof count !== 'number' || !Number.isInteger(count)) {
+      droppedPushCount.ALERT_READ += 1
+      return
+    }
     unreadHandlers.forEach((h) => h(count))
   })
   conn.onreconnected(() => {
@@ -116,6 +172,11 @@ export function startAlertHub(): Promise<void> {
   }
   starting ??= (async () => {
     const myEpoch = epoch
+    // 守卫 chunk 预热:与建连并行装载(不阻塞 negotiate),失败不驻留下次建连重试;
+    // 未就绪窗口内 ALERT 回调走降级档(见 isAlertPushPayload 注释)
+    void guardsOf('devices').then((g) => {
+      eventRowGuard = g.isAlertEventRow
+    })
     const conn = new signalR.HubConnectionBuilder()
       .withUrl('/alert-hub', { withCredentials: true })
       .withAutomaticReconnect(new AlertRetryPolicy())
