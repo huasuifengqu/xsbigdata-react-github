@@ -68,6 +68,12 @@ public static class SettingEndpoints
         // 收敛为固定 probe 端点(无调用方路径/查询,systemSetting:manage 权限),消除 confused-deputy 面
         group.MapGet("/proxy/{service}/probe", ProbeAsync).RequirePermission(AppPermissions.SystemSettingManage)
             .ProducesEnvelope<ProxyProbeResult>();
+        // 口令策略配置(密码方案批次 3):自定义违禁词原文回显/全量保存;词表是安全边界的一部分
+        // (弱口令判据),与 external 同档仅 systemSetting:manage 可见可维护
+        group.MapGet("/password-policy", GetPasswordPolicyAsync).RequirePermission(AppPermissions.SystemSettingManage)
+            .ProducesEnvelope<PasswordPolicySettings>();
+        group.MapPut("/password-policy", PutPasswordPolicyAsync).RequirePermission(AppPermissions.SystemSettingManage)
+            .ProducesEnvelope();
 
         return app;
     }
@@ -178,6 +184,48 @@ public static class SettingEndpoints
 
     /// <summary>外部服务地址(前端设置页表单形状)。</summary>
     public sealed record ExternalSettings(string? Bi9930, string? Insect, string? Huace, string? Power);
+
+    /// <summary>
+    /// 口令策略配置回显/保存表单(密码方案批次 3):自定义违禁词原文(多行文本,每行一词),
+    /// 未配置为 null。录入规则与归一化口径见 <see cref="Infrastructure.PasswordDenyList.ParseCustomTokens"/>;
+    /// 策略本身(长度/字符类)当前为代码常量,仅词表可运行期配置。
+    /// </summary>
+    public sealed record PasswordPolicySettings(string? CustomDenyTokens);
+
+    /// <summary>口令策略配置回显:返回库存原文(保存时已归一化为小写、每行一词)。</summary>
+    private static async Task<IResult> GetPasswordPolicyAsync(XsBigDataDbContext db, CancellationToken ct)
+    {
+        var rows = await ReadSettingsAsync(db, [PasswordPolicySetting.CustomDenyTokensKey], ct);
+        return Results.Ok(ApiResponse<PasswordPolicySettings>.Ok(
+            new(rows.GetValueOrDefault(PasswordPolicySetting.CustomDenyTokensKey))));
+    }
+
+    /// <summary>
+    /// 口令策略配置保存(密码方案批次 3):全量走 <see cref="PasswordDenyList.ParseCustomTokens"/>
+    /// 校验——非法词条/超限回业务失败中文文案不落库;合法则归一化(小写去重、每行一词)后经
+    /// 既有 StageSettingsAsync 保存(空值删行 = 清空恢复仅内置词表的默认),审计沿用系统设置文案风格。
+    /// </summary>
+    private static async Task<IResult> PutPasswordPolicyAsync(
+        PasswordPolicySettings req, XsBigDataDbContext db, HttpContext http, AuditService audit, CancellationToken ct)
+    {
+        // 入库前全量校验(对齐外部地址 ValidateExternalUrl 的写入侧闸位):归一化后的词表才是可信存储形态
+        if (PasswordDenyList.ParseCustomTokens(req.CustomDenyTokens, out var tokens) is { } error)
+        {
+            return Results.Ok(ApiResult.Fail(error));
+        }
+
+        var stored = tokens.Count > 0 ? string.Join('\n', tokens) : null;
+        var entries = new (string Key, string? Value)[]
+        {
+            (PasswordPolicySetting.CustomDenyTokensKey, stored),
+        };
+
+        await StageSettingsAsync(db, http, entries, ct);
+        audit.Enqueue(http.User.CurrentUserId, http.User.CurrentUserName, "系统设置",
+            $"更新了密码策略配置(自定义违禁词:{(stored is null ? "已清空,恢复默认词表" : $"{tokens.Count} 个词条")})");
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(ApiResult.Ok("保存成功"));
+    }
 
     private static async Task<ExternalSettings> ReadExternalAsync(XsBigDataDbContext db, CancellationToken ct)
     {

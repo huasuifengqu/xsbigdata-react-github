@@ -95,6 +95,18 @@ public static class AuthEndpoints
             .ProducesEnvelope<TwoFactorStatusResult>();
         group.MapPost("/account/2fa/disable", TwoFactorDisableAsync).RequireAuthorization()
             .ProducesEnvelope();
+        // 密码策略文案(密码方案批次 3):匿名可达——setup 首启页在登录前就要拉取文案展示,
+        // 挂授权会被前端 401 拦截器整页弹 /login,首启流程死锁;文案只描述规则类别,无敏感面。
+        // 复用 auth-login 限流档(30 次/分/IP)挡滥刷
+        group.MapGet("/password-policy", PasswordPolicyAsync).AllowAnonymous()
+            .RequireRateLimiting(LoginRateLimitPolicyName)
+            .ProducesEnvelope<PasswordPolicyDescription>();
+        // 随机口令建议(密码方案批次 3):登录态即可(不挂权限码——改密是全员自助能力,
+        // AuthEndpoints 不引权限依赖),产物经 PasswordRandomizer 生成并过滤自定义违禁词,
+        // 保证拿到即可保存;改密类设密入口仍做全量策略校验,本端点只是建议器
+        group.MapGet("/password-policy/random", RandomPasswordAsync).RequireAuthorization()
+            .RequireRateLimiting(LoginRateLimitPolicyName)
+            .ProducesEnvelope<PasswordRandomSuggestion>();
 
         return app;
     }
@@ -150,6 +162,19 @@ public static class AuthEndpoints
 
     /// <summary>两步验证启用状态回执。</summary>
     public sealed record TwoFactorStatusResult(bool Enabled);
+
+    /// <summary>随机口令建议载荷(密码方案批次 3):形如 XXXXX-XXXXX-XXXXX-XXXXX,
+    /// 生成即合规(四类齐备、不命中内置词与自定义违禁词),前端仅做受控回填,采纳与否由提交时的全量校验把关。</summary>
+    public sealed record PasswordRandomSuggestion(string Password);
+
+    /// <summary>策略文案下发(管理端):文案常量见 <see cref="PasswordPolicy.Describe"/>。</summary>
+    private static IResult PasswordPolicyAsync() =>
+        Results.Ok(ApiResponse<PasswordPolicyDescription>.Ok(new(PasswordPolicy.Describe())));
+
+    /// <summary>随机口令建议:实时读自定义违禁词传入生成器,产物不命中即不与策略端配置打架。</summary>
+    private static async Task<IResult> RandomPasswordAsync(XsBigDataDbContext db, CancellationToken ct) =>
+        Results.Ok(ApiResponse<PasswordRandomSuggestion>.Ok(
+            new(PasswordRandomizer.Generate(await PasswordPolicySetting.LoadCustomTokensAsync(db, ct)))));
 
     /// <summary>自助关闭请求:当前登录密码(防会话被劫后一键拆除第二因子)。</summary>
     public sealed record TwoFactorDisableRequest([Required, MaxLength(128)] string Password = null!);

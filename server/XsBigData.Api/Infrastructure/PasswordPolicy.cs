@@ -76,3 +76,11 @@ public static class PasswordPolicy
         + "且必须同时包含大写字母、小写字母、数字和特殊字符;"
         + "不得包含常见弱口令词、键盘图案、顺序/重复字符或管理员配置的单位缩写等违禁词。";
 }
+
+/// <summary>
+/// 策略文案下发信封(密码方案批次 3,决策 13):管理端与门户两个 Describe 端点共用同一
+/// 具名 record——契约生成器对 GET 信封要求具名 data,共用即契约单 schema 单守卫,
+/// 前端两端共享同一守卫。放在 Infrastructure 紧邻 <see cref="PasswordPolicy.Describe"/>,
+/// 避免两端点文件跨 Features 命名空间互相引用。
+/// </summary>
+public sealed record PasswordPolicyDescription(string Description);

@@ -36,6 +36,10 @@ public static class PortalAuthEndpoints
         // 直连解析(信封包装会让 widget 解析失败);签发无服务端状态,不再有容量饱和 429。
         // ExcludeFromDescription:挑战载荷供 widget 直连,不属于前端契约面
         anon.MapGet("/captcha", CaptchaAsync).ExcludeFromDescription();
+        // 密码策略文案(密码方案批次 3):匿名——注册页在登录前就要拉文案展示;与登录/注册
+        // 同桶(组级 portal-auth 档);文案与管理端同源(共用 PasswordPolicyDescription schema)
+        anon.MapGet("/password-policy", PasswordPolicyAsync)
+            .ProducesEnvelope<PasswordPolicyDescription>();
         anon.MapGet("/state", StateAsync)
             .ProducesEnvelope<PortalStateResponse>();
         anon.MapPost("/register", RegisterAsync)
@@ -103,6 +107,11 @@ public static class PortalAuthEndpoints
     /// <summary>ALTCHA 挑战签发:裸 JSON(信封外),altcha-widget 直连解析,前端契约不采集本端点。</summary>
     private static IResult CaptchaAsync(AltchaGuard altcha) =>
         Results.Json(altcha.Issue(), AltchaJson.SerializerOptions);
+
+    /// <summary>策略文案下发(门户,密码方案批次 3):与管理端同源共用
+    /// <see cref="PasswordPolicyDescription"/>——契约单 schema 单守卫。</summary>
+    private static IResult PasswordPolicyAsync() =>
+        Results.Ok(ApiResponse<PasswordPolicyDescription>.Ok(new(PasswordPolicy.Describe())));
 
     private static async Task<IResult> StateAsync(HttpContext http, XsBigDataDbContext db, CancellationToken ct)
     {
