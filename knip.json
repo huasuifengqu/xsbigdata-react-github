@@ -2,17 +2,8 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     ".": {
-      "entry": [
-        "scripts/*.mjs",
-        "shared/vitest.config.ts"
-      ],
-      "ignoreDependencies": [
-        "@tanstack/react-query",
-        "antd",
-        "dayjs",
-        "react-router",
-        "valibot"
-      ]
+      "entry": ["scripts/*.mjs", "shared/vitest.config.ts"],
+      "ignoreDependencies": ["@tanstack/react-query", "antd", "dayjs", "react-router", "valibot"]
     },
     "web": {},
     "portal": {}

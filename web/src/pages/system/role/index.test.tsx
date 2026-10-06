@@ -2,9 +2,9 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { RoleListPage } from './index'
-
 import { renderPage } from '../../../test/ui'
+
+import { RoleListPage } from './index'
 
 /**
  * 角色管理页直测:内置角色(超级管理员)编辑/删除入口禁用、新增/删除载荷、

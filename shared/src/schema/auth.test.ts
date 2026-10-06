@@ -19,11 +19,13 @@ describe('passwordStrength', () => {
 
 describe('adminChangePwdSchema', () => {
   it('合法三件套通过', () => {
-    expect(safeParse(adminChangePwdSchema, {
-      oldPassword: 'Old1',
-      password: 'Abcdef1234',
-      confirm: 'Abcdef1234',
-    }).success).toBe(true)
+    expect(
+      safeParse(adminChangePwdSchema, {
+        oldPassword: 'Old1',
+        password: 'Abcdef1234',
+        confirm: 'Abcdef1234',
+      }).success,
+    ).toBe(true)
   })
 
   it('两次输入不一致 → confirm 字段报"两次输入的密码不一致"', () => {

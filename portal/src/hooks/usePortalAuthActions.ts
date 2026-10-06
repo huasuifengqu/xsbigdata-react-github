@@ -37,12 +37,10 @@ export function usePortalAuthActions() {
 
   const login = useCallback(async (loginName: string, password: string, altcha: string) => {
     await portalApi.auth.login({ loginName, password, altcha })
-      // 登录成功即重签防伪令牌对并刷新状态(旧单飞已是登录前的请求,作废直拉一份新的)
-      loadStatePromise = null
-      usePortalAuth.getState().applyState(await fetchPortalAuthState())
-    },
-    [],
-  )
+    // 登录成功即重签防伪令牌对并刷新状态(旧单飞已是登录前的请求,作废直拉一份新的)
+    loadStatePromise = null
+    usePortalAuth.getState().applyState(await fetchPortalAuthState())
+  }, [])
 
   const register = useCallback(async (body: Record<string, string | undefined>) => {
     await portalApi.auth.register(body)

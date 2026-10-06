@@ -42,7 +42,9 @@ describe('redirectToLogin', () => {
   it('整页跳 /login 并带编码后的回跳地址', () => {
     redirectToLogin({ currentPath: '/nyzy/system/user', search: '?tab=1', exemptPrefixes: [] })
     expect(assign).toHaveBeenCalledOnce()
-    expect(assign).toHaveBeenCalledWith(`/login?redirect=${encodeURIComponent('/nyzy/system/user?tab=1')}`)
+    expect(assign).toHaveBeenCalledWith(
+      `/login?redirect=${encodeURIComponent('/nyzy/system/user?tab=1')}`,
+    )
   })
 
   it('豁免前缀命中时不再跳转(登录页自身 401 防循环)', () => {

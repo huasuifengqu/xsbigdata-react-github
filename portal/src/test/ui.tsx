@@ -1,11 +1,10 @@
+import { MessageBridge } from '@shared/components/MessageBridge'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render } from '@testing-library/react'
 import { App as AntdApp, ConfigProvider } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
-import { render } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router'
-
-import { MessageBridge } from '@shared/components/MessageBridge'
 
 import { usePortalAuth } from '../stores/auth'
 

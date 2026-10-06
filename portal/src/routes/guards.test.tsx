@@ -2,8 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useSearchParams } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { clearXsrfCookie, envelopeOk } from '../test/http-stub'
 import { usePortalAuth } from '../stores/auth'
+import { clearXsrfCookie, envelopeOk } from '../test/http-stub'
 import { IfPortalAuthedToHome, RequirePortalAuth } from './guards'
 
 /**

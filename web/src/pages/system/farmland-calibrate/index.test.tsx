@@ -2,9 +2,9 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { FarmlandCalibratePage } from './index'
-
 import { renderPage } from '../../../test/ui'
+
+import { FarmlandCalibratePage } from './index'
 
 /**
  * 贴图标定页直测(外部 SDK 面 useChart/xishanMap 以桩替,既定不测清单):

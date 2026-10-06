@@ -115,10 +115,16 @@ for (const [f, src] of sources) {
   // 引号内容抹成空格导致永不命中(空转缺陷,portal 扫场时实证);测试夹具里"import 语句
   // 出现在字符串里"的形态在本仓不存在,误报面为零
   ORDER_RE.lastIndex = 0
+  let prevEnd = 0
   while ((m = ORDER_RE.exec(src)) !== null) {
     const spec = m[1]
     const line = src.slice(0, m.index).split('\n').length
-    stmts.push({ spec, line, group: groupOf(spec) })
+    // 段分界豁免:vi.mock 提升语义(mock 工厂后的静态 import 是 vitest 的既定写法)与
+    // @vitest-environment 中段切换(单文件双环境)都会合法地把 import 分成两段——组序基准
+    // 在新段重置,不对跨段组序判罚;段内字典序与组序照常判定,豁免不放松段内纪律
+    const segBreak = /vi\.mock\(|@vitest-environment/.test(src.slice(prevEnd, m.index))
+    stmts.push({ spec, line, group: groupOf(spec), segBreak })
+    prevEnd = m.index + m[0].length
   }
   let prevRank = -1
   let runStart = 0
@@ -134,6 +140,12 @@ for (const [f, src] of sources) {
   }
   for (let i = 0; i < stmts.length; i++) {
     const rank = GROUP_RANK[stmts[i].group]
+    if (stmts[i].segBreak && i > runStart) {
+      checkRun(runStart, i)
+      runStart = i
+      prevRank = rank
+      continue
+    }
     if (rank < prevRank) {
       push(
         f,

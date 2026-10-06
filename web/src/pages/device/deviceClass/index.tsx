@@ -6,7 +6,6 @@ import { AppTable } from '@/components/AppTable'
 
 import { Can } from '@/components/Can'
 
-
 import { EntityFormDialog } from '@/components/EntityFormDialog'
 
 import { toast } from '@/stores/toast'

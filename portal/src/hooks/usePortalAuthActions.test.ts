@@ -1,8 +1,8 @@
+import { ApiError } from '@shared/api/http'
 import { renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { ApiError } from '@shared/api/http'
-
+import { usePortalAuth } from '../stores/auth'
 import {
   callCountByUrl,
   clearXsrfCookie,
@@ -11,7 +11,7 @@ import {
   stubFetch,
   stubLocation,
 } from '../test/http-stub'
-import { usePortalAuth } from '../stores/auth'
+
 import { usePortalAuthActions } from './usePortalAuthActions'
 
 /**

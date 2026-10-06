@@ -181,7 +181,10 @@ export const screenApi = {
       ),
     environment: (signal?: AbortSignal) =>
       withGuard(
-        http.get<never, SensorStat[] | null>('/api/industry-screen/environment', withSignal(signal)),
+        http.get<never, SensorStat[] | null>(
+          '/api/industry-screen/environment',
+          withSignal(signal),
+        ),
         'screen',
         '/api/industry-screen/environment',
         'SensorStatRow[]',
@@ -189,7 +192,10 @@ export const screenApi = {
       ),
     soilMonthly: (signal?: AbortSignal) =>
       withGuard(
-        http.get<never, SensorStat[] | null>('/api/industry-screen/soil-monthly', withSignal(signal)),
+        http.get<never, SensorStat[] | null>(
+          '/api/industry-screen/soil-monthly',
+          withSignal(signal),
+        ),
         'screen',
         '/api/industry-screen/soil-monthly',
         'SensorStatRow[]',
@@ -283,7 +289,10 @@ export const screenApi = {
   deviceInfo: {
     collectPoints: (signal?: AbortSignal) =>
       withGuard(
-        http.get<never, CollectArea[] | null>('/api/device-info/collect-points', withSignal(signal)),
+        http.get<never, CollectArea[] | null>(
+          '/api/device-info/collect-points',
+          withSignal(signal),
+        ),
         'devices',
         '/api/device-info/collect-points',
         'JsonElement',

@@ -1,12 +1,11 @@
+import { ScreenLayout, ScreenTheme } from '@/pages/screen/ScreenLayout'
+import { useAuthStore } from '@/stores/auth'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@testing-library/react'
 import { ConfigProvider } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import type { ReactElement } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router'
-
-import { ScreenLayout, ScreenTheme } from '@/pages/screen/ScreenLayout'
-import { useAuthStore } from '@/stores/auth'
 
 /**
  * 大屏页面冒烟装配(与生产路由 /screen/* 同构,test/ui.tsx 的大屏版):

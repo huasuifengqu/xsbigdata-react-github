@@ -17,9 +17,7 @@ const TREE: NavItem[] = [
     title: '环境监测',
     icon: null,
     path: null,
-    children: [
-      { key: 11, title: '监测大屏', icon: null, path: '/env/monitor', children: [] },
-    ],
+    children: [{ key: 11, title: '监测大屏', icon: null, path: '/env/monitor', children: [] }],
   },
   { key: 2, title: '工作台', icon: null, path: '/workbench', children: [] },
 ]

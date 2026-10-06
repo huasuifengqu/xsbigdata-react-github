@@ -56,7 +56,7 @@ export function AltchaField({ challengeUrl, onPayload, auto = 'onload' }: Altcha
     if (!el || !isReady) return
     const handler = (ev: Event) => {
       const detail = (ev as CustomEvent<StateChangeDetail>).detail
-      onPayloadRef.current(detail?.state === 'verified' ? detail.payload ?? null : null)
+      onPayloadRef.current(detail?.state === 'verified' ? (detail.payload ?? null) : null)
     }
     el.addEventListener('statechange', handler)
     return () => {
@@ -67,12 +67,5 @@ export function AltchaField({ challengeUrl, onPayload, auto = 'onload' }: Altcha
   // 模块未就绪时的等高占位(standard 布局高约 44px)
   if (!isReady) return <div style={{ minHeight: 44 }} aria-hidden="true" />
 
-  return (
-    <altcha-widget
-      ref={hostRef}
-      challenge={challengeUrl}
-      auto={auto}
-      language="zh"
-    />
-  )
+  return <altcha-widget ref={hostRef} challenge={challengeUrl} auto={auto} language="zh" />
 }

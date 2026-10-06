@@ -1,11 +1,10 @@
+import { useAuthStore } from '@/stores/auth'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@testing-library/react'
 import { ConfigProvider } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router'
-
-import { useAuthStore } from '@/stores/auth'
 
 /**
  * 管理端页面级测试统一装配:

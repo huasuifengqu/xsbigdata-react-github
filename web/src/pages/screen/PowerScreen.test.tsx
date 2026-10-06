@@ -1,10 +1,10 @@
 import { screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { PowerScreen } from './PowerScreen'
-
 import { renderScreenPage } from '../../test/screen'
 import { screenMocks, stubScreenDefaults } from '../../test/screenMock'
+
+import { PowerScreen } from './PowerScreen'
 
 /**
  * 综合用电大屏冒烟(mock 数据挂载不抛 + 关键读数出现在 DOM):

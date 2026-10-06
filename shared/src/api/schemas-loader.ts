@@ -97,7 +97,9 @@ export async function withGuard<T, K extends GuardDomain>(
 ): Promise<T> {
   const [payload, check] = await Promise.all([
     request,
-    guardsOf(domain).then(pick).catch(() => null),
+    guardsOf(domain)
+      .then(pick)
+      .catch(() => null),
   ])
   if (check && !check(payload)) throw schemaMismatchError(`${path} 期望 ${shape}`)
   return payload

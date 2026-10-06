@@ -1,6 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
 import { ApiError } from '@shared/api/http'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   clearXsrfCookie,
@@ -11,6 +10,7 @@ import {
   stubFetch,
   stubLocation,
 } from '../test/http-stub'
+
 import { http } from './http'
 
 /**

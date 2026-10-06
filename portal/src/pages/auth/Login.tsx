@@ -118,9 +118,7 @@ export function LoginPage() {
         </div>
         <form noValidate onSubmit={onSubmit}>
           <Flex vertical gap={16}>
-            {registered && (
-              <Alert type="success" title="注册已提交,等待管理员审核通过后即可登录" />
-            )}
+            {registered && <Alert type="success" title="注册已提交,等待管理员审核通过后即可登录" />}
             <div>
               <div style={{ marginBottom: 4 }}>
                 <Typography.Text>登录名</Typography.Text>

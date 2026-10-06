@@ -1,6 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-
 import { ApiError } from '@shared/api/http'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   envelopeOk,
@@ -10,6 +9,7 @@ import {
   stubLocation,
   type FetchMock,
 } from '../test/http-stub'
+
 import { portalApi, type SupplyPublishBody } from './portal'
 
 /**

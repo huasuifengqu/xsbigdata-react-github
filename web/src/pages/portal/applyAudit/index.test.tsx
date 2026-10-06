@@ -2,9 +2,9 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { PortalApplyAuditPage } from './index'
-
 import { renderPage } from '../../../test/ui'
+
+import { PortalApplyAuditPage } from './index'
 
 /**
  * 项目申报审核页(CrudListPage 配置驱动消费页)冒烟:

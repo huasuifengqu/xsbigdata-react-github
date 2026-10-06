@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { guardsOf, preloadGuardChunks, schemaMismatchError, withGuard } from './schemas-loader'
 import { ApiError } from './http'
+import { guardsOf, preloadGuardChunks, schemaMismatchError, withGuard } from './schemas-loader'
 
 /**
  * 响应守卫装载点(R8-2)判据:按域动态装载可复用;withGuard 校核不过当场拒

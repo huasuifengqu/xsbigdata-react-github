@@ -25,7 +25,8 @@ beforeEach(() => {
   onSessionExpired = vi.fn()
   http = createXsHttp({ onSessionExpired })
   // jsdom 不随用例串 cookie:先清再设
-  for (const name of ['XSRF-REQUEST']) document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT`
+  for (const name of ['XSRF-REQUEST'])
+    document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT`
 })
 
 afterEach(() => {
@@ -34,12 +35,16 @@ afterEach(() => {
 
 describe('信封三态', () => {
   it('合法信封 success=true 解包 data', async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse(200, { success: true, data: { id: 7 }, message: null }))
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(200, { success: true, data: { id: 7 }, message: null }),
+    )
     await expect(http.get('/api/x')).resolves.toEqual({ id: 7 })
   })
 
   it('合法信封 success=false 抛 ApiError(message)', async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse(200, { success: false, data: null, message: '登录名已被使用' }))
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(200, { success: false, data: null, message: '登录名已被使用' }),
+    )
     const err = await http.get('/api/x').catch((e: unknown) => e)
     expect(err).toBeInstanceOf(ApiError)
     expect((err as ApiError).message).toBe('登录名已被使用')
@@ -64,9 +69,19 @@ describe('信封三态', () => {
 
 describe('错误双口径', () => {
   it.each([
-    ['ProblemDetails 优先取 title', 500, { title: '数据库约束冲突', message: '内部细节不透传' }, '数据库约束冲突'],
+    [
+      'ProblemDetails 优先取 title',
+      500,
+      { title: '数据库约束冲突', message: '内部细节不透传' },
+      '数据库约束冲突',
+    ],
     ['业务失败取 message', 409, { title: null, message: '设备编号已存在' }, '设备编号已存在'],
-    ['无服务端文案 403 给权限口径', 403, undefined, '无权限访问,请联系管理员或使用有相应权限的账号'],
+    [
+      '无服务端文案 403 给权限口径',
+      403,
+      undefined,
+      '无权限访问,请联系管理员或使用有相应权限的账号',
+    ],
     ['无服务端文案其他状态给状态码口径', 503, undefined, '请求失败(503)'],
   ])('%s', async (_name, status, body, expected) => {
     fetchMock.mockResolvedValueOnce(jsonResponse(status, body))

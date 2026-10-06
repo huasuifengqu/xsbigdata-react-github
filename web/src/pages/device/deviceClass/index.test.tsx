@@ -2,9 +2,9 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { DeviceClassPage } from './index'
-
 import { renderPage } from '../../../test/ui'
+
+import { DeviceClassPage } from './index'
 
 /**
  * 设备类别页(CrudListPage 之外的树形小表自管实现)冒烟:

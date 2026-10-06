@@ -33,9 +33,7 @@ const without = <T extends object>(base: T, key: keyof T): Omit<T, typeof key> =
 
 describe('portalLoginSchema', () => {
   it('登录名/密码占位齐备即通过(人机验证由 ALTCHA 控件承载,不进表单)', () => {
-    expect(safeParse(portalLoginSchema, { loginName: 'portal', password: 'p' }).success).toBe(
-      true,
-    )
+    expect(safeParse(portalLoginSchema, { loginName: 'portal', password: 'p' }).success).toBe(true)
   })
 
   it('两占位各自的必填文案', () => {

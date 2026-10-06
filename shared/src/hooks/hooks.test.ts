@@ -21,9 +21,17 @@ const ROW = { id: 1, name: 'a' }
 
 describe('usePagedQuery', () => {
   type Row = typeof ROW
-  const setup = (fetchImpl: (q: { page: number; pageSize: number }, signal?: AbortSignal) => Promise<Paged<Row>>) =>
+  const setup = (
+    fetchImpl: (q: { page: number; pageSize: number }, signal?: AbortSignal) => Promise<Paged<Row>>,
+  ) =>
     renderHook(
-      () => usePagedQuery<Row>({ queryKey: ['t'], initialFilters: {}, initialPageSize: 2, fetch: fetchImpl }),
+      () =>
+        usePagedQuery<Row>({
+          queryKey: ['t'],
+          initialFilters: {},
+          initialPageSize: 2,
+          fetch: fetchImpl,
+        }),
       { wrapper: ({ children }: { children: ReactNode }) => withClient(children) },
     )
 
@@ -34,7 +42,10 @@ describe('usePagedQuery', () => {
     expect(result.current.total).toBe(11)
     expect(result.current.page).toBe(1)
     expect(result.current.isPending).toBe(false)
-    expect(fetchImpl).toHaveBeenCalledWith(expect.objectContaining({ page: 1, pageSize: 2 }), expect.anything())
+    expect(fetchImpl).toHaveBeenCalledWith(
+      expect.objectContaining({ page: 1, pageSize: 2 }),
+      expect.anything(),
+    )
   })
 
   it('翻页以当前页参数重新取数', async () => {
@@ -42,10 +53,12 @@ describe('usePagedQuery', () => {
     const { result } = setup(fetchImpl)
     await waitFor(() => expect(result.current.isPending).toBe(false))
     act(() => result.current.setPage(3))
-    await waitFor(() => expect(fetchImpl).toHaveBeenLastCalledWith(
-      expect.objectContaining({ page: 3, pageSize: 2 }),
-      expect.anything(),
-    ))
+    await waitFor(() =>
+      expect(fetchImpl).toHaveBeenLastCalledWith(
+        expect.objectContaining({ page: 3, pageSize: 2 }),
+        expect.anything(),
+      ),
+    )
   })
 
   it('commit 增量同步改草稿并落回第 1 页', async () => {
@@ -56,10 +69,12 @@ describe('usePagedQuery', () => {
       result.current.setPage(5)
       result.current.commit({ category: 'Land' })
     })
-    await waitFor(() => expect(fetchImpl).toHaveBeenLastCalledWith(
-      expect.objectContaining({ page: 1, category: 'Land' }),
-      expect.anything(),
-    ))
+    await waitFor(() =>
+      expect(fetchImpl).toHaveBeenLastCalledWith(
+        expect.objectContaining({ page: 1, category: 'Land' }),
+        expect.anything(),
+      ),
+    )
   })
 
   it('取数失败落错误态且不吞异常', async () => {
@@ -81,7 +96,11 @@ describe('useGuardedSubmit', () => {
     const { result } = renderHook(() => useGuardedSubmit(makeMutation()), {
       wrapper: ({ children }: { children: ReactNode }) => withClient(children),
     })
-    act(() => result.current.run((key) => { seenKey = key }))
+    act(() =>
+      result.current.run((key) => {
+        seenKey = key
+      }),
+    )
     expect(seenKey).toMatch(/^[0-9a-f-]{36}$/)
     expect(result.current.busy).toBe(false)
   })

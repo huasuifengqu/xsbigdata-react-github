@@ -1,9 +1,10 @@
 import { fireEvent, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { ARTICLE_ITEM, PUBLICITY_ITEM, SUPPLY_ITEM, paged } from '../../test/payloads'
 import { clearXsrfCookie, envelopeOk, stubFetch } from '../../test/http-stub'
+import { ARTICLE_ITEM, PUBLICITY_ITEM, SUPPLY_ITEM, paged } from '../../test/payloads'
 import { renderPage } from '../../test/ui'
+
 import { HomePage } from './index'
 
 /**

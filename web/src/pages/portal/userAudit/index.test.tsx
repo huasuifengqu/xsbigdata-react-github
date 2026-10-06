@@ -68,7 +68,14 @@ beforeEach(() => {
 describe('门户账号审核页 GrantExpert', () => {
   it('Personal 行:通过时可勾选授予专家,提交体携带 grantExpert', async () => {
     mockRows([
-      { ...ROW_BASE, id: 7, loginName: 'puser-a', customerName: '甲', level: 'Personal', status: 'Pending' },
+      {
+        ...ROW_BASE,
+        id: 7,
+        loginName: 'puser-a',
+        customerName: '甲',
+        level: 'Personal',
+        status: 'Pending',
+      },
     ])
     renderPage()
     await waitFor(() => expect(screen.getByText('puser-a')).toBeTruthy())
@@ -83,13 +90,24 @@ describe('门户账号审核页 GrantExpert', () => {
 
     await userEvent.click(screen.getByRole('button', { name: '提 交' }))
     await waitFor(() =>
-      expect(mocks.review).toHaveBeenCalledWith(7, { approve: true, reason: undefined, grantExpert: true }),
+      expect(mocks.review).toHaveBeenCalledWith(7, {
+        approve: true,
+        reason: undefined,
+        grantExpert: true,
+      }),
     )
   })
 
   it('Expert 行:不再出现授予勾选', async () => {
     mockRows([
-      { ...ROW_BASE, id: 8, loginName: 'expert-a', customerName: '乙', level: 'Expert', status: 'Pending' },
+      {
+        ...ROW_BASE,
+        id: 8,
+        loginName: 'expert-a',
+        customerName: '乙',
+        level: 'Expert',
+        status: 'Pending',
+      },
     ])
     renderPage()
     await waitFor(() => expect(screen.getByText('expert-a')).toBeTruthy())
@@ -102,7 +120,14 @@ describe('门户账号审核页 GrantExpert', () => {
 
   it('结论切到"拒绝"时隐藏授予勾选', async () => {
     mockRows([
-      { ...ROW_BASE, id: 9, loginName: 'puser-b', customerName: '丙', level: 'Personal', status: 'Pending' },
+      {
+        ...ROW_BASE,
+        id: 9,
+        loginName: 'puser-b',
+        customerName: '丙',
+        level: 'Personal',
+        status: 'Pending',
+      },
     ])
     renderPage()
     await waitFor(() => expect(screen.getByText('puser-b')).toBeTruthy())

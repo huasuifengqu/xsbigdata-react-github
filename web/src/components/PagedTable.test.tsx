@@ -10,9 +10,7 @@ import { PagedTable } from './PagedTable'
 
 type Row = { id: number; name: string }
 
-const COLUMNS = [
-  { title: '名称', dataIndex: 'name', key: 'name' },
-]
+const COLUMNS = [{ title: '名称', dataIndex: 'name', key: 'name' }]
 
 const base = {
   page: 1,

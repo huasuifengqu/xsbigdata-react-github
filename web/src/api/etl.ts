@@ -104,7 +104,10 @@ export const etlApi = {
     },
     summary: (signal?: AbortSignal) =>
       withGuard(
-        http.get<never, QuarantineSummaryRow[] | null>('/api/quarantine/summary', withSignal(signal)),
+        http.get<never, QuarantineSummaryRow[] | null>(
+          '/api/quarantine/summary',
+          withSignal(signal),
+        ),
         'etl',
         '/api/quarantine/summary',
         'QuarantineSummaryRow[]',

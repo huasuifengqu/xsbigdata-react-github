@@ -1,10 +1,10 @@
 import { screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { DeviceInfoScreen } from './DeviceInfoScreen'
-
 import { renderScreenPage } from '../../test/screen'
 import { screenMocks, stubScreenDefaults } from '../../test/screenMock'
+
+import { DeviceInfoScreen } from './DeviceInfoScreen'
 
 /**
  * 设备信息大屏冒烟(mock 数据挂载不抛 + 关键读数出现在 DOM):
@@ -40,7 +40,9 @@ beforeEach(() => {
     ColumnNames: ['09-29 08:00', '09-29 09:00'],
     Rows: [{ SurveyName: '空气温度#1', Data: [21.5, 22.1] }],
   })
-  screenMocks.warnings.mockResolvedValue([{ SensorName: '土壤湿度', WarnsCount: 2, ErroMessage: null }])
+  screenMocks.warnings.mockResolvedValue([
+    { SensorName: '土壤湿度', WarnsCount: 2, ErroMessage: null },
+  ])
 })
 
 describe('设备信息大屏:挂载冒烟', () => {

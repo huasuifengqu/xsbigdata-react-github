@@ -6,7 +6,6 @@ import { AppTable } from '@/components/AppTable'
 
 import { Can } from '@/components/Can'
 
-
 import { EntityFormDialog, type FormValues } from '@/components/EntityFormDialog'
 
 import { MenuCheckTree } from '@/components/MenuCheckTree'

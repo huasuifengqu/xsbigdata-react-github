@@ -1,8 +1,9 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { Can } from './Can'
 import { useAuthStore } from '../stores/auth'
+
+import { Can } from './Can'
 
 /**
  * 按钮级权限容器:无权限码/未加载渲染 null;有权限码渲染子树。

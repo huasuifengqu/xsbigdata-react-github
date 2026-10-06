@@ -2,9 +2,9 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { MonitorPage } from './index'
-
 import { renderPage } from '../../test/ui'
+
+import { MonitorPage } from './index'
 
 /**
  * 监控中心直测(外部 SDK 面 useChart/useHlsPlayer 以桩替,既定不测清单):

@@ -3,6 +3,14 @@ import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { usePortalAuth } from '../../stores/auth'
+import {
+  clearXsrfCookie,
+  envelopeOk,
+  jsonResponse,
+  stubFetch,
+  type FetchMock,
+} from '../../test/http-stub'
 import {
   ENTERPRISE_PROFILE,
   MESSAGE_FROM_SELF,
@@ -11,15 +19,8 @@ import {
   THREAD_ITEM,
 } from '../../test/payloads'
 import { muteUnhandledRejection } from '../../test/processGuard'
-import {
-  clearXsrfCookie,
-  envelopeOk,
-  jsonResponse,
-  stubFetch,
-  type FetchMock,
-} from '../../test/http-stub'
 import { renderPage } from '../../test/ui'
-import { usePortalAuth } from '../../stores/auth'
+
 import { ExpertMessagesView, MyMessagesView, NotFound, ProfileView } from './index'
 
 /**

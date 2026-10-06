@@ -1,6 +1,6 @@
+import { ApiError } from '@shared/api/http'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { ApiError } from '@shared/api/http'
 import { describe, expect, it, vi } from 'vitest'
 
 import { ChangePasswordDialog } from './ChangePasswordDialog'
@@ -69,9 +69,7 @@ describe('ChangePasswordDialog', () => {
     await fill(/新密码/, 'short1a')
     await userEvent.click(screen.getByRole('button', { name: '确 定' }))
 
-    await waitFor(() =>
-      expect(screen.getAllByText(/密码至少 10 位/).length).toBeGreaterThan(0),
-    )
+    await waitFor(() => expect(screen.getAllByText(/密码至少 10 位/).length).toBeGreaterThan(0))
     expect(authApi.changePassword).not.toHaveBeenCalled()
   })
 

@@ -3,9 +3,10 @@ import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { AUTHED_STATE, SESSION_USER } from '../../test/payloads'
 import { clearXsrfCookie, envelopeOk, jsonResponse, stubFetch } from '../../test/http-stub'
+import { AUTHED_STATE, SESSION_USER } from '../../test/payloads'
 import { renderPage } from '../../test/ui'
+
 import { LoginPage } from './Login'
 
 /**

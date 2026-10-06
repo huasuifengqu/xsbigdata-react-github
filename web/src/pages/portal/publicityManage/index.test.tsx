@@ -1,13 +1,12 @@
+import { toast } from '@/stores/toast'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { toast } from '@/stores/toast'
-
-import { PortalPublicityPage } from './index'
-
 import { muteUnhandledRejection } from '../../../test/processGuard'
 import { renderPage } from '../../../test/ui'
+
+import { PortalPublicityPage } from './index'
 
 // toggle 失败臂会触发页面 `void mutateAsync()` 的逃逸 rejection(见 processGuard 说明)
 muteUnhandledRejection()

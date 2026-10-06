@@ -1,10 +1,10 @@
 import { screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { IndustryScreen } from './IndustryScreen'
-
 import { renderScreenPage } from '../../test/screen'
 import { screenMocks, stubScreenDefaults } from '../../test/screenMock'
+
+import { IndustryScreen } from './IndustryScreen'
 
 /**
  * 产业大屏主页冒烟(mock 数据挂载不抛 + 关键读数出现在 DOM):

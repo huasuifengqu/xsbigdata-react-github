@@ -25,6 +25,7 @@ import {
 import type { MenuProps } from 'antd'
 import { useEffect, useState } from 'react'
 import { Outlet, useNavigate } from 'react-router'
+
 import { devicesApi } from '../api/devices'
 import {
   onAlertPush,
@@ -33,8 +34,8 @@ import {
   startAlertHub,
   stopAlertHub,
 } from '../api/signalr'
-import { MenuList } from '../components/MenuList'
 import { ChangePasswordDialog } from '../components/ChangePasswordDialog'
+import { MenuList } from '../components/MenuList'
 import { useAuthActions } from '../hooks/useAuthActions'
 import { useAuthStore } from '../stores/auth'
 import { useThemeStore } from '../stores/theme'

@@ -2,9 +2,9 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { VarietyPage } from './index'
-
 import { renderPage } from '../../../test/ui'
+
+import { VarietyPage } from './index'
 
 /**
  * 品种管理页(双页签)直测:

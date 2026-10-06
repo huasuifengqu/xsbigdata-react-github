@@ -2,9 +2,9 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { UserListPage } from './index'
-
 import { renderPage } from '../../../test/ui'
+
+import { UserListPage } from './index'
 
 /**
  * 用户管理页直测:新增/编辑载荷与校验、删除确认、重置密码弹窗(密码规则)、

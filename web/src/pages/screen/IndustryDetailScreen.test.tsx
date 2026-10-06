@@ -1,12 +1,12 @@
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactElement } from 'react'
-
-import { IndustryDetailScreen } from './IndustryDetailScreen'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { renderScreenPage } from '../../test/screen'
 import { stubScreenDefaults } from '../../test/screenMock'
+
+import { IndustryDetailScreen } from './IndustryDetailScreen'
 
 /**
  * 产业详情大屏冒烟(mock 数据挂载不抛 + 关键读数出现在 DOM):

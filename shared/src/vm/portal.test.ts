@@ -43,8 +43,8 @@ describe('supplyRowActions(状态 × 动作全组合)', () => {
 
 // ---- hooks 部分(useSupplyList / useSupplyRowActions):renderHook + QueryClient 接线 ----
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement, type ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 
 import { useSupplyList, useSupplyRowActions } from './portal'
@@ -64,10 +64,12 @@ describe('useSupplyList', () => {
     expect(list).toHaveBeenCalledWith({ page: 1, pageSize: 12 }, expect.anything())
 
     act(() => result.current.commit({ category: 'Land' }))
-    await waitFor(() => expect(list).toHaveBeenLastCalledWith(
-      { page: 1, pageSize: 12, category: 'Land' },
-      expect.anything(),
-    ))
+    await waitFor(() =>
+      expect(list).toHaveBeenLastCalledWith(
+        { page: 1, pageSize: 12, category: 'Land' },
+        expect.anything(),
+      ),
+    )
   })
 })
 
@@ -84,8 +86,15 @@ describe('useSupplyRowActions', () => {
     const { result } = renderHook(() => useSupplyRowActions(api), {
       wrapper: ({ children }: { children: ReactNode }) => withClient(children),
     })
-    act(() => result.current.save.mutate({ body: { category: 'Land', title: 't', content: 'c', contactPhone: '1' }, key: 'k-1' }))
-    await waitFor(() => expect(api.publish).toHaveBeenCalledWith(expect.objectContaining({ title: 't' }), 'k-1'))
+    act(() =>
+      result.current.save.mutate({
+        body: { category: 'Land', title: 't', content: 'c', contactPhone: '1' },
+        key: 'k-1',
+      }),
+    )
+    await waitFor(() =>
+      expect(api.publish).toHaveBeenCalledWith(expect.objectContaining({ title: 't' }), 'k-1'),
+    )
   })
 
   it('save 带 editId 走 update(PUT 天然幂等,不带键)', async () => {
@@ -93,8 +102,16 @@ describe('useSupplyRowActions', () => {
     const { result } = renderHook(() => useSupplyRowActions(api), {
       wrapper: ({ children }: { children: ReactNode }) => withClient(children),
     })
-    act(() => result.current.save.mutate({ body: { category: 'Land', title: 't2', content: 'c', contactPhone: '1' }, key: 'k-2', editId: 7 }))
-    await waitFor(() => expect(api.update).toHaveBeenCalledWith(7, expect.objectContaining({ title: 't2' })))
+    act(() =>
+      result.current.save.mutate({
+        body: { category: 'Land', title: 't2', content: 'c', contactPhone: '1' },
+        key: 'k-2',
+        editId: 7,
+      }),
+    )
+    await waitFor(() =>
+      expect(api.update).toHaveBeenCalledWith(7, expect.objectContaining({ title: 't2' })),
+    )
     expect(api.publish).not.toHaveBeenCalled()
   })
 

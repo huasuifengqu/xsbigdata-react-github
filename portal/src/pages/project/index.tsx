@@ -439,11 +439,7 @@ export function MyProjectView() {
                     {formatDate(a.createTime)}
                   </Typography.Text>
                   {a.status === 'Pending' && (
-                    <Button
-                      size="small"
-                      color="orange"
-                      onClick={() => setWithdrawTarget(a)}
-                    >
+                    <Button size="small" color="orange" onClick={() => setWithdrawTarget(a)}>
                       撤回
                     </Button>
                   )}

@@ -15,7 +15,9 @@ describe('portalKeys 层级契约', () => {
 
   it('文章列表族:slug 与分页维度入键(首页精选与栏目列表不互染)', () => {
     expect(portalKeys.articles.list('rice', 1, 8)).toEqual(['portal', 'articles', 'rice', 1, 8])
-    expect(portalKeys.articles.list('rice', 1, 15)).not.toEqual(portalKeys.articles.list('rice', 1, 8))
+    expect(portalKeys.articles.list('rice', 1, 15)).not.toEqual(
+      portalKeys.articles.list('rice', 1, 8),
+    )
   })
 
   it('供需:列表分类入键、详情独立命名空间', () => {
@@ -28,7 +30,12 @@ describe('portalKeys 层级契约', () => {
     expect(portalKeys.mySupply.all).toEqual(['portal', 'my-supply'])
     expect(portalKeys.mySupply.list(2)).toEqual(['portal', 'my-supply', 'list', 2])
     expect(portalKeys.mySupply.detail(3)).toEqual(['portal', 'my-supply', 'detail', 3])
-    expect(portalKeys.mySupply.detail(undefined)).toEqual(['portal', 'my-supply', 'detail', undefined])
+    expect(portalKeys.mySupply.detail(undefined)).toEqual([
+      'portal',
+      'my-supply',
+      'detail',
+      undefined,
+    ])
   })
 
   it('项目申报:首页 scope 分档为两个离散键', () => {

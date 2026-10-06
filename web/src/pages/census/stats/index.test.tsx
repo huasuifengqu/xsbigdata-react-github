@@ -2,10 +2,10 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { StatsPage } from './index'
-
 import { muteUnhandledRejection } from '../../../test/processGuard'
 import { renderPage } from '../../../test/ui'
+
+import { StatsPage } from './index'
 
 // 保存失败臂会触发页面 `void mutateAsync()` 的逃逸 rejection(见 processGuard 说明)
 muteUnhandledRejection()

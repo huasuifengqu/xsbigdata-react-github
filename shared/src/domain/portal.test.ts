@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { PortalProjectItemStatusValues, PortalSupplyCategoryValues, PortalSupplyStatusValues } from '../api/contracts/enums'
+import {
+  PortalProjectItemStatusValues,
+  PortalSupplyCategoryValues,
+  PortalSupplyStatusValues,
+} from '../api/contracts/enums'
 import { APPLY_STATUS_META, SUPPLY_CATEGORY_LABELS, SUPPLY_STATUS_META } from './portal'
 
 /**
@@ -9,7 +13,9 @@ import { APPLY_STATUS_META, SUPPLY_CATEGORY_LABELS, SUPPLY_STATUS_META } from '.
  */
 describe('SUPPLY_CATEGORY_LABELS', () => {
   it('与生成枚举键数对拍且键完全一致', () => {
-    expect(Object.keys(SUPPLY_CATEGORY_LABELS).sort()).toEqual([...PortalSupplyCategoryValues].sort())
+    expect(Object.keys(SUPPLY_CATEGORY_LABELS).sort()).toEqual(
+      [...PortalSupplyCategoryValues].sort(),
+    )
   })
 
   it('每档都有非空文案', () => {

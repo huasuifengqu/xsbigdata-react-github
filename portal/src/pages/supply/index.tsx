@@ -589,9 +589,7 @@ export function MySupplyView() {
       confirm.kind === 'remove'
         ? remove.mutateAsync(confirm.id).then(() => toast.success('已删除'))
         : withdraw.mutateAsync(confirm.id).then(() => toast.success('已撤销'))
-    void run
-      .catch((e) => toast.error(apiErrorMessage(e)))
-      .finally(() => setConfirm(null))
+    void run.catch((e) => toast.error(apiErrorMessage(e))).finally(() => setConfirm(null))
   }
 
   return (
