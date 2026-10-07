@@ -2360,6 +2360,7 @@ export interface components {
         readonly TwoFactorConfirmRequest: {
             readonly setupTicket?: string;
             readonly code?: string;
+            readonly password?: string;
         };
         readonly TwoFactorConfirmResult: {
             readonly recoveryCodes: readonly string[];
