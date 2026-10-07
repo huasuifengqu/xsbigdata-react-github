@@ -86,12 +86,11 @@ public static class ServiceRegistration
 
         // 审查 M-3:AllowedHosts 为 * 时 HostFiltering 不设防(Host 头攻击面:缓存投毒、链接构造)。
         // 生产环境禁止以 * 运行:直接启动失败,由运维写入实际访问主机名/IP 清单;本地开发(Development)不受影响;
-        // 契约生成模式(构建期工具拉起,环境恒非 Development)不对外服务,一并豁免
-        if (!isContractGen && !builder.Environment.IsDevelopment() && builder.Configuration["AllowedHosts"] is null or "*")
-        {
-            throw new InvalidOperationException(
-                "AllowedHosts 未显式配置:请在 appsettings.json 写入实际访问主机名/IP 清单(分号分隔,如 \"localhost;127.0.0.1;192.168.1.10\")");
-        }
+        // 契约生成模式(构建期工具拉起,环境恒非 Development)不对外服务,一并豁免。
+        // 安全审查 L-1(2026-10-07):防呆自 null/* 扩为含"生产模板中文占位符"——主机名/IP 的
+        // 合法面就是 ASCII,含非 ASCII 字符即视为照抄模板占位符(能过校验却拒答所有真实 Host,
+        // 自造不可用)。判定收敛在 EnsureAllowedHostsUsable 一处(internal 供测试直读,同 AltchaGuard 先例)
+        EnsureAllowedHostsUsable(builder.Configuration["AllowedHosts"], isContractGen, builder.Environment.IsDevelopment());
 
         // 反向代理后:不采纳 X-Forwarded-* 的话 Request.Scheme 恒为 http,
         // 既会让 HTTPS 跳转死循环,也会让审计拿不到真实客户端 IP(补充报告 B5)
@@ -457,6 +456,35 @@ public static class ServiceRegistration
             .ValidateOnStart();
 
         return new ServiceRegistrationContext(isContractGen, authOptions, isSuperuserConnectionString, plaintextKeyWarningDir);
+    }
+
+    /// <summary>
+    /// AllowedHosts 生产防呆(审查 M-3 + 安全审查 L-1,2026-10-07):生产环境(非契约生成模式、
+    /// 非 Development)下拒绝 null(未配置)、"*"(HostFiltering 不设防)与含非 ASCII 字符的值——
+    /// 最后一种即照抄生产模板中文占位符的形态,HostFiltering 按它比对会拒答所有真实 Host,
+    /// 服务"活着却全站不可访问"。命中即启动失败,提示运维换成真实主机名/IP 清单。
+    /// internal 供测试直读断言(同 AltchaGuard 先例,InternalsVisibleTo 已授予测试工程)。
+    /// </summary>
+    internal static void EnsureAllowedHostsUsable(string? allowedHosts, bool isContractGen, bool isDevelopment)
+    {
+        if (isContractGen || isDevelopment)
+        {
+            return; // 契约生成模式不对外服务;本地开发不受生产防呆约束
+        }
+
+        if (allowedHosts is null or "*")
+        {
+            throw new InvalidOperationException(
+                "AllowedHosts 未显式配置:请在 appsettings.json 写入实际访问主机名/IP 清单(分号分隔,如 \"localhost;127.0.0.1;192.168.1.10\")");
+        }
+
+        if (allowedHosts.Length > 0 && allowedHosts.Any(c => !char.IsAscii(c)))
+        {
+            throw new InvalidOperationException(
+                $"AllowedHosts 仍是模板中文占位符(含非 ASCII 字符):\"{allowedHosts}\"——"
+                + "该值会拒答所有真实 Host 导致站点不可访问。"
+                + "请替换为实际访问主机名/IP 清单(分号分隔,仅限 ASCII 字母/数字/点/连字符)。");
+        }
     }
 }
 

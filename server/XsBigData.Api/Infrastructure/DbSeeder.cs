@@ -25,6 +25,17 @@ public sealed class DbSeeder
 
     private const int SeedAdvisoryLockKey = 1;
 
+    // 安全审查 H-1(2026-10-07):已随公开仓库泄露的示例/测试 bootstrap 口令——
+    // 字面量拒绝清单与同族前缀(模板示例值与测试夹具值同根,前缀按大小写不敏感整族拒绝),
+    // 判定逻辑收敛在 EnsureNotSamplePassword 一处
+    private static readonly string[] PublishedSamplePasswords =
+    [
+        "Harvest#Example2026", // appsettings.Production.json.example 旧模板示例值
+        "Harvest#Xishan2026",  // 集成测试夹具(ServerFixture.AdminPassword)旧值
+    ];
+
+    private const string PublishedSamplePasswordPrefix = "harvest#";
+
     /// <param name="applyMigrations">
     /// 补充报告 A3:设为 false 时跳过 <see cref="MigrateAsync"/>,由运维在发布窗口内脱机执行迁移,
     /// 让运行期数据库账号不必具备 DDL 权限。注意:迁移未执行时种子查询会失败,属预期 fail-fast。
@@ -320,13 +331,10 @@ public sealed class DbSeeder
         // 给已部署环境一条"配置注入即完成首设"的出路(而不必手工进设置页)
         var bootstrapPassword = services.GetRequiredService<IConfiguration>()["XsBigData:BootstrapAdminPassword"];
         // 2026-09-28 攻击面审查 B4:照抄模板占位符等于把 admin 密码设为公开仓库里可见的提示文本;
-        // 此前仅模板注释警示,漏改即静默落库——这里 fail-fast 把配置错误挡在启动期
-        if (bootstrapPassword is not null && bootstrapPassword.Contains("REPLACE_ME", StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException(
-                "XsBigData:BootstrapAdminPassword 仍是模板占位符:请整串替换为强密码后重启"
-                + "(照抄占位符等于把 admin 口令设为公开可见的字符串)。");
-        }
+        // 此前仅模板注释警示,漏改即静默落库——这里 fail-fast 把配置错误挡在启动期。
+        // 安全审查 H-1(2026-10-07):拦截面自 REPLACE_ME 占位符扩为"已公开示例口令"整体防呆
+        //(模板示例值/测试夹具值及同族前缀),判定收敛在 EnsureNotSamplePassword 一处
+        EnsureNotSamplePassword(bootstrapPassword);
 
         // bootstrap 密码不满足口令强度策略仅告警不 fail-fast:升级场景 fail-fast 会钉死自动部署,
         // 弱口令风险由告警提示操作者尽快经自助改密更换(密码本体照常落库可用)
@@ -423,6 +431,34 @@ public sealed class DbSeeder
         await SeedPortalAsync(db, cancellationToken);
         // 产业字典默认值种子(审查 2026-09-08 A-12:原在读取路径落库,并发首击双插主键冲突,移到启动期幂等完成)
         await SeedIndustryDictionaryAsync(db, cancellationToken);
+    }
+
+    /// <summary>
+    /// bootstrap 口令防呆(安全审查 H-1,2026-10-07):拒绝一切"已随公开仓库泄露"的示例口令——
+    /// REPLACE_ME 占位符、模板示例值(Harvest#Example2026)、测试夹具值(Harvest#Xishan2026)
+    /// 及大小写变体的 harvest# 前缀同族口令。仓库公开在 GitHub,运维照抄模板/测试值漏改时,
+    /// 该值会静默落库为 admin 密码:这里启动即失败,不留"漏改即生效"的口子。
+    /// internal 供测试直读断言(同 AltchaGuard 先例,InternalsVisibleTo 已授予测试工程)。
+    /// </summary>
+    internal static void EnsureNotSamplePassword(string? bootstrapPassword)
+    {
+        if (bootstrapPassword is null)
+        {
+            return; // 未配置走"无密码 admin + 首设"工作流,生产另有 H-7 fail-fast 兜底
+        }
+
+        var isPublishedSample = bootstrapPassword.Contains("REPLACE_ME", StringComparison.Ordinal)
+            || PublishedSamplePasswords.Any(p => p == bootstrapPassword) // string == 即序数比较
+            || bootstrapPassword.StartsWith(PublishedSamplePasswordPrefix, StringComparison.OrdinalIgnoreCase);
+        if (!isPublishedSample)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException(
+            "XsBigData:BootstrapAdminPassword 是模板/测试的示例口令(REPLACE_ME 占位符或 harvest# 前缀家族,"
+            + "如 Harvest#Example2026/Harvest#Xishan2026):示例口令已随公开仓库泄露,禁止照抄,"
+            + "照抄等于把 admin 密码设为公开可见的字符串,请整串替换为自拟强密码后重启。");
     }
 
     /// <summary>产业字典默认值种子(幂等;已有配置不覆盖,管理员后续改 system_settings 即可)。</summary>

@@ -18,8 +18,9 @@ namespace XsBigData.Api.Tests;
 public sealed class ServerFixture : IAsyncLifetime
 {
     /// <summary>满足 PasswordPolicy 的 bootstrap 管理员口令(15 位四类字符,不在词表、
-    /// 不含登录账号、无 ≥4 连重复/顺序串;改密类用例的新口令见 <see cref="RotatedPassword"/>)。</summary>
-    public const string AdminPassword = "Harvest#Xishan2026";
+    /// 不含登录账号、无 ≥4 连重复/顺序串;安全审查 H-1 后不得用 harvest# 前缀家族——
+    /// DbSeeder 防呆会把公开示例/测试同族口令在启动期拦下。改密类用例的新口令见 <see cref="RotatedPassword"/>)。</summary>
+    public const string AdminPassword = "Windsor$Mill2026x";
 
     /// <summary>改密/重置场景的新口令样本(与 AdminPassword 同规互异,覆盖「不得与旧密码相同」分支)。</summary>
     public const string RotatedPassword = "Orchard#Plough2026";

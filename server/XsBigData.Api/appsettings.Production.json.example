@@ -24,6 +24,14 @@
     "KnownNetworks": [],
     "AllowNoProxy": false
   },
+  "Kestrel": {
+    "Limits": {
+      // 安全审查 L-13(2026-10-07):MaxConcurrentConnections 默认不限制(无上限)。
+      // 经反代部署时维持默认即可(由反代层限流);无代理直连暴露时必须按负载显式配置,
+      // 参考值 2000,超限连接排队直至丢弃,防慢速连接耗尽资源——按实际压测调优后填入。
+      "MaxConcurrentConnections": 2000
+    }
+  },
   "Authentication": {
     "CookieSecure": "Always",
     "RequireHttps": true,
@@ -34,7 +42,9 @@
     // (DbSeeder fail-fast——旧模板注释宣称的兜底此前并不存在,现已真实落地)。
     // 口令策略(密码方案批次 2,2026-10-07):≥15 位且大写/小写/数字/特殊字符四类各至少
     // 1 个,仅限 ASCII 可见字符(32-126,拒汉字/全角);不满足时 DbSeeder 仅告警不阻断启动,
-    // 但弱口令等于把 admin 暴露在公网——务必整串替换为强密码,照抄示例值同样等于公开密码
-    "BootstrapAdminPassword": "Harvest#Example2026"
+    // 但弱口令等于把 admin 暴露在公网——务必整串替换为自拟强密码。
+    // 安全审查 H-1(2026-10-07):占位符以 REPLACE_ME 开头,连同旧示例值/测试值同族的
+    // harvest# 前缀口令都会被 DbSeeder 启动期 fail-fast 拦下——照抄示例不再可能静默生效
+    "BootstrapAdminPassword": "REPLACE_ME_StrongPassword_15chars+"
   }
 }
