@@ -1,8 +1,8 @@
+import { useGuardRedirect } from '@shared/hooks/useGuardRedirect'
 import { loginSearchSchema } from '@shared/schema/search'
 import { createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
 
 import { PERMS } from '../api/perms'
-import { useGuardRedirect } from '../hooks/useGuardRedirect'
 import { MainLayout } from '../layouts/MainLayout'
 import { ScreenLayout, ScreenTheme } from '../pages/screen/ScreenLayout'
 
@@ -425,7 +425,9 @@ export const routeTree = rootRoute.addChildren([
   ]),
 ])
 
-export const router = createRouter({ routeTree })
+// M-P3:hover/focus 等意图信号即预载目标路由 chunk(页面全部 lazy 分包),
+// 点进菜单前已完成加载,转场零等待;不选 'render'(挂载才载会闪白)/'viewport'(过度预载)
+export const router = createRouter({ routeTree, defaultPreload: 'intent' })
 
 // 全局类型注册(声明合并):接线日后本文件是路由字面量类型的唯一出处
 declare module '@tanstack/react-router' {

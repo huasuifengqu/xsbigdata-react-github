@@ -1,8 +1,11 @@
 /**
  * 产业子页农田图层(老 9927 GroundOverlay 复刻)的类型与纯函数:
- * farmland-config 响应形态、GeoJSON 田块边界 → ECharts lines 数据、边界文件拉取解析。
- * 只依赖原生 fetch,不引第三方地理库(保持 SPA 轻加载)。
+ * farmland-config 响应形态、GeoJSON 田块边界 → ECharts lines 数据、边界文件拉取解析,
+ * 以及管理端贴图标定页的视野适配数学与 option 构建(原 FarmlandCalibratePage 内联逻辑下沉)。
+ * 只依赖原生 fetch,不引第三方地理库(保持 SPA 轻加载);echarts 仅类型引用,零运行时依赖。
  */
+
+import type { EChartsOptionLike, EChartsSeriesLike } from './echartsTypes'
 
 /** ECharts lines 系列的一条折线(田块边界环,geo 坐标)。 */
 export interface BlockLine {
@@ -139,9 +142,10 @@ export function farmlandViewCenter(
   return [(swLng + neLng) / 2, neLat - farmlandImageLatSpan(bounds, img) / 2]
 }
 
-/** 视野标定所需的最小图表能力(结构化最小面,解耦 ECharts 版本类型差异)。 */
+/** 视野标定/预览所需的最小图表能力(结构化最小面,解耦 ECharts 版本类型差异)。 */
 export interface FarmlandFitChart {
-  setOption: (option: { geo?: Record<string, unknown> }) => unknown
+  /** 接收 geo/graphic/series 增量分片(真实 ECharts 实例方法双变兼容,见 echartsTypes.ts)。 */
+  setOption: (option: Record<string, unknown>) => unknown
   convertToPixel: (finder: { geoIndex: number }, value: [number, number]) => unknown
 }
 
@@ -217,6 +221,188 @@ export function farmlandOverlayRect(
 export interface PointLike {
   lng: number
   lat: number
+}
+
+/**
+ * ============ 贴图标定页(管理端)纯函数区 ============
+ * 原 FarmlandCalibratePage 内联的换算与 option 构建,逐字段搬运(零行为变化):
+ * 页面只剩"取数 + 状态 + setOption 编排",数值行为由 lib/farmland.test.ts 钉住。
+ */
+
+/** 标定页底图 URL 约定端点(产业即 settings 键 farmland.{产业}.bounds 的产业)。 */
+export function farmlandImageUrl(industry: string): string {
+  return `/api/industry-screen/farmland-image/${encodeURIComponent(industry)}`
+}
+
+/** 标定页四角数字输入的形态(InputNumber 未填即 null,提交前校验完整性)。 */
+export interface FarmlandCornerInput {
+  swLng: number | null
+  swLat: number | null
+  neLng: number | null
+  neLat: number | null
+}
+
+/** 四角输入 → 完整 bounds 元组;任一角缺失或非有限数返回 null(调用方就地警示/早退)。 */
+export function boundsFromCorners(
+  corners: FarmlandCornerInput,
+): [number, number, number, number] | null {
+  const values = [corners.swLng, corners.swLat, corners.neLng, corners.neLat]
+  if (values.some((v) => v === null || !Number.isFinite(v))) return null
+  return values as [number, number, number, number]
+}
+
+/** 标定锚点(坐标 + 图上展示名;节点与摄像机通用)。 */
+export type CalibrateAnchor = PointLike & { name: string }
+
+/** 锚点清单里的摄像机最小形态(map-points 行型的结构化视图)。 */
+export interface CalibratePointInput {
+  name: string
+  lng: number
+  lat: number
+  category?: string | null
+}
+
+/** map-points → 摄像机锚点清单(只取 camera 类别的名称/经纬度)。 */
+export function camerasFromPoints(points: readonly CalibratePointInput[]): CalibrateAnchor[] {
+  return points
+    .filter((p) => p.category === 'camera')
+    .map(({ name, lng, lat }) => ({ name, lng, lat }))
+}
+
+/** 标定预览的 geo 基座(xishan 地图;参数与产业子页 farmlandGeoOption 的管理端口径对应)。 */
+export function calibrateBaseOption(): EChartsOptionLike {
+  return {
+    geo: {
+      map: 'xishan',
+      roam: false,
+      layoutCenter: ['50%', '50%'],
+      layoutSize: '85%',
+      aspectScale: 0.851,
+      itemStyle: { areaColor: '#0c2b2f', borderColor: '#1f5e63' },
+    },
+    series: [],
+  }
+}
+
+/** 贴图 graphic 元素(ECharts graphic 组件的最小面;id 固定便于同帧覆盖更新)。 */
+export interface CalibrateImageGraphic {
+  id: string
+  type: 'image'
+  left: number
+  top: number
+  z: number
+  silent: boolean
+  style: { image: string; width: number; height: number }
+}
+
+/** 贴图像素矩形 → graphic 图片元素(西/北缘对齐、保比例,矩形已由 farmlandOverlayRect 算好)。 */
+export function calibrateImageGraphic(rect: FarmlandRect, image: string): CalibrateImageGraphic {
+  return {
+    id: 'calibrate-image',
+    type: 'image',
+    left: rect.left,
+    top: rect.top,
+    z: 2,
+    silent: true,
+    style: { image, width: rect.width, height: rect.height },
+  }
+}
+
+/** 标定锚点的样式常量(青点=节点、黄三角=摄像机;横让 = 半个青点图标宽)。 */
+const ANCHOR_HALF_WIDTH = 12
+const NODE_COLOR = '#39d0a4'
+const NODE_LABEL_COLOR = '#9fe8d4'
+const CAMERA_COLOR = '#ffd76e'
+
+/** 锚点双 series:节点青点 + 摄像机黄三角,重合同杆安装的点位对称横让(pointIconOffsets)。 */
+export function calibrateAnchorSeries(
+  nodes: readonly CalibrateAnchor[],
+  cameras: readonly CalibrateAnchor[],
+): EChartsSeriesLike[] {
+  const { nodeOffsets, cameraOffsets } = pointIconOffsets(nodes, cameras, ANCHOR_HALF_WIDTH, 0)
+  return [
+    {
+      type: 'scatter',
+      coordinateSystem: 'geo',
+      data: nodes.map((n, i) => ({
+        name: n.name,
+        value: [n.lng, n.lat],
+        symbolOffset: nodeOffsets[i],
+      })),
+      symbolSize: 12,
+      itemStyle: { color: NODE_COLOR },
+      label: {
+        show: true,
+        position: 'right',
+        fontSize: 10,
+        color: NODE_LABEL_COLOR,
+        formatter: '{b}',
+      },
+    },
+    {
+      type: 'scatter',
+      coordinateSystem: 'geo',
+      data: cameras.map((c, i) => ({
+        name: c.name,
+        value: [c.lng, c.lat],
+        symbolOffset: cameraOffsets[i],
+      })),
+      symbol: 'triangle',
+      symbolSize: 10,
+      itemStyle: { color: CAMERA_COLOR },
+      label: {
+        show: true,
+        position: 'bottom',
+        fontSize: 10,
+        color: CAMERA_COLOR,
+        formatter: '{b}',
+      },
+    },
+  ]
+}
+
+/** 标定预览一步到位的输入(页面只负责把状态搬进来)。 */
+export interface CalibratePreviewInput {
+  /** 四角完整 bounds(已过 boundsFromCorners 校验)。 */
+  bounds: [number, number, number, number]
+  /** 当前产业底图 URL(null = 无底图,不画贴图)。 */
+  imageUrl: string | null
+  imgSize: FarmlandImgSize | null
+  nodes: readonly CalibrateAnchor[]
+  cameras: readonly CalibrateAnchor[]
+  /** 图表容器宽(基准像素宽度换算的分子)。 */
+  containerWidth: number
+  fitWidthRatio: number
+}
+
+/**
+ * 标定预览三步(与原页面 refreshPreview 逐句等价):
+ * 1) 视野标定(fitFarmlandViewOption 两趟绝对换算)→ geo zoom/center;
+ * 2) bounds 投影 → 贴图像素矩形 → graphic 贴图(保比例);
+ * 3) 锚点双 series(节点/摄像机,重合避让)。
+ * 任一步前置不满足即保持现状早退,后续步骤不执行。
+ */
+export function applyCalibratePreview(chart: FarmlandFitChart, input: CalibratePreviewInput): void {
+  const fit = fitFarmlandViewOption(
+    chart,
+    input.bounds,
+    input.containerWidth,
+    input.fitWidthRatio,
+    input.imgSize,
+  )
+  if (!fit) return
+  chart.setOption({ geo: { zoom: fit.zoom, center: fit.center } })
+  if (input.imageUrl) {
+    const sw = chart.convertToPixel({ geoIndex: 0 }, [input.bounds[0], input.bounds[1]])
+    const ne = chart.convertToPixel({ geoIndex: 0 }, [input.bounds[2], input.bounds[3]])
+    if (isCoordPair(sw) && isCoordPair(ne)) {
+      const rect = farmlandOverlayRect(sw, ne, input.imgSize)
+      if (rect) {
+        chart.setOption({ graphic: [calibrateImageGraphic(rect, input.imageUrl)] })
+      }
+    }
+  }
+  chart.setOption({ series: calibrateAnchorSeries(input.nodes, input.cameras) })
 }
 
 /**

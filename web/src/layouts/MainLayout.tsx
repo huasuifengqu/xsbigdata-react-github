@@ -26,7 +26,7 @@ import {
 } from 'antd'
 import type { MenuProps } from 'antd'
 
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 
 import { devicesApi } from '../api/devices'
 import {
@@ -36,19 +36,32 @@ import {
   startAlertHub,
   stopAlertHub,
 } from '../api/signalr'
-import { ChangePasswordDialog } from '../components/ChangePasswordDialog'
 import { MenuList } from '../components/MenuList'
-import { TwoFactorDialog } from '../components/TwoFactorDialog'
 import { useAuthActions } from '../hooks/useAuthActions'
 import { useAuthStore } from '../stores/auth'
 import { useThemeStore } from '../stores/theme'
 import { toast } from '../stores/toast'
+
+// 登录后才用的自助弹窗(M-P1):按需分包,未登录首访不再为它们付包体;
+// 两弹窗关闭时均自清状态,open 时才条件挂载(lazy 首次渲染才拉 chunk),语义与常驻等价
+const ChangePasswordDialog = lazy(() =>
+  import('../components/ChangePasswordDialog').then((m) => ({ default: m.ChangePasswordDialog })),
+)
+const TwoFactorDialog = lazy(() =>
+  import('../components/TwoFactorDialog').then((m) => ({ default: m.TwoFactorDialog })),
+)
+
+/** 告警 toast 节流窗(L-p4):首条必现;窗口内重复告警只涨角标不重弹,
+ * 防 SignalR 断线重连补发窗口连弹刷屏。 */
+const ALERT_TOAST_THROTTLE_MS = 30_000
 
 /** 告警铃铛:有 alertEvent:list 权限才建连订阅;未读数角标,新告警 toast 提示。 */
 function AlertBell() {
   const hasPermission = useAuthStore((s) => s.hasPermission)
   const enabled = hasPermission('alertEvent:list')
   const [unread, setUnread] = useState<number | null>(null)
+  // 上次告警 toast 时刻(节流基准;effect 事件回调里读写,非渲染期改 ref)
+  const lastToastAtRef = useRef(0)
   const queryClient = useQueryClient()
   const navigate = useNavigate()
 
@@ -67,7 +80,12 @@ function AlertBell() {
       .catch(() => {})
     const offPush = onAlertPush(() => {
       setUnread((n) => (n ?? 0) + 1)
-      toast.warning('收到新告警,请及时处理')
+      // 同文案告警 N 秒内合并(首条必现):角标照常累加,仅 toast 去重
+      const now = Date.now()
+      if (now - lastToastAtRef.current >= ALERT_TOAST_THROTTLE_MS) {
+        lastToastAtRef.current = now
+        toast.warning('收到新告警,请及时处理')
+      }
     })
     const offUnread = onUnreadChanged((count) => {
       if (count < 0) {
@@ -278,8 +296,17 @@ export function MainLayout() {
         </Layout.Content>
       </Layout>
 
-      <ChangePasswordDialog open={pwdOpen} onClose={() => setPwdOpen(false)} />
-      <TwoFactorDialog open={twoFactorOpen} onClose={() => setTwoFactorOpen(false)} />
+      {/* open 时才挂载:chunk 首次拉取发生在用户真正点开弹窗那一刻(fallback null,弹窗无占位需求) */}
+      {pwdOpen && (
+        <Suspense fallback={null}>
+          <ChangePasswordDialog open onClose={() => setPwdOpen(false)} />
+        </Suspense>
+      )}
+      {twoFactorOpen && (
+        <Suspense fallback={null}>
+          <TwoFactorDialog open onClose={() => setTwoFactorOpen(false)} />
+        </Suspense>
+      )}
     </Layout>
   )
 }

@@ -7,6 +7,16 @@ function validateUrl(url: string): string | null {
   if (!trimmed) return '该摄像机未配置拉流地址,请在摄像机管理中补充'
   if (trimmed.startsWith('rtsp')) return 'NVR 直连流(rtsp)需海康控件环境,暂不支持网页播放'
   if (!trimmed.includes('.m3u8')) return '仅支持 HLS(m3u8)拉流地址'
+  // 审查修复 L-s1:协议白名单只放行 http/https(对齐 lib/tmap.ts 的协议校验口径),
+  // 防 javascript:/data: 等异常 scheme 经摄像机配置进 video src;相对路径/裸串一并拒绝
+  try {
+    const protocol = new URL(trimmed).protocol
+    if (protocol !== 'http:' && protocol !== 'https:') {
+      return '拉流地址仅支持 http/https 协议,请检查摄像机配置'
+    }
+  } catch {
+    return '拉流地址仅支持 http/https 协议,请检查摄像机配置'
+  }
   return null
 }
 

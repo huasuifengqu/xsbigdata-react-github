@@ -113,7 +113,13 @@ export function AuditListPage() {
       </Flex>
 
       {list.isError ? (
-        <Alert type="error" title={(list.error as Error)?.message ?? '加载失败'} />
+        // L-t3:instanceof 收窄取代 as Error 断言(与 CrudListPage 加载错误臂同口径)
+        <Alert
+          type="error"
+          title={
+            list.error instanceof Error && list.error.message ? list.error.message : '加载失败'
+          }
+        />
       ) : (
         <PagedTable<AuditRow>
           rows={list.rows}

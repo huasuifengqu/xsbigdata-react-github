@@ -137,7 +137,12 @@ export function TwoFactorDialog({ open, onClose }: { open: boolean; onClose: () 
   const setupExpired = setup !== null && setupAt > 0 && setupTicketExpired(setupAt, nowTick)
 
   // 打开且状态确认未启用后铸一次绑定会话(不挂动画回调:afterOpenChange 要等过渡终值,
-  // 慢且在测试环境不触发);已启用不铸——不给重绑闸白撞的机会
+  // 慢且在测试环境不触发);已启用不铸——不给重绑闸白撞的机会。
+  // 审查修复 M-R1:依赖取解构出的 beginSetup(= beginMutation.mutate,v5 经 useCallback
+  // 固化的稳定引用)而非 mutation result 对象——result 本体每次渲染都是新对象,进依赖只会
+  // 空转重跑;改后 effect 只随 open/enabled 真实翻转重跑。beginTried 守卫保留:与依赖稳定
+  // 性无关,防的是 dev StrictMode 下 effect 双调(同实例 ref 存活)造成的重复铸票请求。
+  const { mutate: beginSetup } = beginMutation
   const beginTried = useRef(false)
   useEffect(() => {
     if (!open) {
@@ -146,9 +151,9 @@ export function TwoFactorDialog({ open, onClose }: { open: boolean; onClose: () 
     }
     if (enabled === false && !beginTried.current) {
       beginTried.current = true
-      beginMutation.mutate()
+      beginSetup()
     }
-  }, [open, enabled, beginMutation])
+  }, [open, enabled, beginSetup])
 
   const close = () => {
     // 关闭即弃置一切在途状态:setupTicket/已输的码/恢复码不留到下一次打开

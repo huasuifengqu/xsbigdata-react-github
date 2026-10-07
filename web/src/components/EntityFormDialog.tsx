@@ -10,6 +10,7 @@ import {
   Typography,
   theme as antdTheme,
 } from 'antd'
+import { useId } from 'react'
 import type { ReactNode } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import type { Control, RegisterOptions } from 'react-hook-form'
@@ -285,6 +286,9 @@ export function EntityFormDialog({
     formState: { errors },
   } = useForm<FormValues>({ defaultValues: values })
   const { token } = antdTheme.useToken()
+  // 审查修复 M-R3:表单 id 由 useId 派生,替代硬编码 "entity-form"——
+  // 同页并存多个实例(如新增/编辑双弹窗)时提交按钮经 form 关联各自表单,不再串窗
+  const formId = useId()
 
   return (
     <Modal
@@ -298,13 +302,13 @@ export function EntityFormDialog({
         <Button key="cancel" onClick={onClose}>
           取消
         </Button>,
-        <Button key="save" type="primary" htmlType="submit" form="entity-form" loading={saving}>
+        <Button key="save" type="primary" htmlType="submit" form={formId} loading={saving}>
           {saveText}
         </Button>,
       ]}
     >
       <form
-        id="entity-form"
+        id={formId}
         noValidate
         onSubmit={handleSubmit((v) => onSave(v))}
         style={{ paddingTop: token.marginXXS }}

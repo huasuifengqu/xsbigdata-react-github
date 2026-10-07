@@ -557,8 +557,9 @@ function emitSchemaGuard(name, schemas) {
  * （utils/status 等）一律改从这里 re-export——后端加档时本文件随契约文档刷新，
  * 消费侧的 Record 穷尽映射表当场编译报错，枚举同步不再靠人记。
  * 与守卫面的关系：guards/*.guards.ts 的枚举谓词（isTaskType 等）和本文件的 Values 数组
- * 派生自同一份文档的同一条 enum，二者的一致性由 src/api/contracts/guards.test.ts
- * 的对拍用例（逐档过谓词）与夹具测试（src/test/fixture.test.ts）钉住。 */
+ * 派生自同一份文档的同一条 enum，一致性由生成单源本身保证；产物基线由
+ * scripts/gen-contracts.test.mjs 的夹具用例逐字节钉住，文档/产物漂移经
+ * npm run contracts:check 的新鲜度闸拦下。 */
 function buildEnumsModule(schemas) {
   const documented = Object.keys(schemas).filter((n) => schemas[n].enum)
   for (const name of Object.keys(ENUM_FALLBACKS)) {

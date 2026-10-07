@@ -1,10 +1,10 @@
 import { firstNavPath } from '@shared/api/types'
 import { LazySuspense, Splash } from '@shared/components/routePrimitives'
+import { useGuardRedirect } from '@shared/hooks/useGuardRedirect'
 import { Outlet, useLocation } from '@tanstack/react-router'
 import { useEffect, type ReactNode } from 'react'
 
 import { useAuthActions } from '../hooks/useAuthActions'
-import { useGuardRedirect } from '../hooks/useGuardRedirect'
 import { useAuthStore } from '../stores/auth'
 
 // Splash/LazySuspense/RouteError 实现单点在 @shared/components/routePrimitives(R5-2 收编)

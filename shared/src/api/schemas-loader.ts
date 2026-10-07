@@ -55,12 +55,24 @@ export function guardsOf<K extends GuardDomain>(domain: K): Promise<GuardsOf<K>>
   return p
 }
 
-/** 入口装配时预热:与首个 API 请求并行,不在响应路径上串行加一跳。 */
-export function preloadGuardChunks(): void {
-  void guardsOf('common')
-  void guardsOf('portal')
-  void guardsOf('portal-admin')
-  void guardsOf('screen')
+/** 未指明端时的兜底预热清单(历史四域口径):仅生成器/测试的兜底;双端入口一律显式传参。 */
+const DEFAULT_PRELOAD_DOMAINS: readonly GuardDomain[] = [
+  'common',
+  'portal',
+  'portal-admin',
+  'screen',
+]
+
+/**
+ * 入口装配时预热(分端,L-p1):与首个 API 请求并行,不在响应路径上串行加一跳。
+ * 预热域是端各自的常驻面——web 主入口 ['common','portal-admin','screen'](审核/大屏),
+ * 门户入口 ['common','portal'];不传参回落历史四域,仅为既有用例的兜底口径,
+ * 生产入口显式传参,避免把对端域的守卫 chunk 拉进自家首访字节(web 曾代拉 portal 1.4KB gzip)。
+ */
+export function preloadGuardChunks(
+  domains: readonly GuardDomain[] = DEFAULT_PRELOAD_DOMAINS,
+): void {
+  for (const domain of domains) void guardsOf(domain)
 }
 
 /** 守卫校核失败的标准错误:status=0(请求本身成功,不该重试)。

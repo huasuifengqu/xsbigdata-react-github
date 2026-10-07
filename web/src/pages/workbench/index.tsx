@@ -10,6 +10,8 @@ import { screenApi, type MonthCount } from '@/api/screen'
 
 import { useChart } from '@/hooks/useChart'
 
+import type { EChartsOptionLike } from '@/lib/echartsTypes'
+
 import { useAuthStore } from '@/stores/auth'
 
 import { baseKeys, plotKeys, wbKeys } from '@shared/api/queries'
@@ -184,7 +186,7 @@ function OutputRankChart() {
     queryKey: wbKeys.rank(),
     queryFn: ({ signal }) => screenApi.statistics.outputRankings(signal),
   })
-  const option = useMemo(() => {
+  const option = useMemo<EChartsOptionLike | null>(() => {
     const data = ranks.data ?? []
     if (data.length === 0) return null
     const palette = ['#5B8FF9', '#5AD8A6', '#F6BD16', '#E8684A', '#6DC8EC', '#9270CA', '#FF9D4D']
@@ -218,7 +220,7 @@ function IndustryAreaChart() {
     queryKey: wbKeys.area(),
     queryFn: ({ signal }) => screenApi.statistics.industryAreas(signal),
   })
-  const option = useMemo(() => {
+  const option = useMemo<EChartsOptionLike | null>(() => {
     const data = areas.data ?? []
     if (data.length === 0) return null
     return {
@@ -238,7 +240,7 @@ function YieldChart() {
     queryKey: wbKeys.yield(industry),
     queryFn: ({ signal }) => screenApi.statistics.annualTrends(industry, signal),
   })
-  const option = useMemo(() => {
+  const option = useMemo<EChartsOptionLike | null>(() => {
     const data = trends.data ?? []
     if (data.length === 0) return null
     return {
@@ -399,7 +401,7 @@ function AlarmMonthlyCard() {
 }
 
 function AlarmBars({ data }: { data: MonthCount[] }) {
-  const option = useMemo(() => {
+  const option = useMemo<EChartsOptionLike | null>(() => {
     if (data.length === 0) return null
     return {
       tooltip: { trigger: 'axis' },
@@ -423,13 +425,7 @@ function AlarmBars({ data }: { data: MonthCount[] }) {
   return <ChartBox option={option} loading={data.length === 0} />
 }
 
-function ChartBox({
-  option,
-  loading,
-}: {
-  option: Record<string, unknown> | null
-  loading?: boolean
-}) {
+function ChartBox({ option, loading }: { option: EChartsOptionLike | null; loading?: boolean }) {
   const { containerRef } = useChart(option)
   if (loading)
     return (

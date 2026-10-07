@@ -34,9 +34,11 @@ export function MyMessagesView() {
   const [draft, setDraft] = useState('')
   const bottomRef = useRef<HTMLDivElement | null>(null)
 
+  // 审查修复 M-R5:未读清零以 data 就绪为准(isSuccess 在 invalidate 后的 refetch 窗口
+  // 仍为 true,角标会与列表短暂不同步);成功且有数据才算就绪
   useEffect(() => {
-    if (messages.isSuccess) usePortalAuth.setState({ unreadMessages: 0 })
-  }, [messages.isSuccess])
+    if (messages.data) usePortalAuth.setState({ unreadMessages: 0 })
+  }, [messages.data])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView()
@@ -167,7 +169,12 @@ export function ExpertMessagesView() {
   })
   const [draft, setDraft] = useState('')
   const reply = useMutation({
-    mutationFn: () => portalApi.messages.expertReply(activeUser!, draft.trim()),
+    // 审查修复 M-R4:mutation 无 enabled 概念,mutationFn 内判空兜底,对齐上方 thread
+    // query 的 enabled 守卫口径(回复控件仅在选中会话后渲染,此处属纵深防御)
+    mutationFn: () => {
+      if (activeUser == null) throw new Error('未选择咨询人')
+      return portalApi.messages.expertReply(activeUser, draft.trim())
+    },
     onSuccess: () => {
       setDraft('')
       // 同上:activeUser 含 null,工厂参数不收 null——保持字面量(R2-3)

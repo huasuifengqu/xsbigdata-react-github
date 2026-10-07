@@ -92,7 +92,12 @@ export function useSupplyRowActions(api: SupplyRowActionsApi) {
     void queryClient.invalidateQueries({ queryKey: portalKeys.mySupply.all })
     void queryClient.invalidateQueries({ queryKey: portalKeys.supply.all })
   }
-  /** 发布(POST,挂幂等闸)与修改(PUT,天然幂等)一体:带 editId 即修改。 */
+  /**
+   * 发布(POST,挂幂等闸)与修改(PUT,天然幂等)一体:带 editId 即修改。
+   * update 未注入却携 editId 提交属注入方配置漏项——当场抛语义 Error 进 mutation
+   * 错误态(皮层 toast/console 可诊断),不再退化为 undefined 调用的裸 TypeError
+   * (M-R6:可选 API + 非空断言的组合把约定压进运行期,这里收口为可诊断失败)。
+   */
   const save = useMutation({
     mutationFn: ({
       body,
@@ -102,7 +107,11 @@ export function useSupplyRowActions(api: SupplyRowActionsApi) {
       body: SupplyPublishBody
       key: string
       editId?: number | undefined
-    }) => (editId != null ? api.update!(editId, body) : api.publish(body, key)),
+    }) => {
+      if (editId == null) return api.publish(body, key)
+      if (!api.update) throw new Error('此视图未接入修改能力(SupplyRowActionsApi.update 未注入)')
+      return api.update(editId, body)
+    },
     onSuccess: invalidateSupply,
   })
   const withdraw = useMutation({

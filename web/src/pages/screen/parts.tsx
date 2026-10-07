@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { CSSProperties } from 'react'
+import type { EChartsOptionLike } from '../../lib/echartsTypes'
 import { useChart } from '../../hooks/useChart'
 
 /**
@@ -81,7 +82,7 @@ export function ChartBox({
   option,
   loadingText,
 }: {
-  option: Record<string, unknown> | null
+  option: EChartsOptionLike | null
   loadingText?: string
 }) {
   const { containerRef } = useChart(option)

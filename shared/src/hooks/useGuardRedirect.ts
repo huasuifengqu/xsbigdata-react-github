@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 /**
  * 响应式重定向（守卫判定 → 客户端跳转）的统一执行体：目标串变化时在 effect 里
  * navigate 一次，replace 口径与原 <Navigate replace> 一致。
+ * web/portal 双端共用（L-x1 收编单点：此前两份本地副本逐字节相同）。
  *
  * 不用 <Navigate> 组件的原因是它的机制：去重基准为 props 对象身份，而守卫每次渲染
  * 都构造出新 props 对象——TanStack 的转场是异步的，pending 期间源匹配反复重渲染，

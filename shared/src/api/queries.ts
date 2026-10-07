@@ -2,8 +2,8 @@
  * 全仓 react-query 查询键的单一出处(R2-1):每域一组键工厂,查询与失效只能经这里出键。
  * 落在 shared 的理由:web 与 portal 是两个独立 QueryClient 池(双 SPA 形态),但**键的
  * 口径与层级必须单点维护**——门户域两端同键(portal/portal-admin),失效范围才可读、
- * 缓存语义才一致。queryOptions 工厂(挂 queryFn 与新鲜度分档)按端落在 web/src/api/queries.ts
- * 与 portal/src/api/queries.ts:它们 import 各自端的 api 函数,shared 不反向拉业务源码。
+ * 缓存语义才一致。queryFn 的接线(各自端 api 函数)由各端页面在 useQuery/usePagedQuery
+ * 调用点就地挂接——shared 只单点维护键,不反向拉业务源码。
  *
  * 键的层级约定(TanStack Query 键管理范式):
  * - `xxxKeys.all` 是域根片段,整域失效用它(usePagedQuery 的 queryKey 入参也接它);

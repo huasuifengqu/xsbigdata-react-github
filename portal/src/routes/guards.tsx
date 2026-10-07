@@ -1,9 +1,9 @@
 import { LazySuspense, Splash } from '@shared/components/routePrimitives'
+import { useGuardRedirect } from '@shared/hooks/useGuardRedirect'
 import { Outlet, useLocation } from '@tanstack/react-router'
 import { Alert, Button } from 'antd'
 import { useEffect, useState, type ReactNode } from 'react'
 
-import { useGuardRedirect } from '../hooks/useGuardRedirect'
 import { usePortalAuthActions } from '../hooks/usePortalAuthActions'
 import { usePortalAuth } from '../stores/auth'
 

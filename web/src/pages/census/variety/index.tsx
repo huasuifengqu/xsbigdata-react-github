@@ -17,6 +17,9 @@ import { useState } from 'react'
 
 type TabKey = 'survey' | 'plant'
 
+/** 分页口径(L-x6):普查/品种库两页签统一 20 行/页。 */
+const VARIETY_PAGE_SIZE = 20
+
 const SURVEY_FIELDS: readonly FormField[] = [
   { name: 'geographyId', label: '地理域', control: 'select', options: [] },
   { name: 'plantItemId', label: '品种', control: 'select', options: [] },
@@ -66,7 +69,7 @@ function SurveyTab() {
   const list = usePagedQuery<SurveyRow, Record<string, never>>({
     queryKey: censusKeys.varietySurveys(),
     initialFilters: {},
-    initialPageSize: 20,
+    initialPageSize: VARIETY_PAGE_SIZE,
     fetch: (q, signal) => censusApi.surveys.list(q, signal),
   })
   const geoTree = useQuery({
@@ -245,7 +248,7 @@ function PlantTab() {
   const list = usePagedQuery<PlantRow, { keyword: string }>({
     queryKey: censusKeys.plants(),
     initialFilters: { keyword: '' },
-    initialPageSize: 20,
+    initialPageSize: VARIETY_PAGE_SIZE,
     fetch: (q, signal) => censusApi.plants.list(q, signal),
   })
 

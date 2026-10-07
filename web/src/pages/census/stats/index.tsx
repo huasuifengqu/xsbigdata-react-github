@@ -37,6 +37,10 @@ interface StatConfig<R extends { id: number }> {
 
 const industryOptions = INDUSTRIES.map((i) => ({ value: i, label: i }))
 
+/** 分页口径(L-x6):常规统计页签 20 行/页;产业面积页签无分页脚,一次拉 50 行铺满即可。 */
+const STAT_PAGE_SIZE = 20
+const AREAS_PAGE_SIZE = 50
+
 const geoField: FormField = { name: 'geographyId', label: '地理域', control: 'select', options: [] }
 const industryField: FormField = {
   name: 'industry',
@@ -229,7 +233,7 @@ const num = (v: unknown): number | null =>
 const annualConfig: StatConfig<AnnualRow> = {
   key: 'annual-stats',
   label: '年度统计',
-  pageSize: 20,
+  pageSize: STAT_PAGE_SIZE,
   list: censusApi.stats.annual.list,
   save: censusApi.stats.annual.save,
   remove: censusApi.stats.annual.remove,
@@ -292,7 +296,7 @@ const annualConfig: StatConfig<AnnualRow> = {
 const areasConfig: StatConfig<AreaRow> = {
   key: 'industrial-areas',
   label: '产业面积',
-  pageSize: 50,
+  pageSize: AREAS_PAGE_SIZE,
   list: censusApi.stats.areas.list,
   save: censusApi.stats.areas.save,
   remove: censusApi.stats.areas.remove,
@@ -338,7 +342,7 @@ const areasConfig: StatConfig<AreaRow> = {
 const landsConfig: StatConfig<LandRow> = {
   key: 'land-proportions',
   label: '土地占比',
-  pageSize: 20,
+  pageSize: STAT_PAGE_SIZE,
   list: censusApi.stats.lands.list,
   save: censusApi.stats.lands.save,
   remove: censusApi.stats.lands.remove,
@@ -371,7 +375,7 @@ const landsConfig: StatConfig<LandRow> = {
 const ranksConfig: StatConfig<RankRow> = {
   key: 'output-rankings',
   label: '产值排行',
-  pageSize: 20,
+  pageSize: STAT_PAGE_SIZE,
   list: censusApi.stats.ranks.list,
   save: censusApi.stats.ranks.save,
   remove: censusApi.stats.ranks.remove,

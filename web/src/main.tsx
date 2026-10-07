@@ -39,8 +39,9 @@ window.addEventListener('storage', (e) => {
 // 每调一次得一份全新实例,双 SPA 各持独立池
 const queryClient = createXsQueryClient()
 
-// 契约守卫 chunk 预热(R8-2):与首个 API 请求并行装载,校核点不串行加跳
-preloadGuardChunks()
+// 契约守卫 chunk 预热(R8-2,分端 L-p1):管理端只预热自家常驻域(common/审核/大屏),
+// 与首个 API 请求并行装载,不再代拉门户域的守卫字节
+preloadGuardChunks(['common', 'portal-admin', 'screen'])
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

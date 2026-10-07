@@ -164,7 +164,11 @@ export function RegisterPage() {
                   name="password"
                   control={control}
                   render={({ field }) => (
-                    <Input.Password {...field} status={formState.errors.password ? 'error' : ''} />
+                    <Input.Password
+                      {...field}
+                      autoComplete="new-password"
+                      status={formState.errors.password ? 'error' : ''}
+                    />
                   )}
                 />
                 {/* 强度全交服务端权威校验,前端仅提示策略(匿名端点 + 回退常量兜底) */}
@@ -179,6 +183,7 @@ export function RegisterPage() {
                   render={({ field }) => (
                     <Input.Password
                       {...field}
+                      autoComplete="new-password"
                       status={formState.errors.confirmPassword ? 'error' : ''}
                     />
                   )}

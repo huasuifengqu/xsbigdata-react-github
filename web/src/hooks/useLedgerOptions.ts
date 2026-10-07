@@ -3,6 +3,10 @@ import { useQuery } from '@tanstack/react-query'
 import { archivesApi } from '../api/archives'
 import { devicesApi } from '../api/devices'
 
+/** 台账下拉 per-query 新鲜期(M-P4):五类下拉属准静态字典数据,非全局 15s 口径——
+ * 10 分钟内跨台账页切换直接复用缓存,不重发请求。 */
+const LEDGER_OPTIONS_STALE_TIME_MS = 10 * 60_000
+
 export interface LedgerOptions {
   modelOptions: { value: number; label: string }[]
   commOptions: { value: number; label: string }[]
@@ -21,26 +25,31 @@ export function useLedgerOptions(
   const models = useQuery({
     queryKey: deviceModelKeys.items(opts.models),
     queryFn: ({ signal }) => devicesApi.deviceModels.items(opts.models, signal),
+    staleTime: LEDGER_OPTIONS_STALE_TIME_MS,
     enabled: !!opts.models,
   })
   const comms = useQuery({
     queryKey: commKeys.items(),
     queryFn: ({ signal }) => devicesApi.comms.items(signal),
+    staleTime: LEDGER_OPTIONS_STALE_TIME_MS,
     enabled: !!opts.comms,
   })
   const plots = useQuery({
     queryKey: plotKeys.items(),
     queryFn: ({ signal }) => devicesApi.plots.items(signal),
+    staleTime: LEDGER_OPTIONS_STALE_TIME_MS,
     enabled: !!opts.plots,
   })
   const bases = useQuery({
     queryKey: baseKeys.items(),
     queryFn: ({ signal }) => archivesApi.bases.items(signal),
+    staleTime: LEDGER_OPTIONS_STALE_TIME_MS,
     enabled: !!opts.bases,
   })
   const dvrs = useQuery({
     queryKey: dvrKeys.items(),
     queryFn: ({ signal }) => devicesApi.dvrs.items(signal),
+    staleTime: LEDGER_OPTIONS_STALE_TIME_MS,
     enabled: !!opts.dvrs,
   })
   const toOptions = (list: { id: number; name: string }[] | null | undefined) =>

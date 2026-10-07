@@ -17,6 +17,8 @@ import { apiErrorMessage } from '@shared/api/http'
 import { monitorKeys } from '@shared/api/queries'
 import { ConfirmDialog } from '@shared/components/ConfirmDialog'
 
+import { keyActivator } from '@shared/utils/a11y'
+
 import { formatDateTime } from '@shared/utils/format'
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -24,6 +26,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, Button, Card, Flex, Grid, Modal, Select, Space, Table, Tag, Typography } from 'antd'
 
 import { useMemo, useState } from 'react'
+
+/** 摄像机拉取口径(L-x6):弹窗切换器需要全量清单,单页上限一次拉满。 */
+const CAMERA_FETCH_PAGE_SIZE = 200
 
 /**
  * 监控中心:左(视频监控 + 设备远程控制)/ 中(实时读数,节点切换)/ 右(24h 历史曲线,行点击联动)。
@@ -37,7 +42,8 @@ export function MonitorPage() {
   })
   const cameras = useQuery({
     queryKey: monitorKeys.cameras(),
-    queryFn: ({ signal }) => devicesApi.cameras.list({ page: 1, pageSize: 200 }, signal),
+    queryFn: ({ signal }) =>
+      devicesApi.cameras.list({ page: 1, pageSize: CAMERA_FETCH_PAGE_SIZE }, signal),
   })
   const controllers = useQuery({
     queryKey: monitorKeys.ctrl(),
@@ -56,7 +62,8 @@ export function MonitorPage() {
   const [activeNode, setActiveNode] = useState<string | null>(null)
   const current = nodeList.find((n) => n.name === activeNode) ?? defaultNode
 
-  const [cameraOpen, setCameraOpen] = useState<string | null>(null)
+  // 打开中的摄像机按 id 记(L-x7):同名录像机不再互混,选中态/弹窗初值同源
+  const [cameraOpen, setCameraOpen] = useState<number | null>(null)
   const [historySensor, setHistorySensor] = useState<{ id: number; name: string } | null>(null)
   // 阀门指令待确认项:物理动作必须二次确认(触屏误触即下发),确认后才真正 mutate
   const [pendingCmd, setPendingCmd] = useState<{ id: number; name: string; on: boolean } | null>(
@@ -110,9 +117,9 @@ export function MonitorPage() {
                     key={c.id}
                     size="small"
                     icon={<PlayCircleOutlined />}
-                    type={cameraOpen === c.name ? 'primary' : 'text'}
+                    type={cameraOpen === c.id ? 'primary' : 'text'}
                     style={{ justifyContent: 'flex-start' }}
-                    onClick={() => setCameraOpen(c.name)}
+                    onClick={() => setCameraOpen(c.id)}
                   >
                     {c.name}
                   </Button>
@@ -178,11 +185,15 @@ export function MonitorPage() {
           </Typography.Text>
           <Space size={[4, 4]} wrap style={{ marginBottom: 12 }}>
             {nodeList.map((n) => (
+              // 键盘可达(M-X1,仓内 keyActivator 口径):Tag 本是 span,补 role/tabIndex/Enter-Space 激活
               <Tag
                 key={n.name}
                 color={current?.name === n.name ? 'processing' : 'default'}
                 style={{ cursor: 'pointer' }}
+                role="button"
+                tabIndex={0}
                 onClick={() => setActiveNode(n.name)}
+                onKeyDown={keyActivator(() => setActiveNode(n.name))}
               >
                 {n.name}
               </Tag>
@@ -223,6 +234,9 @@ export function MonitorPage() {
               dataSource={current?.sensors ?? []}
               onRow={(s) => ({
                 onClick: () => setHistorySensor({ id: s.id, name: s.name }),
+                // 键盘可达(M-X1):tr 保留原生 row 语义(不覆写 role),Tab 聚焦后 Enter/Space 触发联动
+                tabIndex: 0,
+                onKeyDown: keyActivator(() => setHistorySensor({ id: s.id, name: s.name })),
                 style: { cursor: 'pointer' },
               })}
               scroll={{ y: 480 }}
@@ -255,7 +269,7 @@ export function MonitorPage() {
         </Card>
       </div>
 
-      {cameraOpen && (
+      {cameraOpen !== null && (
         <CameraStreamDialog
           cameras={cameras.data?.items ?? []}
           initial={cameraOpen}
@@ -284,18 +298,18 @@ export function MonitorPage() {
   )
 }
 
-/** 视频流弹窗:同批摄像机可切换;播放地址即台账 videoUrl(HLS)。 */
+/** 视频流弹窗:同批摄像机可切换(按 id 选中,同名互混免疫);播放地址即台账 videoUrl(HLS)。 */
 function CameraStreamDialog({
   cameras,
   initial,
   onClose,
 }: {
   cameras: { id: number; name: string; videoUrl: string | null }[]
-  initial: string
+  initial: number
   onClose: () => void
 }) {
   const [selected, setSelected] = useState(initial)
-  const current = cameras.find((c) => c.name === selected)
+  const current = cameras.find((c) => c.id === selected)
   return (
     <Modal
       open
@@ -311,7 +325,7 @@ function CameraStreamDialog({
             style={{ width: 220 }}
             value={selected}
             onChange={(v) => setSelected(v)}
-            options={cameras.map((c) => ({ value: c.name, label: c.name, disabled: !c.videoUrl }))}
+            options={cameras.map((c) => ({ value: c.id, label: c.name, disabled: !c.videoUrl }))}
           />
         </Flex>
       }

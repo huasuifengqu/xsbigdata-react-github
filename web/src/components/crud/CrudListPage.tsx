@@ -122,7 +122,13 @@ export function CrudListPage<R extends { id: number }>({
   const submitGuard = useGuardedSubmit(saveEdit)
 
   const toggle = useMutation({
-    mutationFn: ({ row, state }: { row: R; state: boolean }) => api.toggle!(row.id, state),
+    // M-T3:启停按钮按 api.toggle 在场渲染,但 mutation 定义与渲染门是两处代码——
+    // 注入漏传时在此抛语义 Error(mutation 错误态/console 可诊断),而非 undefined
+    // 调用的裸 TypeError;非空断言不再把"按钮已按在场门控"的约定压进运行期。
+    mutationFn: ({ row, state }: { row: R; state: boolean }) => {
+      if (!api.toggle) throw new Error('此视图未接入启停能力(api.toggle 未注入)')
+      return api.toggle(row.id, state)
+    },
     onSuccess: (_data, vars) => {
       toast.success(vars.state ? '已启用' : '已禁用')
       invalidate()
@@ -131,7 +137,12 @@ export function CrudListPage<R extends { id: number }>({
   })
 
   const remove = useMutation({
-    mutationFn: (id: number) => api.remove!(id),
+    // M-T3:同 toggle——缺省即语义 Error,配置漏项可诊断(按 apiErrorMessage 口径,
+    // 非 ApiError 的编程错误对用户只落兜底文案,技术细节留给 console)。
+    mutationFn: (id: number) => {
+      if (!api.remove) throw new Error('此视图未接入删除能力(api.remove 未注入)')
+      return api.remove(id)
+    },
     onSuccess: () => {
       toast.success('删除成功')
       setDeleteRow(null)
@@ -246,7 +257,14 @@ export function CrudListPage<R extends { id: number }>({
       )}
 
       {list.isError ? (
-        <Alert type="error" title={(list.error as Error)?.message ?? '加载失败'} />
+        // L-t3:instanceof 收窄取代 as Error 断言(三处加载错误臂同口径);ApiError 亦
+        // 继承 Error,服务端文案照常透出,无 message 的异常落兜底
+        <Alert
+          type="error"
+          title={
+            list.error instanceof Error && list.error.message ? list.error.message : '加载失败'
+          }
+        />
       ) : (
         <Card size="small">
           <AppTable<R>
