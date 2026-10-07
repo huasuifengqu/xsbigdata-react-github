@@ -45,7 +45,7 @@
     "oxlint-tsgolint": "^7.0.2003",
     "size-limit": "^14.0.0",
     "typescript": "^7.0.2",
-    "vitest": "^5.0.1"
+    "vitest": "^5.0.3"
   },
   "engines": {
     "node": "^26.9.0"
