@@ -32,7 +32,13 @@ jobs:
       # 其 path 入参硬性要求落在 GITHUB_WORKSPACE 之内,.. 逃逸(兄弟目录)被 action 直接拒收。
       # 改走原生 git clone + migrator 仓只读部署键(私钥存本仓 secret MIGRATOR_DEPLOY_KEY,
       # 公钥见 migrator 仓部署键「xsbigdata-react-github CI 只读」)
+      # dependabot PR 优雅降级:pull_request 事件由 Dependabot 触发时,GitHub 硬性规则
+      # 不向 workflow 下发任何 secrets(除 GITHUB_TOKEN)——MIGRATOR_DEPLOY_KEY 为空,
+      # 克隆必失败。此时跳过克隆与依赖契约仓的 dotnet 侧两步(契约新鲜度/覆盖率),
+      # npm 侧七步(lint/边界/格式/构建/闭包/size/knip/生成器回归)照常全量验证;
+      # 合入后由 main 的 push CI(有 secrets)跑全量门禁兜底
       - name: 克隆 migrator 契约仓(部署键只读)
+        if: ${{ secrets.MIGRATOR_DEPLOY_KEY != '' }}
         env:
           MIGRATOR_DEPLOY_KEY: ${{ secrets.MIGRATOR_DEPLOY_KEY }}
         run: |
@@ -95,9 +101,11 @@ jobs:
       # 该模式迁移/种子/后台服务全部短路,CI 无数据库可安全跑),生成 OpenAPI 文档后比对入库产物。
       # 这一步在前,后面 coverage 的 dotnet test 增量复用本次构建,不重复编译
       - name: 契约产物新鲜度(契约模式构建生成 OpenAPI 文档后比对)
+        if: ${{ secrets.MIGRATOR_DEPLOY_KEY != '' }}
         run: |
           XS_CONTRACT_GEN=1 dotnet build server/XsBigData.Api -p:OpenApiGenerateDocuments=true --nologo
           npm run contracts:check
 
       - name: 四口径覆盖率与阈值拦截(dotnet 集成测试经 Testcontainers 起 postgres:18-alpine)
+        if: ${{ secrets.MIGRATOR_DEPLOY_KEY != '' }}
         run: npm run coverage -- --check
