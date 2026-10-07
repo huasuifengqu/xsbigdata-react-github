@@ -18,7 +18,11 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    console.error('[ErrorBoundary]', error, info.componentStack)
+    // 安全审查 L-19:生产环境静音——异常细节与组件栈不再刷控制台,后续可在此接入聚合上报;
+    // 开发期保留输出便于定位(shared 经 web/portal 的 vite 构建,import.meta.env 由 vite/client 提供)
+    if (import.meta.env.DEV) {
+      console.error('[ErrorBoundary]', error, info.componentStack)
+    }
   }
 
   render() {

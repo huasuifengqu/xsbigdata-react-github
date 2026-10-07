@@ -1,6 +1,6 @@
 /**
  * 腾讯地图 GL JS 加载器:
- * - Key 来自 GET /api/settings/map(登录即可读),provider 缺省 'tencent';
+ * - Key 来自 GET /api/settings/map(需 screen:view 或 systemSetting:manage 权限,安全审查 L-17 收敛),provider 缺省 'tencent';
  * - SDK 经动态 <script async> 注入,注入前校验 https + map.qq.com 白名单(防 settings 污染注入任意脚本);
  * - window 单例共享加载 Promise(失败清缓存允许重试);
  * - bd09ToGcj02:台账坐标沿老库为 BD-09,腾讯按 GCJ-02 解释,不转约偏 500 米;

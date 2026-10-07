@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 using XsBigData.Api.Domain.Alert;
+using XsBigData.Api.Features.Settings;
 
 namespace XsBigData.Api.Infrastructure.Alerting;
 
@@ -86,6 +87,11 @@ public sealed class SmsHttpNotifier(
             {
                 // GET 时占位符内嵌 URL query,值必须 UrlEncode(JSON 转义只用于请求体)
                 var url = Render(sms.GatewayUrl, phone, content, escapeJson: !isGet, urlEncode: isGet);
+                // 安全审查 L-11(2026-10-07):与其余外呼点(电力 BI/农联网/农机令牌)对齐的保留网段断言——
+                // 直写 system_settings 把网关地址换成私网/云元数据时,出站前统一拦下。断言是纯 host
+                // 字符串校验,query 里渲染的 {content} 值不影响判定;命中即抛,经下方 catch 收敛为
+                // 渠道失败并留痕 notify_error,请求不会发出(同程序集 internal,直接复用实现)
+                SettingEndpoints.AssertNotReservedHost(url);
                 using var request = new HttpRequestMessage(new HttpMethod(sms.Method.ToUpperInvariant()), url);
                 foreach (var (name, value) in sms.Headers)
                 {

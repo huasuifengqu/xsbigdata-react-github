@@ -55,12 +55,17 @@ public static class SettingEndpoints
         var group = app.MapGroup("/api/settings").WithTags("系统设置");
 
         // 安全审查 L3(用户已拍板:按报告差异化):external 泄露内网服务地址,收紧为仅 systemSetting:manage 可见;
-        // map 的 JS API key 本就随 SDK 下发到浏览器(靠配额/域名白名单防护),维持仅登录避免大屏失效
+        // map 的 JS API key 本就随 SDK 下发到浏览器(靠配额/域名白名单防护),但读取仍按业务消费方收敛(见下 L-17)
         group.MapGet("/external", GetExternalAsync).RequirePermission(AppPermissions.SystemSettingManage)
             .ProducesEnvelope<ExternalSettings>();
         group.MapPut("/external", PutExternalAsync).RequirePermission(AppPermissions.SystemSettingManage)
             .ProducesEnvelope();
-        group.MapGet("/map", GetMapAsync).RequireAuthorization()
+        // 安全审查 L-17(2026-10-07):三家具 Key 不再"仅登录"可读,收敛为业务消费方任一权限
+        //(大屏 screen:view 或系统设置 systemSetting:manage);复用下拉复合策略同款 RequireClaim
+        // 多值 OR 口径,消费方固定两类,直接内联注册不再单设命名策略
+        group.MapGet("/map", GetMapAsync)
+            .RequireAuthorization(p => p.RequireClaim(
+                AppPermissions.ClaimType, AppPermissions.ScreenView, AppPermissions.SystemSettingManage))
             .ProducesEnvelope<MapSettings>();
         group.MapPut("/map", PutMapAsync).RequirePermission(AppPermissions.SystemSettingManage)
             .ProducesEnvelope();

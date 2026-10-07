@@ -59,66 +59,64 @@ export const portalAdminApi = {
     list: (
       q: { page: number; pageSize: number; status?: string; keyword?: string },
       signal?: AbortSignal,
-    ) =>
-      withGuard(
+    ) => {
+      // 安全审查 L-21:查询串统一 URLSearchParams 构造(与 etl/devices 同口径),status 等
+      // 值不再裸拼;keyword 维持"始终出现(可为空)"、status 维持"为空不出现"的原语义
+      const sp = new URLSearchParams({
+        page: String(q.page),
+        pageSize: String(q.pageSize),
+        keyword: q.keyword ?? '',
+      })
+      if (q.status) sp.set('status', q.status)
+      return withGuard(
         http.get<never, PagedResult<PortalAdminUserRow>>(
-          `/api/portal-admin/users?${[
-            q.status ? `status=${q.status}` : '',
-            `keyword=${encodeURIComponent(q.keyword ?? '')}`,
-            `page=${q.page}`,
-            `pageSize=${q.pageSize}`,
-          ]
-            .filter(Boolean)
-            .join('&')}`,
+          `/api/portal-admin/users?${sp}`,
           withSignal(signal),
         ),
         'portal-admin',
         '/api/portal-admin/users',
         'PagedResultOfPortalAdminUserRow',
         (g) => g.isPortalAdminUsersData,
-      ),
+      )
+    },
     review: (id: number, body: PortalUserReviewBody) =>
       http.post<never, null>(`/api/portal-admin/users/${id}/review`, body),
   },
   supply: {
-    list: (q: { page: number; pageSize: number; status?: string }, signal?: AbortSignal) =>
-      withGuard(
+    list: (q: { page: number; pageSize: number; status?: string }, signal?: AbortSignal) => {
+      // 安全审查 L-21:同 users 口径,status 编码后拼入
+      const sp = new URLSearchParams({ page: String(q.page), pageSize: String(q.pageSize) })
+      if (q.status) sp.set('status', q.status)
+      return withGuard(
         http.get<never, PagedResult<PortalAdminSupplyRow>>(
-          `/api/portal-admin/supply-demands?${[
-            q.status ? `status=${q.status}` : '',
-            `page=${q.page}`,
-            `pageSize=${q.pageSize}`,
-          ]
-            .filter(Boolean)
-            .join('&')}`,
+          `/api/portal-admin/supply-demands?${sp}`,
           withSignal(signal),
         ),
         'portal-admin',
         '/api/portal-admin/supply-demands',
         'PagedResultOfPortalAdminSupplyRow',
         (g) => g.isPortalAdminSupplyDemandsData,
-      ),
+      )
+    },
     review: (id: number, body: PortalReviewBody) =>
       http.post<never, null>(`/api/portal-admin/supply-demands/${id}/review`, body),
   },
   applies: {
-    list: (q: { page: number; pageSize: number; status?: string }, signal?: AbortSignal) =>
-      withGuard(
+    list: (q: { page: number; pageSize: number; status?: string }, signal?: AbortSignal) => {
+      // 安全审查 L-21:同 users 口径,status 编码后拼入
+      const sp = new URLSearchParams({ page: String(q.page), pageSize: String(q.pageSize) })
+      if (q.status) sp.set('status', q.status)
+      return withGuard(
         http.get<never, PagedResult<PortalApplyRow>>(
-          `/api/portal-admin/project-applies?${[
-            q.status ? `status=${q.status}` : '',
-            `page=${q.page}`,
-            `pageSize=${q.pageSize}`,
-          ]
-            .filter(Boolean)
-            .join('&')}`,
+          `/api/portal-admin/project-applies?${sp}`,
           withSignal(signal),
         ),
         'portal-admin',
         '/api/portal-admin/project-applies',
         'PagedResultOfPortalApplyRow',
         (g) => g.isPortalAdminProjectAppliesData,
-      ),
+      )
+    },
     review: (id: number, body: PortalReviewBody) =>
       http.post<never, null>(`/api/portal-admin/project-applies/${id}/review`, body),
   },

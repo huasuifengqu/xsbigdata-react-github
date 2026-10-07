@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using XsBigData.Api.Domain.System;
+using XsBigData.Api.Infrastructure;
 using XsBigData.Api.Infrastructure.Data;
 
 namespace XsBigData.Api.Tests;
@@ -104,6 +105,25 @@ public class SettingMachineryEndpointTests(ServerFixture fixture)
         var left = await db.SystemSettings.CountAsync(s =>
             s.Key == "map.provider" || s.Key == "map.key.baidu");
         Assert.Equal(0, left);
+    }
+
+    [Fact]
+    public async Task 地图配置读取_无任一权限403_仅大屏权限200()
+    {
+        // 安全审查 L-17:三家具 Key 不再"仅登录"可读——screen:view / systemSetting:manage
+        // 任一即可;持全量权限的管理员读取路径已在上方"地图配置_非法提供方拒_合法保存后读回"覆盖
+        var marker = ScreenSeedHelpers.NewMarker();
+
+        // 两项权限皆无的登录账号 → 403(授权层纯 Forbid,信封之外)
+        var noPerm = await fixture.CreateScopedUserAsync($"map-n-{marker}", []);
+        var forbidden = await noPerm.GetAsync("/api/settings/map");
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+
+        // 仅持大屏权限(无设置权限)→ 200 且信封成功,大屏地图加载不受影响
+        var screenOnly = await fixture.CreateScopedUserAsync($"map-s-{marker}", [AppPermissions.ScreenView]);
+        var read = await screenOnly.GetEnvelopeAsync("/api/settings/map");
+        Assert.True(read.Success, read.Message);
+        Assert.True(read.Data.TryGetProperty("provider", out _), "大屏权限账号应能读到地图配置");
     }
 
     // ---- 连通性探测(无桩臂:未知服务 / 未配置 / 地址非法) ----
