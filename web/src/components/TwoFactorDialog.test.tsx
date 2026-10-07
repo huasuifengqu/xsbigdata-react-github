@@ -136,7 +136,9 @@ describe('TwoFactorDialog', () => {
     expect(confirm).not.toHaveBeenCalled()
 
     await userEvent.type(screen.getByLabelText('登录密码'), 'right-pass')
-    expect((screen.getByRole('button', { name: '确认开启' }) as HTMLButtonElement).disabled).toBe(false)
+    expect((screen.getByRole('button', { name: '确认开启' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    )
   })
 
   it('确认密码错:服务端"登录密码不正确"文案原样透出且不触发换票', async () => {

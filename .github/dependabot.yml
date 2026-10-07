@@ -5,25 +5,25 @@
 version: 2
 updates:
   # GitHub Actions:覆盖 .github/workflows/ 下全部工作流引用的 action
-  - package-ecosystem: "github-actions"
-    directory: "/"
+  - package-ecosystem: 'github-actions'
+    directory: '/'
     schedule:
-      interval: "weekly"
+      interval: 'weekly'
     open-pull-requests-limit: 5
 
   # npm:根 package.json 为 workspaces 单一 lock(npm workspaces:web + portal),
   # 成员包依赖集中在根 package-lock.json,配根目录一节即全覆盖;
   # shared/ 无 package.json(经 tsconfig alias 引入源码),不构成独立依赖面,无需单独一节。
-  - package-ecosystem: "npm"
-    directory: "/"
+  - package-ecosystem: 'npm'
+    directory: '/'
     schedule:
-      interval: "weekly"
+      interval: 'weekly'
     open-pull-requests-limit: 5
 
   # NuGet:server/ 下解决方案(XsBigData.Api + XsBigData.Api.Tests),
   # dependabot 会递归发现该目录内全部项目文件,一节即可覆盖
-  - package-ecosystem: "nuget"
-    directory: "/server"
+  - package-ecosystem: 'nuget'
+    directory: '/server'
     schedule:
-      interval: "weekly"
+      interval: 'weekly'
     open-pull-requests-limit: 5

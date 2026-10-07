@@ -310,7 +310,11 @@ export function TwoFactorDialog({ open, onClose }: { open: boolean; onClose: () 
                     disabled={code.length !== 6 || !bindPassword || confirmMutation.isPending}
                     loading={confirmMutation.isPending}
                     onClick={() =>
-                      confirmMutation.mutate({ setupTicket: setup.setupTicket, code, password: bindPassword })
+                      confirmMutation.mutate({
+                        setupTicket: setup.setupTicket,
+                        code,
+                        password: bindPassword,
+                      })
                     }
                   >
                     确认开启
