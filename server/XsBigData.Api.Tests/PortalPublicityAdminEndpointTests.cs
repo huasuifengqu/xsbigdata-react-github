@@ -1,6 +1,9 @@
 using System.Net;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using XsBigData.Api.Infrastructure;
+using XsBigData.Api.Infrastructure.Data;
 
 namespace XsBigData.Api.Tests;
 
@@ -39,6 +42,19 @@ public class PortalPublicityAdminEndpointTests(ServerFixture fixture)
         var admin = await fixture.AdminAsync();
         var body = await admin.PostEnvelopeAsync($"/api/portal-admin/project-publicities/{id}/toggle", new { });
         return body.Success;
+    }
+
+    /// <summary>按动作名 + 标题 marker 取审计详情列表,按落库序返回(审查 M-6 断言基建)——
+    /// marker 全局唯一,并行用例互不干扰;数量与文案由用例逐条钉死(漏写/多写都红)。</summary>
+    private async Task<List<string>> PublicityAuditContentsAsync(string eventType, string marker)
+    {
+        using var scope = fixture.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
+        return await db.AuditLogs.AsNoTracking()
+            .Where(a => a.EventType == eventType && a.Content.Contains(marker))
+            .OrderBy(a => a.Id)
+            .Select(a => a.Content)
+            .ToListAsync();
     }
 
     [Fact]
@@ -116,6 +132,42 @@ public class PortalPublicityAdminEndpointTests(ServerFixture fixture)
         var resumed = await admin.PostEnvelopeAsync($"/api/portal-admin/project-publicities/{id}/toggle", new { });
         Assert.True(resumed.Success, resumed.Message);
         Assert.Equal("已恢复进行中", resumed.Message);
+    }
+
+    [Fact]
+    public async Task 公示创建修改开关_各落一条审计()
+    {
+        // 安全审查 M-6 回归:创建/修改/上线下线三个管理动作逐一断言审计留痕——
+        // 动作名 + 详情文案(公示 Id/标题、上下线结果、操作者)全部钉死
+        var marker = ScreenSeedHelpers.NewMarker();
+        var title = $"审计公示-{marker}";
+        var id = await CreatePublicityAsync(title);
+        var createdLog = Assert.Single(await PublicityAuditContentsAsync("门户公示创建", marker));
+        Assert.Contains($"创建公示「{title}」", createdLog);
+        // 详情含 SaveChanges 回填的新公示 Id
+        Assert.Contains($"(Id:{id})", createdLog);
+
+        var admin = await fixture.AdminAsync();
+        var updated = await admin.PutEnvelopeAsync($"/api/portal-admin/project-publicities/{id}", new
+        {
+            title,
+            content = "审计更新后的正文",
+        });
+        Assert.True(updated.Success, updated.Message);
+        var updatedLog = Assert.Single(await PublicityAuditContentsAsync("门户公示修改", marker));
+        Assert.Contains($"修改公示「{title}」(Id:{id}),操作人:", updatedLog);
+
+        var ended = await admin.PostEnvelopeAsync($"/api/portal-admin/project-publicities/{id}/toggle", new { });
+        Assert.True(ended.Success, ended.Message);
+        var offlineLog = Assert.Single(await PublicityAuditContentsAsync("门户公示上线下线", marker));
+        Assert.Contains($"下线公示「{title}」(Id:{id}),操作人:", offlineLog);
+
+        // 再翻回:上线分支文案同形态,两次开关共两条(按落库序最后一条为上线)
+        var resumed = await admin.PostEnvelopeAsync($"/api/portal-admin/project-publicities/{id}/toggle", new { });
+        Assert.True(resumed.Success, resumed.Message);
+        var toggledLogs = await PublicityAuditContentsAsync("门户公示上线下线", marker);
+        Assert.Equal(2, toggledLogs.Count);
+        Assert.Contains($"上线公示「{title}」(Id:{id}),操作人:", toggledLogs[^1]);
     }
 
     [Fact]

@@ -199,14 +199,14 @@ public static class PortalAdminProjectEndpoints
     }
 
     private static async Task<IResult> CreatePublicityAsync(
-        PortalPublicitySaveRequest req, HttpContext http, XsBigDataDbContext db, CancellationToken ct)
+        PortalPublicitySaveRequest req, HttpContext http, XsBigDataDbContext db, AuditService audit, CancellationToken ct)
     {
         if (req.StartDate is { } s && req.EndDate is { } e && s > e)
         {
             return Results.Ok(ApiResult.Fail("申报开始日期不能晚于结束日期"));
         }
 
-        var (adminId, _) = CurrentAdmin(http);
+        var (adminId, adminName) = CurrentAdmin(http);
         var now = Infrastructure.BeijingClock.Now;
         var entity = new PortalProjectPublicity
         {
@@ -224,12 +224,18 @@ public static class PortalAdminProjectEndpoints
             UpdateTime = now,
         };
         db.PortalProjectPublicities.Add(entity);
+        // 安全审查 M-6:创建动作补审计留痕。审计详情须含公示 Id(Id 由 SaveChanges 回填,
+        // Enqueue 只能赶在 SaveChanges 之前),故按 ReviewApplyAsync 口径用显式事务包住
+        // "创建+审计"保证原子——审计失败则创建一并回滚
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
         await db.SaveChangesAsync(ct);
+        await audit.LogAsync(adminId, adminName, "门户公示创建", $"创建公示「{entity.Title}」(Id:{entity.Id})", ct);
+        await tx.CommitAsync(ct);
         return Results.Ok(ApiResponse<int>.Ok(entity.Id, "公示已发布"));
     }
 
     private static async Task<IResult> UpdatePublicityAsync(
-        int id, PortalPublicitySaveRequest req, XsBigDataDbContext db, CancellationToken ct)
+        int id, PortalPublicitySaveRequest req, HttpContext http, XsBigDataDbContext db, AuditService audit, CancellationToken ct)
     {
         var entity = await db.PortalProjectPublicities.FirstOrDefaultAsync(p => p.Id == id, ct);
         if (entity is null)
@@ -251,30 +257,53 @@ public static class PortalAdminProjectEndpoints
         entity.StartDate = req.StartDate;
         entity.EndDate = req.EndDate;
         entity.UpdateTime = Infrastructure.BeijingClock.Now;
+        // 安全审查 M-6:修改动作补审计留痕——Enqueue 与业务写入共用下一次 SaveChanges
+        // 原子提交(口径同 CreateAcceptanceAsync);公示实体无修改人列,操作者落在审计详情
+        var (adminId, adminName) = CurrentAdmin(http);
+        audit.Enqueue(adminId, adminName, "门户公示修改",
+            $"修改公示「{entity.Title}」(Id:{id}),操作人:{adminName}");
         await db.SaveChangesAsync(ct);
         return Results.Ok(ApiResult.Ok("已保存"));
     }
 
     private static async Task<IResult> TogglePublicityAsync(
-        int id, XsBigDataDbContext db, CancellationToken ct)
+        int id, HttpContext http, XsBigDataDbContext db, AuditService audit, CancellationToken ct)
     {
-        var exists = await db.PortalProjectPublicities.AsNoTracking().AnyAsync(p => p.Id == id, ct);
-        if (!exists)
+        // 安全审查 M-6:预查由 AnyAsync 改为投影(标题供审计详情复用),存在性与取材一查询两用
+        var entity = await db.PortalProjectPublicities.AsNoTracking()
+            .Where(p => p.Id == id)
+            .Select(p => new { p.Id, p.Title })
+            .FirstOrDefaultAsync(ct);
+        if (entity is null)
         {
             return Results.Json(ApiResult.Fail("公示不存在"), statusCode: StatusCodes.Status404NotFound);
         }
 
         // 审查 M-3:取反下推为单条 UPDATE,并发开关各按库内现值翻转,不出现读—翻—写互相覆盖;
-        // 返回文案在更新后回读(仅影响展示,翻转本身已原子)
-        await db.PortalProjectPublicities
+        // 返回文案在更新后回读(仅影响展示,翻转本身已原子)。
+        // 安全审查 M-6:开关动作补审计留痕——ExecuteUpdate 即时执行不经 SaveChanges,
+        // 显式事务包住"翻转+审计"保证原子(口径同 ReviewApplyAsync);
+        // 公示实体无修改人列,操作者落在审计详情
+        var (adminId, adminName) = CurrentAdmin(http);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var updated = await db.PortalProjectPublicities
             .Where(p => p.Id == id)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(p => p.Active, p => !p.Active)
                 .SetProperty(p => p.UpdateTime, Infrastructure.BeijingClock.Now), ct);
+        if (updated == 0)
+        {
+            // 预查与翻转之间被并发删除:翻转未生效,不落审计
+            return Results.Json(ApiResult.Fail("公示不存在"), statusCode: StatusCodes.Status404NotFound);
+        }
+
         var active = await db.PortalProjectPublicities.AsNoTracking()
             .Where(p => p.Id == id)
             .Select(p => p.Active)
             .SingleAsync(ct);
+        await audit.LogAsync(adminId, adminName, "门户公示上线下线",
+            $"{(active ? "上线" : "下线")}公示「{entity.Title}」(Id:{id}),操作人:{adminName}", ct);
+        await tx.CommitAsync(ct);
         return Results.Ok(ApiResult.Ok(active ? "已恢复进行中" : "已结束"));
     }
 
