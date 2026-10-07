@@ -24,7 +24,7 @@ jobs:
       # 安全审查 M-4(2026-10-07):actions 一律 pin 到 commit SHA(tag 可被移动,
       # SHA 不可变,防供应链投毒);升级时更新 SHA 并同步行尾版本注释。
       # SHA 均取自对应仓库 tag 的 git ref(github api git/ref/tags/<tag>)
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # API 工程编译期链接兄弟仓的 ETL 契约(<Compile Include> ..\..\..\xsbigdata-migrator\Contracts):
       # 克隆到 workspace 的兄弟目录,目录名必须为 xsbigdata-migrator(与 csproj 相对路径一致)。
