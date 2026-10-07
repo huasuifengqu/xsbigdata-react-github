@@ -10,8 +10,11 @@ public sealed class SecurityHeadersOptions
     /// <summary>
     /// Content-Security-Policy 完整值;置空串即不发送 CSP。
     /// 2026-09-11 起 script-src 已收敛到实测主机(见 <see cref="DefaultCsp"/> 注释);
-    /// img-src/connect-src 仍是"暂宽"状态,收紧项在 <see cref="ContentSecurityPolicyReportOnly"/>
-    /// 中先以只上报方式收集(见 xsbigdata-CSP白名单收集-2026-09-11.md)。
+    /// 安全审查 M-5(2026-10-07)两条宽项的业务归因固化:
+    ///   connect-src https: = HLS 监控流主机动态(台账 video_url,流主机无法枚举、不可配白名单);
+    ///   img-src https: = 门户资讯/封面外链图;
+    ///   两者维持至 <see cref="ContentSecurityPolicyReportOnly"/> 只上报收集确认无其余域名后,
+    ///   再评估能否按来源收敛(见 xsbigdata-CSP白名单收集-2026-09-11.md)。
     /// 保留 'unsafe-inline' 的 style(Element Plus 与 Vue 过渡动画靠运行时注入内联样式);
     /// frame-src 放行联适无人农机平台(大屏"无人农机"tab 整页嵌入其监控页)——
     /// 若平台地址改配到其他主机,这里的白名单要同步调整。
@@ -56,9 +59,12 @@ public sealed class SecurityHeadersOptions
         //   - mapapi.qq.com 为保险项(SDK 源码内出现该主机):Report-Only 收集若无命中即可删除。
         "script-src 'self' 'unsafe-eval' https://map.qq.com https://*.map.qq.com https://mapapi.qq.com; " +
         "style-src 'self' 'unsafe-inline'; " +
+        // M-5 归因:img-src https: = 门户资讯/封面外链图(维持至 Report-Only 确认无其余域名)
         "img-src 'self' data: blob: https:; " +
         // R7-3:ws: 与 wss: 并列——SignalR 同源 WebSocket;开发期 http 页面走 ws://,
 // 'self' 虽覆盖同源 ws,显式声明消除"同源 ws 是否计入 self"的浏览器差异歧义
+        // M-5 归因:connect-src https: = HLS 监控流主机动态(台账 video_url,流主机无法
+        // 枚举、不可配白名单;维持至 Report-Only 确认无其余域名后再评估按来源收敛)
         "connect-src 'self' https: ws: wss:; " +
         // media-src 此前缺失,回落到 default-src 'self';hls.js 走 MSE 时以 blob: 播出,
         // 各浏览器对"自建 blob: 是否计入 'self'"存在差异,显式声明消除歧义(相对原状态仅放宽 blob:,无破坏性)

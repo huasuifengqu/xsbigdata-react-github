@@ -10,13 +10,21 @@ on:
   pull_request:
     branches: [main]
 
+# 安全审查 M-4(2026-10-07):顶层最小权限——本流水线仅需读源码(checkout),
+# GITHUB_TOKEN 显式收窄为 contents: read,防工作流内意外以更宽权限调用 token
+permissions:
+  contents: read
+
 jobs:
   gates:
     name: lint + build + knip + 四口径覆盖率阈值
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      # 安全审查 M-4(2026-10-07):actions 一律 pin 到 commit SHA(tag 可被移动,
+      # SHA 不可变,防供应链投毒);升级时更新 SHA 并同步行尾版本注释。
+      # SHA 均取自对应仓库 tag 的 git ref(github api git/ref/tags/<tag>)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # API 工程编译期链接兄弟仓的 ETL 契约(<Compile Include> ..\..\..\xsbigdata-migrator\Contracts):
       # 克隆到 workspace 的兄弟目录,目录名必须为 xsbigdata-migrator(与 csproj 相对路径一致)。
@@ -31,15 +39,20 @@ jobs:
           mkdir -p ~/.ssh
           printf '%s\n' "$MIGRATOR_DEPLOY_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
-          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts
+          # 安全审查 M-4(2026-10-07):known_hosts 硬编码 GitHub 官方 SSH 主机公钥,
+          # 不再用 ssh-keyscan 动态采信(首次采集可被中间人投毒,TOFU 攻击面)。
+          # 来源 api.github.com/meta(github.com 官方公布的主机公钥),官方轮换时需同步更新以下三行:
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" >> ~/.ssh/known_hosts
+          echo "github.com ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg=" >> ~/.ssh/known_hosts
+          echo "github.com ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCj7ndNxQowgcQnjshcLrqPEiiphnt+VTTvDP6mHBL9j1aNUkY4Ue1gvwnGLVlOhGeYrnZaMgRK6+PKCUXaDbC7qtbW8gIkhL7aGCsOr/C56SJMy/BCZfxd1nWzAOxSDPgVsmerOBYfNqltV9/hWCqBywINIR+5dIg6JTJ72pcEpEjcYgXkE2YEFXV1JHnsKgbLWNlhScqb2UmyRkQyytRLtL+38TGxkxCflmO+5Z8CSSNY7GidjMIZ7Q4zMjA2n1nGrlTDkzwDCsw+wqFPGQA179cnfGWOWRVruj16z6XyvxvjJwbz0wQZ75XK5tKSb7FNyeIEs4TT4jk+S4dhPeAUC5y+bDYirYgM4GC7uEnztnZyaVWQ7B381AK4Qdrwt51ZqExKbQpTUNn+EjqoTwvqNj4kqx5QUCI0ThS/YkOxJCXmPUWZbhjpCg56i+2aB6CmK2JGhn57K5mj0MNdBXA4/WnwH6XoPWJzK5Nyu2zB3nAZp+S5hpQs+p1vN1/wsjk=" >> ~/.ssh/known_hosts
           git clone --depth 1 --branch main git@github.com:huasuifengqu/xsbigdata-migrator-github.git \
             "${GITHUB_WORKSPACE}/../xsbigdata-migrator"
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: 10.0.x
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 26
           cache: npm
