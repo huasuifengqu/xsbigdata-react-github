@@ -17,9 +17,10 @@ npm-debug.log*
 .idea/
 _shots/
 
-# 后端(.NET)构建产物与发布产物(wwwroot 由 scripts/publish.ps1 生成,运行时上传目录按需创建)
+# 后端(.NET)构建产物与发布产物(wwwroot 由 scripts/publish.ps1 生成;portal-files 为运行时门户上传根,H-2 起与 wwwroot 平级,均按需创建)
 server/**/bin/
 server/**/obj/
 server/**/*.user
 server/**/TestResults/
 server/XsBigData.Api/wwwroot/
+server/XsBigData.Api/portal-files/

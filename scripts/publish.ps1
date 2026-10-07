@@ -45,6 +45,8 @@ if (!$SkipWeb) {
         ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } |
         Where-Object { !(Test-Path "$wwwroot/assets/$_") }
     if ($missing) { throw "wwwroot 缺少 index.html 引用的资源:$($missing -join ', ')" }
+    # H-2(2026-10-07):门户上传已迁出 wwwroot(XsBigData:PortalFilesRoot,默认与 wwwroot 平级的 portal-files 目录),
+    # 本段的搬移/删除只涉前端构建产物,不再影响用户上传数据
     Remove-Item $backup -Recurse -Force       # 校验通过才删备份
 }
 

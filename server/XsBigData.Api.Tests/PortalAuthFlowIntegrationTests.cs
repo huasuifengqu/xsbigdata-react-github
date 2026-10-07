@@ -2,8 +2,10 @@ using System.Net;
 using System.Net.Http.Headers;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using XsBigData.Api.Infrastructure;
 
 namespace XsBigData.Api.Tests;
 
@@ -194,11 +196,15 @@ public class PortalAuthFlowIntegrationTests(ServerFixture fixture)
         DeletePhysicalFile(okUrl!);
     }
 
-    /// <summary>按站点内 URL 删除上传副产物(相对 wwwroot)。</summary>
+    /// <summary>按站点内 URL 删除上传副产物(物理根经 PortalFilesPath 解析,与 Program.cs 落盘同口径)。</summary>
     private void DeletePhysicalFile(string url)
     {
         var env = fixture.Factory.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.IWebHostEnvironment>();
-        var path = Path.Combine(env.WebRootPath, url.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
+        var config = fixture.Factory.Services.GetRequiredService<IConfiguration>();
+        var root = PortalFilesPath.ResolveRoot(config[PortalFilesPath.ConfigKey], env.ContentRootPath);
+        // 站点内 URL 首段 /portal-files 即上传根本身,剥去后映射到物理根下(图片位 yyyyMM、文档位 docs/yyyyMM)
+        var underRoot = url[PortalFilesPath.UrlPrefix.Length..].TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
+        var path = Path.Combine(root, underRoot);
         if (File.Exists(path))
         {
             File.Delete(path);

@@ -82,7 +82,8 @@ if (bootstrap.AuthOptions.ShouldRequireHttps(app.Environment.IsDevelopment()))
 //  - 构建期资产(SPA 指纹产物/favicon/index.html)走 MapStaticAssets:构建期 brotli/gzip 预压缩
 //    (AddResponseCompression 在 HTTPS 下刻意关闭,BREACH 防护——大包明文传输的缺口由预压缩补上)
 //    + 内容指纹 ETag/304;
-//  - portal-files(门户上传,上传时才创建,不在构建清单)与 docs 下载头(M-14)继续走物理中间件;
+//  - portal-files(门户上传,H-2 起物理根迁出 wwwroot 至 ContentRootPath/portal-files,见 PortalFilesPath)
+//    与 docs 下载头(M-14)继续走物理中间件;
 //  - farmland-images 由产业大屏端点 Results.File 伺服,本就不经静态中间件。
 // UseDefaultFiles 保留:静态资产端点只注册 "/index.html",根路径 "/" 靠它重写命中。
 app.UseDefaultFiles();
@@ -90,9 +91,37 @@ app.UseResponseCompression();
 // 审查 XS-SEC-02:申报/验收文档(docs)不再是匿名静态资源,在静态中间件前经访问门鉴权
 // (门户会话或具审核权限的管理端会话);图片仍走 GUID 能力 URL(低敏、量大)
 app.UsePortalDocsAccessGate();
-var portalFilesRoot = Path.Combine(
+// H-2(2026-10-07):门户上传根迁出 wwwroot——旧布局里它随 wwwroot 一起被发布脚本搬移删除,
+// 每次发布即物理销毁用户上传材料。新根默认 ContentRootPath/portal-files(与 wwwroot 平级,
+// 不进构建/发布产物),可经 XsBigData:PortalFilesRoot 覆盖;站点内 URL(/portal-files/**)不变。
+// 旧目录尚有内容且新根不存在/为空时,启动即整体搬移留痕;搬移失败(文件被占用/权限不足)只告警
+// 不崩,数据仍留在旧目录(暂不可经 URL 访问),运维停机手工搬移或重试启动即恢复
+var portalFilesRoot = PortalFilesPath.ResolveRoot(
+    builder.Configuration[PortalFilesPath.ConfigKey], app.Environment.ContentRootPath);
+var legacyPortalFilesRoot = Path.Combine(
     app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot"),
     "portal-files");
+if (PortalFilesPath.ShouldMigrateLegacyRoot(legacyPortalFilesRoot, portalFilesRoot))
+{
+    try
+    {
+        // Directory.Move 要求目标路径不存在:判定为"新根为空目录"时先摘掉空壳再整体搬移
+        if (Directory.Exists(portalFilesRoot))
+        {
+            Directory.Delete(portalFilesRoot, recursive: false);
+        }
+        Directory.Move(legacyPortalFilesRoot, portalFilesRoot);
+        app.Logger.LogInformation(
+            "门户上传目录已整体迁移 {LegacyRoot} → {PortalFilesRoot}(H-2:上传数据不再位于 wwwroot,发布不再影响用户数据)",
+            legacyPortalFilesRoot, portalFilesRoot);
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogWarning(ex,
+            "门户上传目录自动迁移失败(文件被占用或权限不足),用户数据仍留在 {LegacyRoot};请停机后手工搬移至 {PortalFilesRoot}",
+            legacyPortalFilesRoot, portalFilesRoot);
+    }
+}
 Directory.CreateDirectory(portalFilesRoot); // 首次部署尚无上传时预建,PhysicalFileProvider 要求目录存在
 app.UseStaticFiles(new StaticFileOptions
 {

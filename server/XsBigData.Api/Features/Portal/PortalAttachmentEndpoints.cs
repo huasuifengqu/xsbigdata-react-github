@@ -12,7 +12,8 @@ namespace XsBigData.Api.Features.Portal;
 /// 门户附件上传(P3,方案 §五-③ 供需图片):门户账号登录后可用,替代老门户
 /// "yfGeographyinfoTbl/edit 当附件接口"的语义错位 hack(方案 §1.2)。
 /// 白名单扩展名 + Content-Type 双校验 + magic number 签名校验(安全审查 M-7,2026-09-10)
-/// + 5MB/10MB 上限,落 wwwroot/portal-files/{yyyyMM},静态文件中间件直接伺服;
+/// + 5MB/10MB 上限,落门户上传根/{yyyyMM}(H-2 起物理根迁出 wwwroot,经 PortalFilesPath 解析),
+/// 静态文件中间件按同一根伺服;
 /// 文档附件目录(/portal-files/docs)不再匿名伺服:由 PortalDocsAccessGate 鉴权 +
 /// FIX-06 逐文件归属校验后,经静态中间件强制 attachment 下载头(M-14)。
 /// 图片访问模型为"GUID 能力 URL 无鉴权伺服"(设计取舍:枚举不现实、扩展名白名单排除 html/svg)。
@@ -74,7 +75,8 @@ public static class PortalAttachmentEndpoints
                 statusCode: StatusCodes.Status401Unauthorized);
         }
 
-        return await SaveAsync(http, env, db, ownerUserId, AllowedDocumentTypes, MaxDocumentBytes, "portal-files/docs", ct);
+        // 子路径 "docs" 同时是 /portal-files 后的 URL 段与门户上传根下的物理子目录,二者保持一致
+        return await SaveAsync(http, env, db, ownerUserId, AllowedDocumentTypes, MaxDocumentBytes, "docs", ct);
     }
 
     private static async Task<IResult> UploadAsync(
@@ -89,12 +91,13 @@ public static class PortalAttachmentEndpoints
                 statusCode: StatusCodes.Status401Unauthorized);
         }
 
-        return await SaveAsync(http, env, db, ownerUserId, AllowedTypes, MaxBytes, "portal-files", ct);
+        // 图片位直接落门户上传根(yyyyMM 目录在根下),子路径为空串
+        return await SaveAsync(http, env, db, ownerUserId, AllowedTypes, MaxBytes, string.Empty, ct);
     }
 
     private static async Task<IResult> SaveAsync(
         HttpContext http, IWebHostEnvironment env, XsBigDataDbContext? db, int? ownerUserId,
-        Dictionary<string, string> allowedTypes, long maxBytes, string rootRelative, CancellationToken ct)
+        Dictionary<string, string> allowedTypes, long maxBytes, string subPath, CancellationToken ct)
     {
         var file = http.Request.Form.Files["file"];
         if (file is null || file.Length == 0)
@@ -142,7 +145,12 @@ public static class PortalAttachmentEndpoints
         // 审查 L-5:墙钟只取一次——落盘目录与返回 URL 各读一次 BeijingClock.Now 时,
         // 月末边界两次读取跨月会出现"文件落旧月份目录、URL 指向新月份"的立即 404
         var now = Infrastructure.BeijingClock.Now;
-        var dir = Path.Combine(env.WebRootPath, Path.Combine(rootRelative.Split('/')),
+        // H-2(2026-10-07):落盘根迁出 wwwroot,统一经 PortalFilesPath 解析(默认 ContentRootPath/portal-files,
+        // 发布脚本不再触碰);subPath 与 /portal-files 后的 URL 段一一对应,静态中间件按同一新根伺服
+        var root = PortalFilesPath.ResolveRoot(
+            http.RequestServices.GetRequiredService<IConfiguration>()[PortalFilesPath.ConfigKey],
+            env.ContentRootPath);
+        var dir = Path.Combine(root, Path.Combine(subPath.Split('/')),
             now.ToString("yyyyMM", CultureInfo.InvariantCulture));
         Directory.CreateDirectory(dir);
         var fileName = $"{Guid.NewGuid():N}{ext.ToLowerInvariant()}";
@@ -152,7 +160,9 @@ public static class PortalAttachmentEndpoints
             await file.CopyToAsync(stream, ct);
         }
 
-        var url = $"/{rootRelative}/{now:yyyyMM}/{fileName}";
+        var url = subPath.Length == 0
+            ? $"{PortalFilesPath.UrlPrefix}/{now:yyyyMM}/{fileName}"
+            : $"{PortalFilesPath.UrlPrefix}/{subPath}/{now:yyyyMM}/{fileName}";
         if (db is not null && ownerUserId is not null)
         {
             // FIX-06/A3:落盘即登记归属与字节数;插库失败回滚文件(不留"表里无档、门禁全拒"的死文件)

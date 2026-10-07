@@ -2,9 +2,11 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using XsBigData.Api.Domain.Portal;
+using XsBigData.Api.Infrastructure;
 using XsBigData.Api.Infrastructure.Data;
 
 namespace XsBigData.Api.Tests;
@@ -871,10 +873,13 @@ public class PortalWriteFlowEndpointTests(ServerFixture fixture)
 
     private async Task DeleteUploadedFileAsync(ServerFixture fixture, string url)
     {
-        // 落盘文件是测试副产物:按 URL 相对 wwwroot 清理,避免仓库 wwwroot 堆积测试材料
+        // 落盘文件是测试副产物:物理根经 PortalFilesPath 解析(H-2 起与 Program.cs 落盘同口径,
+        // 默认 ContentRootPath/portal-files),按 URL 剥去 /portal-files 前缀映射到根下清理
         var env = fixture.Factory.Services.GetRequiredService<IWebHostEnvironment>();
-        var relative = url.TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
-        var path = Path.Combine(env.WebRootPath, relative);
+        var config = fixture.Factory.Services.GetRequiredService<IConfiguration>();
+        var root = PortalFilesPath.ResolveRoot(config[PortalFilesPath.ConfigKey], env.ContentRootPath);
+        var underRoot = url[PortalFilesPath.UrlPrefix.Length..].TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
+        var path = Path.Combine(root, underRoot);
         if (File.Exists(path))
         {
             File.Delete(path);
