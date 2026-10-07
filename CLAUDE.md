@@ -9,7 +9,7 @@
 - `web/` — 管理端 SPA(5173;代理 `/api`、`/alert-hub` → 127.0.0.1:5210;生产同源托管)
 - `portal/` — 门户公网 SPA(5174;代理 `/api`;独立部署,刻意不引 echarts/signalr/hls)
 - `shared/` — 纯 TS 源码内部包(alias `@shared/*`):HTTP 封装(信封/CSRF)、契约类型、格式化
-- `server/` — 配套 .NET 10 后端(XsBigData.Api + Tests + Migrator;PostgreSQL)
+- `server/` — 配套 .NET 10 后端(XsBigData.Api + Tests 两工程;PostgreSQL。ETL migrator 在兄弟私仓 xsbigdata-migrator-github,本地 clone 为 server/ 同级 xsbigdata-migrator 目录,其 Contracts 经 csproj 编译链接进 API,目录缺失构建即失败)
 - npm workspaces;`.npmrc` 固定 `legacy-peer-deps=true`(valibot/TS7 生态 peer 冲突)
 
 ## 常用命令
@@ -20,8 +20,8 @@ npm run dev:web        # 管理端开发服(联调需先起 xsbigdata 后端 521
 npm run dev:portal     # 门户开发服
 npm run build          # 双端构建(web/dist、portal/dist)
 npm run lint           # 全仓 oxlint(类型感知变体:npm run lint:type-aware)
-npm run test           # vitest(web)
-pwsh scripts/publish.ps1   # 构建 + 同步 web/dist → ../xsbigdata wwwroot
+npm run test           # vitest 三端(web/portal/shared)
+pwsh scripts/publish.ps1   # 构建双端 + 同步 web/dist → server/XsBigData.Api/wwwroot(默认;-WwwrootTarget 才发独立项目)
 ```
 
 ## 权威约定
@@ -31,7 +31,7 @@ pwsh scripts/publish.ps1   # 构建 + 同步 web/dist → ../xsbigdata wwwroot
 3. **表单值类型** `web/src/types/form.ts` 的 FormValues 是组件层(EntityFormDialog)与 API 层的唯一交换形态;配置驱动字段(FormField)新增控件先扩判别联合再消费。
 4. **antd v6 红线**:布局原语用 Flex/Space/普通 div,禁用 MUI Stack/Box/sx;Alert 用 `title`(message 已废弃);Modal 关闭守卫走 `busyModalClose(busy)`(mask.closable/keyboard/closable),销毁用 `destroyOnHidden`;Space `orientation`、size 枚举 `medium`;Tag 无默认外边距,多 Tag 外层 `Space size={[4,4]} wrap`;Table 列 ellipsis 必配 width、fixed 列必配 scroll.x,v6 分页枚举 `placement`;**rhf 表单一律 Controller 受控**——antd Input 的 ref 是命令式句柄对象,register 直展会把键入值刷成 undefined(2026-09-20 走查实测);`exactOptionalPropertyTypes` 开启,可选 prop 禁显式传 undefined(status 无错传 '' 空串,InputStatus 联合含 '');List 已废弃,新列表用 Table。
 5. **React Compiler 已开启**(vite plugin-react `compiler: true`):禁止渲染期改 ref、effect 内同步 setState、条件 hooks;数据回显一律"外件加载 → 内件 useState 初始化"模式。
-6. **安全契约不回退**:CSRF 双提交、cookie 仅内存镜像(zustand 不持久化)、401 整页跳转带 redirect(开放重定向白名单)、contentHtml 仅服务端消毒后才可 dangerouslySetInnerHTML(仅文章/公示详情两处)、附件/图片 URL 走 safeAttachmentHref 白名单;绝对会话上限按登录时刻 claim `xs:orig` 判定(不得改回 IssuedUtc)、口令 15 位四类+ASCII 白名单+三层黑名单(内置词/leet 形近/键盘重复顺序串)+自定义违禁词(SystemSetting 键 `security.password.custom_deny_tokens`,设密入口实时读词;PasswordPolicy/PasswordDenyList 收口,随机建议走 PasswordRandomizer)、口令哈希 Argon2id(m=64MiB/t=3/p=1,Infrastructure/PasswordHasher)+派生并发闸(PasswordDerivationGate,超并发回 429+Retry-After)、人机验证为 ALTCHA 工作量证明(管理端登录渐进:失败 3 次强制;门户登录/注册强制;挑战端点裸 JSON 供 widget 直连、nonce 一次性消费防重放,见 Infrastructure/AltchaGuard)、门户上传统一登记 portal_doc_files + 100MB/用户配额、专家身份唯一授予口在审核动作(GrantExpert)、**两步验证 TOTP 全用户可选自助开关**(已启用登录回 `LoginResult` 票据走 `/api/auth/2fa/verify` 收口,绑定即开启无独立开关位;seed 走 Data Protection 用途串 `XsBigData.TotpSeed.v1` 密文落库、恢复码只存 SHA256 摘要;失败预算两层=票据 5 次作废+用户级 15 分钟滚动窗;Otp.NET 校验必须传 UTC 形态时刻;重置密码幂等连带关闭=唯一救援口)。详见项目手册 §5.5。
+6. **安全契约不回退**:CSRF 双提交、cookie 仅内存镜像(zustand 不持久化)、401 整页跳转带 redirect(开放重定向白名单)、contentHtml 仅服务端消毒后才可 dangerouslySetInnerHTML(仅文章/公示详情两处)、附件/图片 URL 走 safeAttachmentHref 白名单;绝对会话上限按登录时刻 claim `xs:orig` 判定(不得改回 IssuedUtc)、口令 15 位四类+ASCII 白名单+三层黑名单(内置词/leet 形近/键盘重复顺序串)+自定义违禁词(SystemSetting 键 `security.password.custom_deny_tokens`,设密入口实时读词;PasswordPolicy/PasswordDenyList 收口,随机建议走 PasswordRandomizer)、口令哈希 Argon2id(m=64MiB/t=3/p=1,Infrastructure/PasswordHasher)+派生并发闸(PasswordDerivationGate,超并发回 429+Retry-After)、人机验证为 ALTCHA 工作量证明(管理端登录渐进:失败 3 次强制;门户登录/注册强制;挑战端点裸 JSON 供 widget 直连、nonce 一次性消费防重放,见 Infrastructure/AltchaGuard)、门户上传统一登记 portal_doc_files + 100MB/用户配额、专家身份唯一授予口在审核动作(GrantExpert)、**两步验证 TOTP 全用户可选自助开关**(已启用登录回 `LoginResult` 票据走 `/api/auth/2fa/verify` 收口,绑定即开启无独立开关位;seed 走 Data Protection 用途串 `XsBigData.TotpSeed.v1` 密文落库、恢复码只存 SHA256 摘要;失败预算两层=票据 5 次作废+用户级 15 分钟滚动窗;Otp.NET 校验必须传 UTC 形态时刻;重置密码幂等连带关闭=唯一救援口)。后端机制全量见 docs/项目手册.md §4,安全基线见 §9。
 7. **登录态口径**:管理端 401 → 整页跳 /login?redirect=…;门户 loadState 单飞、logout 整页跳 login(重签防伪令牌对);SignalR 连接随布局挂载(有 alertEvent:list 权限),登出显式 stop。
 8. **提交信息**:`feat(web)`/`feat(portal)`/`feat(shared)`/`fix`/`chore` 前缀 + 简体中文;每阶段一提交并推送 gitee。
 9. **CSRF 双提交映射(联调实测教训固化)**:写请求由 fetch 管线直控头——读 `XSRF-REQUEST` cookie(request 形态)回填 `X-XSRF-TOKEN` 头,后端校验用的 cookie 形态是 `XSRF-TOKEN`,两形态禁混用。历史教训:axios 时代默认 `xsrfCookieName='XSRF-TOKEN'` 会用会话 cookie 覆盖头值,后端校验必 400;P6 换原生 fetch 后适配器时序坑不复存在,但 cookie 名约定不变。
@@ -43,3 +43,7 @@ pwsh scripts/publish.ps1   # 构建 + 同步 web/dist → ../xsbigdata wwwroot
 - `/screen/*` 套 ScreenTheme(嵌套 ConfigProvider 深色主题,`inherit:false` 与全局明暗隔离)+ ScreenLayout;产业详情 path 用产业码(liangyou/shucai/…),中文名亦可直入。
 - 锡山 geo 地图:public/map/map.json + lib/xishanMap.registerXishanMap(模块级单例);贴图农田层的数学全部收敛在 lib/farmland.ts(纯函数,有单测),页面只做编排。
 - 腾讯地图:lib/tmap.ts(Key 经 /api/settings/map,注入白名单校验,bd09ToGcj02,waitMapReady)+ hooks/useTMap(实例存 ref,卸载 destroy)。
+
+## 文档落位
+
+机制细节的权威文本是 `docs/项目手册.md`(前后端架构/测试与 CI 门禁/部署运维/安全基线);重大机制变更落地时须同步回填该手册,勿只写进本文件。

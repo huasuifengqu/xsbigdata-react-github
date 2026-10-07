@@ -24,3 +24,5 @@ server/**/*.user
 server/**/TestResults/
 server/XsBigData.Api/wwwroot/
 server/XsBigData.Api/portal-files/
+# 生产配置真身(手工由 appsettings.Production.json.example 创建,含连接串/密钥,严禁入库;example 模板本身跟踪)
+server/XsBigData.Api/appsettings.Production.json
