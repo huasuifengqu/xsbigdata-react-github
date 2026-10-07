@@ -122,7 +122,11 @@ public class TwoFactorService(
         return (true, "", new TwoFactorSetup(ticket, uri, secretBase32));
     }
 
-    /// <summary>绑定向导第二步:验当前窗口码,通过即 seed 加密落库 + 生成 10 组恢复码。
+    /// <summary>绑定向导第二步:先验当前登录密码(审查修复 2026-10-07 M-1:绑定在确认步才生效,
+    /// 而绑定会话票据是登录态里随手铸得的中间态——不验密即"被劫会话无凭据换因子",攻击者可绑
+    /// 自己的认证器锁死真主人;与 <see cref="DisableAsync"/> 同款闸门,开启与关闭两侧凭据要求
+    /// 对齐。密码错与码错是两把独立的闸,密码失败不计入 TOTP 失败预算),再验当前窗口码,
+    /// 通过即 seed 加密落库 + 生成 10 组恢复码。
     /// 恢复码明文只在本次响应出现(前端一次性展示),落库的是规范化形态的 SHA256 摘要。
     /// 票据一次性:仅在确认成功后消费,输错码可原地重试(会话仍受 5 分钟 TTL 约束)。
     /// 审查修复 2026-10-07 S-1:验码失败计入用户级失败预算(与登录二步共用同一把计数,
@@ -130,7 +134,8 @@ public class TwoFactorService(
     /// 绑定确认与登录二步的验码对象是同一枚 seed,合并记账两渠道合计猜测速率才有界;
     /// 超限锁定期内直接拒绝,不再做 TOTP 计算。</summary>
     public async Task<(bool Ok, string Error, string? ErrorCode, IReadOnlyList<string>? RecoveryCodes)>
-        ConfirmSetupAsync(int userId, string? setupTicket, string? code, CancellationToken ct = default)
+        ConfirmSetupAsync(int userId, string? setupTicket, string? code, string? password,
+            CancellationToken ct = default)
     {
         var setupKey = CacheKey(SetupTicketScope, setupTicket ?? "");
         if (!cache.TryGetValue(setupKey, out SetupEntry? entry) || entry is null
@@ -144,12 +149,23 @@ public class TwoFactorService(
         if (normalized.Length == 0)
             return (false, "请输入认证器当前显示的 6 位动态码", null, null);
 
-        // 审查修复 2026-10-07 S-1:用户级预算闸,先闸后算——达限时返回前不做 TOTP 展开
+        // 审查修复 2026-10-07 S-1:用户级预算闸,先闸后算——达限时返回前不做 TOTP 展开,
+        // 也不做密码验算(Argon2id 是本路径最贵的一步,锁定期内连它都省下)
         var now = clock.GetUtcNow().UtcDateTime;
         var failureKey = CacheKey(UserFailureScope, userId.ToString());
         if (cache.TryGetValue(failureKey, out UserFailureEntry? budget) && budget is not null
             && budget.ExpiresAtUtc > now && budget.Count >= MaxVerifyFailures)
             return (false, "尝试次数过多,请稍后再试", null, null);
+
+        // 密码闸(M-1):验密失败直述"登录密码不正确",不触碰 TOTP 失败预算——密码与动态码
+        // 各记各账,混账等于拿码闸的锁定去惩罚(或豁免)密码通道。文案不复用 DisableAsync 的
+        // 合并口径("密码不正确或两步验证未开启"):此处 2FA 必然未开启,合并话术反而误导。
+        // 验过的用户实体直接供下方落库复用,不再二次查询。
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
+        if (user is null)
+            return (false, "用户不存在", null, null);
+        if (user.PasswordHash is null || !PasswordHasher.Verify(password ?? "", user.PasswordHash))
+            return (false, "登录密码不正确", null, null);
 
         var totp = new Totp(Base32Encoding.ToBytes(entry.SecretBase32));
         // Otp.NET 对 DateTime 不看 Kind、按原始刻度直接当 UTC 窗口——传本地挂钟(GetLocalNow)
@@ -167,10 +183,6 @@ public class TwoFactorService(
             .ToArray();
         var stored = JsonSerializer.Serialize(
             recoveryCodes.Select(c => new RecoveryCodeEntry(RecoveryHash(NormalizeCode(c)), false)).ToArray());
-
-        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
-        if (user is null)
-            return (false, "用户不存在", null, null);
 
         user.TwoFactorSecret = SeedProtector().Protect(entry.SecretBase32);
         user.RecoveryCodes = stored;

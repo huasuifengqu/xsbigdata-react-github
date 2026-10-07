@@ -15,7 +15,9 @@ import { setupTicketExpired, TwoFactorDialog } from './TwoFactorDialog'
  * ③ QRCode expired 映射:4.5 分钟节拍判旧(谓词单测钉阈值),onRefresh 原位重铸 setupTicket;
  * ④ 绑定会话死透(TwoFactorSetupSessionInvalid 机器码):原位重铸新票,不靠文案子串判分支;
  * ⑤ 服务端"已启用即拒 setup"(重绑闸,防双标签页陈旧态):错误文案原样透出且状态查询回刷;
- * ⑥ 自助关闭必须带当前登录密码,失败文案原样透出,成功后状态回刷为未开启。
+ * ⑥ 自助关闭必须带当前登录密码,失败文案原样透出,成功后状态回刷为未开启;
+ * ⑦ 绑定确认必须带当前登录密码(审查修复 M-1,与关闭侧同款闸):空密码按钮禁用不发请求,
+ *    密码随请求体发送,服务端密码错文案原样透出且不触发换票。
  * QRCode 以画布渲染,jsdom 无 canvas 实现——以桩替换并透传 status 与 onRefresh,
  * 向导的断言走密钥文本、data-status 与流程按钮。
  */
@@ -105,15 +107,52 @@ describe('TwoFactorDialog', () => {
 
     await waitFor(() => expect(setup).toHaveBeenCalled())
     fireEvent.click(await screen.findByRole('button', { name: '下一步' }))
+    // 确认步须带当前登录密码(审查修复 M-1):密码随请求体一并发送
+    await userEvent.type(screen.getByLabelText('登录密码'), 'right-pass')
     await fillOtp('654321')
     fireEvent.click(screen.getByRole('button', { name: '确认开启' }))
-    await waitFor(() => expect(confirm).toHaveBeenCalledWith('ticket-1', '654321'))
+    await waitFor(() => expect(confirm).toHaveBeenCalledWith('ticket-1', '654321', 'right-pass'))
 
     // 恢复码一次性:10 组 + 警示在场
     expect(await screen.findByText('请立即保存恢复码')).toBeTruthy()
     expect(screen.getAllByText(/AAAA-BBBB-CCCC-DD0\d/)).toHaveLength(10)
     fireEvent.click(screen.getByRole('button', { name: '我已保存,完成绑定' }))
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('绑定确认必须带登录密码:密码为空时按钮禁用不发请求,补录后放行', async () => {
+    const confirm = vi.spyOn(authApi, 'twoFactorConfirm')
+    const setup = vi.spyOn(authApi, 'twoFactorSetup').mockResolvedValue(setupFixture)
+    mockStatus(false)
+    open()
+
+    await waitFor(() => expect(setup).toHaveBeenCalled())
+    fireEvent.click(await screen.findByRole('button', { name: '下一步' }))
+    await fillOtp('654321')
+    const okButton = screen.getByRole('button', { name: '确认开启' })
+    // 密码未填:提交守卫拦下,不发作弊请求
+    expect((okButton as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(okButton)
+    expect(confirm).not.toHaveBeenCalled()
+
+    await userEvent.type(screen.getByLabelText('登录密码'), 'right-pass')
+    expect((screen.getByRole('button', { name: '确认开启' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('确认密码错:服务端"登录密码不正确"文案原样透出且不触发换票', async () => {
+    const setup = vi.spyOn(authApi, 'twoFactorSetup').mockResolvedValue(setupFixture)
+    vi.spyOn(authApi, 'twoFactorConfirm').mockRejectedValue(new ApiError(200, '登录密码不正确'))
+    mockStatus(false)
+    open()
+
+    await waitFor(() => expect(setup).toHaveBeenCalledTimes(1))
+    fireEvent.click(await screen.findByRole('button', { name: '下一步' }))
+    await userEvent.type(screen.getByLabelText('登录密码'), 'wrong-pass')
+    await fillOtp('654321')
+    fireEvent.click(screen.getByRole('button', { name: '确认开启' }))
+    expect(await screen.findByText('登录密码不正确')).toBeTruthy()
+    // 密码错与绑定会话死透是两条分支:不走换票重铸(setup 只调过一次)
+    expect(setup).toHaveBeenCalledTimes(1)
   })
 
   it('绑定会话已死(TwoFactorSetupSessionInvalid 机器码):原位重铸新票,不靠文案子串判分支', async () => {
@@ -130,6 +169,7 @@ describe('TwoFactorDialog', () => {
 
     await waitFor(() => expect(setup).toHaveBeenCalledTimes(1))
     fireEvent.click(await screen.findByRole('button', { name: '下一步' }))
+    await userEvent.type(screen.getByLabelText('登录密码'), 'right-pass')
     await fillOtp('654321')
     fireEvent.click(screen.getByRole('button', { name: '确认开启' }))
 

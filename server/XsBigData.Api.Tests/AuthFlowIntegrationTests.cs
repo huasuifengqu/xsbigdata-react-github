@@ -258,6 +258,8 @@ public class AuthFlowIntegrationTests(ServerFixture fixture)
         {
             setupTicket = setup.Data.GetProperty("setupTicket").GetString()!,
             code = new OtpNet.Totp(OtpNet.Base32Encoding.ToBytes(secret)).ComputeTotp(DateTime.UtcNow),
+            // 审查修复 M-1:确认步须带当前登录密码(绑定生效步的密码闸)
+            password = ServerFixture.AdminPassword,
         });
         Assert.True(confirm.Success, confirm.Message);
         var codes = confirm.Data.GetProperty("recoveryCodes").EnumerateArray()
@@ -348,5 +350,60 @@ public class AuthFlowIntegrationTests(ServerFixture fixture)
         Assert.False(login.Data.GetProperty("requiresTwoFactor").GetBoolean());
         Assert.Equal(username, login.Data.GetProperty("me").GetProperty("user").GetProperty("username").GetString());
         Assert.NotNull(fresh.RawCookie("XS.Auth"));
+    }
+
+    [Fact]
+    public async Task 绑定确认必须验当前登录密码_密码错拒绝不落库()
+    {
+        // 审查修复 M-1(端点级):setup 只铸中间会话,绑定在确认步才生效——持被劫会话者
+        // 若能凭票据直接绑定自己的认证器即可锁死真主人。确认步复验登录密码:
+        // 密码错 + 码对被拒;密码对 + 码错仍被拒(码闸);双双纠正后同一票据绑定成功
+        var admin = await fixture.AdminClientAsync();
+        var username = $"tf4-{Guid.NewGuid():N}"[..14];
+        var created = await admin.PostEnvelopeAsync("/api/users", new
+        {
+            username,
+            displayName = $"测试{username}",
+            password = ServerFixture.AdminPassword,
+        });
+        Assert.True(created.Success, created.Message);
+
+        var owner = await fixture.LoginAsync(fixture.NewSessionClient(), username, ServerFixture.AdminPassword);
+        var setup = await owner.PostEnvelopeAsync("/api/auth/account/2fa/setup", new { });
+        Assert.True(setup.Success, setup.Message);
+        var secret = setup.Data.GetProperty("secretBase32").GetString()!;
+        var ticket = setup.Data.GetProperty("setupTicket").GetString()!;
+        var realCode = new OtpNet.Totp(OtpNet.Base32Encoding.ToBytes(secret)).ComputeTotp(DateTime.UtcNow);
+        // 造一个几乎不可能撞 ±1 步窗口的错码(与 TwoFactorServiceTests.WrongCode 同款判据)
+        var wrongCode = realCode == "000000" ? "000001" : "000000";
+
+        // 密码错 + 码对:按"登录密码不正确"拒绝,票据不被消费
+        var wrongPwd = await owner.PostEnvelopeAsync("/api/auth/account/2fa/confirm", new
+        {
+            setupTicket = ticket,
+            code = realCode,
+            password = "TotallyWrong1",
+        });
+        Assert.False(wrongPwd.Success);
+        Assert.Equal("登录密码不正确", wrongPwd.Message);
+
+        // 密码对 + 码错:码闸拒绝(服务级预算记账见 TwoFactorServiceTests)
+        var wrongTotp = await owner.PostEnvelopeAsync("/api/auth/account/2fa/confirm", new
+        {
+            setupTicket = ticket,
+            code = wrongCode,
+            password = ServerFixture.AdminPassword,
+        });
+        Assert.False(wrongTotp.Success);
+
+        // 密码对 + 码对(同一票据):绑定成功,恢复码一次性下发 10 组
+        var ok = await owner.PostEnvelopeAsync("/api/auth/account/2fa/confirm", new
+        {
+            setupTicket = ticket,
+            code = realCode,
+            password = ServerFixture.AdminPassword,
+        });
+        Assert.True(ok.Success, ok.Message);
+        Assert.Equal(10, ok.Data.GetProperty("recoveryCodes").GetArrayLength());
     }
 }

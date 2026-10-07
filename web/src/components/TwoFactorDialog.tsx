@@ -52,7 +52,8 @@ function RecoveryCodesView({ codes, onDone }: { codes: string[]; onDone: () => v
 }
 
 /** 两步验证弹窗(用户下拉入口,ChangePasswordDialog 同款挂载模式):打开即查 status 分两态——
- * 未启用 → 绑定向导(antd Steps:扫码/验证动态码/恢复码一次性展示);
+ * 未启用 → 绑定向导(antd Steps:扫码/验证动态码/恢复码一次性展示;验证步须输入当前登录密码,
+ * 审查修复 M-1:确认即绑定生效,复验密码防被劫会话无凭据换因子,与关闭侧同款闸);
  * 已启用 → 状态展示 + 关闭表单(验当前登录密码,防会话被劫后一键拆除)。
  * setupTicket 是 5 分钟一次性绑定会话:前端按 4.5 分钟节拍判旧,到期把 QRCode 打到
  * expired 态,onRefresh 原位重铸;confirm 撞信封机器码 TwoFactorSetupSessionInvalid
@@ -70,6 +71,8 @@ export function TwoFactorDialog({ open, onClose }: { open: boolean; onClose: () 
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null)
   const [password, setPassword] = useState('')
   const [disableError, setDisableError] = useState<string | null>(null)
+  // 绑定确认步的登录密码(与关闭侧的 password 分开记:两个表单互不串台)
+  const [bindPassword, setBindPassword] = useState('')
 
   // 打开才查状态(挂载常驻:入口在下拉菜单里,关闭只翻 open)
   const statusQuery = useQuery({
@@ -90,6 +93,7 @@ export function TwoFactorDialog({ open, onClose }: { open: boolean; onClose: () 
       setSetupAt(Date.now())
       setNowTick(Date.now())
       setCode('')
+      setBindPassword('')
       setConfirmError(null)
       setRecoveryCodes(null)
     },
@@ -100,8 +104,8 @@ export function TwoFactorDialog({ open, onClose }: { open: boolean; onClose: () 
   })
 
   const confirmMutation = useMutation({
-    mutationFn: (v: { setupTicket: string; code: string }) =>
-      authApi.twoFactorConfirm(v.setupTicket, v.code),
+    mutationFn: (v: { setupTicket: string; code: string; password: string }) =>
+      authApi.twoFactorConfirm(v.setupTicket, v.code, v.password),
     onSuccess: (r) => {
       setRecoveryCodes(r.recoveryCodes)
       setStep(2)
@@ -113,7 +117,7 @@ export function TwoFactorDialog({ open, onClose }: { open: boolean; onClose: () 
         beginMutation.mutate()
         return
       }
-      setConfirmError(apiErrorMessage(e, '动态码不正确,请确认后重试'))
+      setConfirmError(apiErrorMessage(e, '绑定确认失败,请核对登录密码与动态码后重试'))
     },
   })
 
@@ -156,7 +160,7 @@ export function TwoFactorDialog({ open, onClose }: { open: boolean; onClose: () 
   }, [open, enabled, beginSetup])
 
   const close = () => {
-    // 关闭即弃置一切在途状态:setupTicket/已输的码/恢复码不留到下一次打开
+    // 关闭即弃置一切在途状态:setupTicket/已输的码/密码/恢复码不留到下一次打开
     // (destroyOnHidden 也会在隐藏后卸载内容,这里把 state 先清干净)
     setSetup(null)
     setStep(0)
@@ -164,6 +168,7 @@ export function TwoFactorDialog({ open, onClose }: { open: boolean; onClose: () 
     setConfirmError(null)
     setRecoveryCodes(null)
     setPassword('')
+    setBindPassword('')
     setDisableError(null)
     beginTried.current = false
     onClose()
@@ -280,6 +285,14 @@ export function TwoFactorDialog({ open, onClose }: { open: boolean; onClose: () 
               </Flex>
             ) : (
               <Flex vertical gap={12}>
+                <Typography.Text>请输入当前登录密码确认身份:</Typography.Text>
+                <Input.Password
+                  value={bindPassword}
+                  onChange={(e) => setBindPassword(e.target.value)}
+                  autoComplete="current-password"
+                  aria-label="登录密码"
+                  style={{ width: '100%' }}
+                />
                 <Typography.Text>请输入认证器中当前显示的 6 位动态码完成绑定:</Typography.Text>
                 <Input.OTP length={6} value={code} onChange={setCode} aria-label="动态码" />
                 {confirmError && <Typography.Text type="danger">{confirmError}</Typography.Text>}
@@ -294,9 +307,11 @@ export function TwoFactorDialog({ open, onClose }: { open: boolean; onClose: () 
                   </Button>
                   <Button
                     type="primary"
-                    disabled={code.length !== 6 || confirmMutation.isPending}
+                    disabled={code.length !== 6 || !bindPassword || confirmMutation.isPending}
                     loading={confirmMutation.isPending}
-                    onClick={() => confirmMutation.mutate({ setupTicket: setup.setupTicket, code })}
+                    onClick={() =>
+                      confirmMutation.mutate({ setupTicket: setup.setupTicket, code, password: bindPassword })
+                    }
                   >
                     确认开启
                   </Button>

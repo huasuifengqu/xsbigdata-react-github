@@ -8,6 +8,7 @@ namespace XsBigData.Api.Features.Auth;
 /// 行为原样搬移):绑定向导两步 + 状态感知 + 验密关闭。TOTP 自助管理与认证主流程
 /// (login/logout/me)变更节奏不同,分文件维护。
 /// setup 对已启用账号拒绝(重绑 = 无凭据换因子,与关闭等价,不得绕开密码闸);
+/// confirm 增验当前登录密码(审查修复 2026-10-07 M-1:绑定在确认步才生效,与 disable 同款闸);
 /// disable 密码错/未启用统一文案,不构成「该账号是否开着 2FA」的状态探针。
 /// 审查修复 2026-10-07 S-1:四枚端点均挂 auth-account-write 档(10 次/分/用户,注册见 Program.cs)。
 /// </summary>
@@ -51,8 +52,10 @@ public static class TwoFactorAccountEndpoints
             : Results.Ok(ApiResponse<TwoFactorSetup>.Fail(error));
     }
 
-    /// <summary>绑定向导第二步:验当前窗口码,通过即 seed 加密落库 + 一次性下发 10 组明文恢复码
-    /// (刷新不可再看)。绑定会话已死走信封 Code=TwoFactorSetupSessionInvalid,前端原位重铸会话。</summary>
+    /// <summary>绑定向导第二步:验当前登录密码(审查修复 2026-10-07 M-1:确认即绑定生效,
+    /// 复验密码防被劫会话无凭据换因子)与当前窗口码,通过即 seed 加密落库 + 一次性下发
+    /// 10 组明文恢复码(刷新不可再看)。绑定会话已死走信封 Code=TwoFactorSetupSessionInvalid,
+    /// 前端原位重铸会话;密码错按"登录密码不正确"拒绝,不计入动态码失败预算(两把闸各记各账)。</summary>
     private static async Task<IResult> TwoFactorConfirmAsync(
         TwoFactorConfirmRequest req, HttpContext http, TwoFactorService twoFactor, CancellationToken ct)
     {
@@ -62,7 +65,8 @@ public static class TwoFactorAccountEndpoints
             return Results.Unauthorized();
         }
 
-        var (ok, error, errorCode, codes) = await twoFactor.ConfirmSetupAsync(id, req.SetupTicket, req.Code, ct);
+        var (ok, error, errorCode, codes) =
+            await twoFactor.ConfirmSetupAsync(id, req.SetupTicket, req.Code, req.Password, ct);
         return ok
             ? Results.Ok(ApiResponse<TwoFactorConfirmResult>.Ok(new TwoFactorConfirmResult(codes!)))
             : Results.Ok(ApiResponse<TwoFactorConfirmResult>.Fail(error, errorCode));
@@ -99,10 +103,12 @@ public static class TwoFactorAccountEndpoints
             : Results.Ok(ApiResult.Fail(error));
     }
 
-    /// <summary>绑定向导第二步请求:绑定会话票据 + 认证器当前显示的 6 位动态码。</summary>
+    /// <summary>绑定向导第二步请求:绑定会话票据 + 认证器当前显示的 6 位动态码 + 当前登录密码
+    /// (审查修复 2026-10-07 M-1:确认即绑定生效,复验密码防被劫会话无凭据换因子)。</summary>
     public sealed record TwoFactorConfirmRequest(
         [Required, MaxLength(128)] string SetupTicket = null!,
-        [Required, MaxLength(64)] string Code = null!);
+        [Required, MaxLength(64)] string Code = null!,
+        [Required, MaxLength(128)] string Password = null!);
 
     /// <summary>绑定向导第二步回执:10 组明文恢复码,仅本次响应可见(刷新不可再看)。</summary>
     public sealed record TwoFactorConfirmResult(IReadOnlyList<string> RecoveryCodes);

@@ -16,7 +16,8 @@ using XsBigData.Api.Infrastructure.Data;
 namespace XsBigData.Api.Tests;
 
 /// <summary>
-/// 两步验证服务:绑定会话的 TTL 与一次性、确认码错误不落库、seed 密文落库可解(用途串隔离)、
+/// 两步验证服务:绑定会话的 TTL 与一次性、确认步的登录密码闸(M-1:密码错拒绝不落库、
+/// 不烧码闸预算;码错照旧落账)、确认码错误不落库、seed 密文落库可解(用途串隔离)、
 /// 恢复码生成形态/一次性消费/CAS 并发双花仲裁、登录二步票据的验证分派(TOTP/恢复码)、
 /// 时窗容忍、TOTP 防重放、两层失败预算(票据 5 次作废 + 用户级窗口达限新票据同拒)、
 /// UTC 窗口判定(非零时区假钟 + 独立 RFC 6238 直算比对)、自助关闭与重置清除。
@@ -82,14 +83,14 @@ public class TwoFactorServiceTests : IDisposable
         public void Advance(TimeSpan time) => now += time;
     }
 
-    /// <summary>走完整绑定向导开启两步验证(票据有效、当前窗口码正确),返回一次性恢复码明文</summary>
+    /// <summary>走完整绑定向导开启两步验证(密码闸 + 票据有效 + 当前窗口码正确),返回一次性恢复码明文</summary>
     private async Task<IReadOnlyList<string>> EnableAsync(TwoFactorService? svc = null)
     {
         svc ??= _svc;
         var (setupOk, setupErr, setup) = await svc.BeginSetupAsync(_userId);
         Assert.True(setupOk, setupErr);
         var (ok, error, _, codes) = await svc.ConfirmSetupAsync(_userId, setup!.SetupTicket,
-            ComputeTotp(setup.SecretBase32, _clock.GetUtcNow().UtcDateTime));
+            ComputeTotp(setup.SecretBase32, _clock.GetUtcNow().UtcDateTime), Password);
         Assert.True(ok, $"绑定向导失败:{error}");
         return codes!;
     }
@@ -123,14 +124,14 @@ public class TwoFactorServiceTests : IDisposable
         _clock.Advance(TimeSpan.FromMinutes(6)); // 超过 5 分钟会话 TTL
 
         var (okExpired, errExpired, expiredCode, codesExpired) =
-            await _svc.ConfirmSetupAsync(_userId, setup!.SetupTicket, "123456");
+            await _svc.ConfirmSetupAsync(_userId, setup!.SetupTicket, "123456", Password);
         Assert.False(okExpired);
         Assert.Null(codesExpired);
         Assert.Contains("过期", errExpired);
         // 会话已死挂机器码:前端按 code 换新票重扫,不靠中文文案子串判分支
         Assert.Equal(TwoFactorService.SetupSessionInvalidCode, expiredCode);
 
-        var (okGhost, _, _, _) = await _svc.ConfirmSetupAsync(_userId, "FFFF", "123456");
+        var (okGhost, _, _, _) = await _svc.ConfirmSetupAsync(_userId, "FFFF", "123456", Password);
         Assert.False(okGhost);
         Assert.Null((await ReloadUserAsync()).TwoFactorSecret);
     }
@@ -142,16 +143,80 @@ public class TwoFactorServiceTests : IDisposable
         Assert.True(setupOk, setupErr);
 
         var (ok, error, _, codes) = await _svc.ConfirmSetupAsync(_userId, setup!.SetupTicket,
-            WrongCode(setup.SecretBase32, _clock.GetUtcNow().UtcDateTime));
+            WrongCode(setup.SecretBase32, _clock.GetUtcNow().UtcDateTime), Password);
 
         Assert.False(ok);
         Assert.Null(codes);
         Assert.Null((await ReloadUserAsync()).TwoFactorSecret);
         // 输错码不清会话:同一票据换正确的码原地重试(仍在 TTL 内)
         var (okRetry, errorRetry, _, codesRetry) = await _svc.ConfirmSetupAsync(_userId, setup!.SetupTicket,
-            ComputeTotp(setup.SecretBase32, _clock.GetUtcNow().UtcDateTime));
+            ComputeTotp(setup.SecretBase32, _clock.GetUtcNow().UtcDateTime), Password);
         Assert.True(okRetry, errorRetry);
         Assert.NotNull(codesRetry);
+    }
+
+    [Fact]
+    public async Task Confirm_Wrong_Password_Is_Refused_And_Persists_Nothing()
+    {
+        // 审查修复 M-1:确认是绑定生效步,须复验当前登录密码(与 DisableAsync 同款闸)——
+        // 密码错 + 码对:按"登录密码不正确"拒绝,seed 不落库;票据不被密码错消费,
+        // 纠正密码后同一票据可原票确认成功(与"输错码可原地重试"同款会话语义)
+        var (setupOk, setupErr, setup) = await _svc.BeginSetupAsync(_userId);
+        Assert.True(setupOk, setupErr);
+        var code = ComputeTotp(setup!.SecretBase32, _clock.GetUtcNow().UtcDateTime);
+
+        var (ok, error, _, codes) = await _svc.ConfirmSetupAsync(_userId, setup!.SetupTicket, code, "Wrong!Pass99");
+        Assert.False(ok);
+        Assert.Equal("登录密码不正确", error);
+        Assert.Null(codes);
+        Assert.Null((await ReloadUserAsync()).TwoFactorSecret);
+
+        var (okRetry, errorRetry, _, codesRetry) =
+            await _svc.ConfirmSetupAsync(_userId, setup!.SetupTicket, code, Password);
+        Assert.True(okRetry, errorRetry);
+        Assert.NotNull(codesRetry);
+    }
+
+    [Fact]
+    public async Task Confirm_Password_Failures_Do_Not_Burn_The_Totp_Budget()
+    {
+        // 密码与动态码是两把独立的闸:密码连错达码闸上限的次数也不落 TOTP 失败预算,
+        // 随后正确密码 + 正确码照常绑定成功(若混账记账,这里会撞"尝试次数过多")
+        var (setupOk, setupErr, setup) = await _svc.BeginSetupAsync(_userId);
+        Assert.True(setupOk, setupErr);
+        var code = ComputeTotp(setup!.SecretBase32, _clock.GetUtcNow().UtcDateTime);
+        for (var i = 0; i < TwoFactorService.MaxVerifyFailures; i++)
+        {
+            var (ok, error, _, _) = await _svc.ConfirmSetupAsync(_userId, setup!.SetupTicket, code, "Wrong!Pass99");
+            Assert.False(ok);
+            Assert.Equal("登录密码不正确", error);
+        }
+
+        var (okFinal, errorFinal, _, codesFinal) =
+            await _svc.ConfirmSetupAsync(_userId, setup!.SetupTicket, code, Password);
+        Assert.True(okFinal, errorFinal);
+        Assert.NotNull(codesFinal);
+    }
+
+    [Fact]
+    public async Task Confirm_Right_Password_Wrong_Code_Still_Burns_The_Totp_Budget()
+    {
+        // 码错(密码对)照旧落账:达上限后预算闸先返回,连正确密码 + 正确码也拒,seed 不落库
+        var (setupOk, setupErr, setup) = await _svc.BeginSetupAsync(_userId);
+        Assert.True(setupOk, setupErr);
+        for (var i = 0; i < TwoFactorService.MaxVerifyFailures; i++)
+        {
+            var (ok, error, _, _) = await _svc.ConfirmSetupAsync(_userId, setup!.SetupTicket,
+                WrongCode(setup!.SecretBase32, _clock.GetUtcNow().UtcDateTime), Password);
+            Assert.False(ok);
+            Assert.Equal("动态码不正确,请确认认证器时间后重试", error);
+        }
+
+        var (okGated, errorGated, _, _) = await _svc.ConfirmSetupAsync(_userId, setup!.SetupTicket,
+            ComputeTotp(setup!.SecretBase32, _clock.GetUtcNow().UtcDateTime), Password);
+        Assert.False(okGated);
+        Assert.Equal("尝试次数过多,请稍后再试", errorGated);
+        Assert.Null((await ReloadUserAsync()).TwoFactorSecret);
     }
 
     [Fact]
@@ -160,7 +225,7 @@ public class TwoFactorServiceTests : IDisposable
         var (setupOk, setupErr, setup) = await _svc.BeginSetupAsync(_userId);
         Assert.True(setupOk, setupErr);
         var (ok, error, _, codes) = await _svc.ConfirmSetupAsync(_userId, setup!.SetupTicket,
-            ComputeTotp(setup.SecretBase32, _clock.GetUtcNow().UtcDateTime));
+            ComputeTotp(setup.SecretBase32, _clock.GetUtcNow().UtcDateTime), Password);
 
         Assert.True(ok, error);
         Assert.Equal(10, codes!.Count);
@@ -187,10 +252,10 @@ public class TwoFactorServiceTests : IDisposable
         var (setupOk, setupErr, setup) = await _svc.BeginSetupAsync(_userId);
         Assert.True(setupOk, setupErr);
         var (ok, _, _, _) = await _svc.ConfirmSetupAsync(_userId, setup!.SetupTicket,
-            ComputeTotp(setup.SecretBase32, _clock.GetUtcNow().UtcDateTime));
+            ComputeTotp(setup.SecretBase32, _clock.GetUtcNow().UtcDateTime), Password);
         Assert.True(ok);
 
-        var (okSecond, errorSecond, _, _) = await _svc.ConfirmSetupAsync(_userId, setup!.SetupTicket, "123456");
+        var (okSecond, errorSecond, _, _) = await _svc.ConfirmSetupAsync(_userId, setup!.SetupTicket, "123456", Password);
         Assert.False(okSecond);
         Assert.Contains("过期或不存在", errorSecond);
     }
@@ -419,7 +484,8 @@ public class TwoFactorServiceTests : IDisposable
         Assert.True(setupOk, setupErr);
 
         var expectedCode = Rfc6238Code(Base32Encoding.ToBytes(setup!.SecretBase32), expected);
-        var (ok, error, _, codes) = await _svc.ConfirmSetupAsync(_userId, setup!.SetupTicket, expectedCode);
+        var (ok, error, _, codes) =
+            await _svc.ConfirmSetupAsync(_userId, setup!.SetupTicket, expectedCode, Password);
 
         Assert.True(ok, error);
         Assert.NotNull(codes);

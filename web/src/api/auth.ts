@@ -49,12 +49,14 @@ export const authApi = {
   /** 绑定向导第一步:铸造 5 分钟一次性绑定会话,回 otpauthUri(扫码)与 Base32 密钥(手工录入兜底);
    * 已启用账号被服务端直接拒绝(重绑=无凭据换因子,正路是先关闭再重绑)。 */
   twoFactorSetup: () => http.post<never, TwoFactorSetup>('/api/auth/account/2fa/setup'),
-  /** 绑定向导第二步:验当前动态码完成绑定;恢复码明文仅此一次返回(服务端只留 SHA256 摘要)。
+  /** 绑定向导第二步:验当前登录密码(审查修复 M-1:确认即绑定生效,复验密码防被劫会话
+   * 无凭据换因子)+ 当前动态码完成绑定;恢复码明文仅此一次返回(服务端只留 SHA256 摘要)。
    * 绑定会话死透由信封机器码 TwoFactorSetupSessionInvalid 统一出口。 */
-  twoFactorConfirm: (setupTicket: string, code: string) =>
+  twoFactorConfirm: (setupTicket: string, code: string, password: string) =>
     http.post<never, TwoFactorConfirmResult>('/api/auth/account/2fa/confirm', {
       setupTicket,
       code,
+      password,
     }),
   /** 两步验证启用状态(TwoFactorDialog 打开即查)。 */
   twoFactorStatus: (signal?: AbortSignal) =>
