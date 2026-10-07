@@ -20,6 +20,11 @@ type TabKey = 'survey' | 'plant'
 /** 分页口径(L-x6):普查/品种库两页签统一 20 行/页。 */
 const VARIETY_PAGE_SIZE = 20
 
+// 新增行的默认统计年(上一年)。模块加载时求值一次:oxlint 1.86 的渲染期纯度规则
+// 禁止在渲染中调 new Date(跨年边界两次渲染默认值会漂移);跨年会话内该默认值
+// 过期无实际影响——年份在表单中可改,保存走服务端校验
+const DEFAULT_SURVEY_YEAR = new Date().getFullYear() - 1
+
 const SURVEY_FIELDS: readonly FormField[] = [
   { name: 'geographyId', label: '地理域', control: 'select', options: [] },
   { name: 'plantItemId', label: '品种', control: 'select', options: [] },
@@ -214,7 +219,7 @@ function SurveyTab() {
                   geographyId: '',
                   plantItemId: '',
                   industry: '',
-                  year: new Date().getFullYear() - 1,
+                  year: DEFAULT_SURVEY_YEAR,
                   area: null,
                   yield: null,
                   outputValue: null,
