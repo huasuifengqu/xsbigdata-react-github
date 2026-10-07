@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Hosting;
 using Microsoft.EntityFrameworkCore;
@@ -49,6 +50,13 @@ public sealed class DbSeeder
     public async Task SeedAsync(IServiceProvider services, bool applyMigrations = true, CancellationToken cancellationToken = default)
     {
         var db = services.GetRequiredService<XsBigDataDbContext>();
+        // 并发启动迁移竞态修复(2026-10-07 CI 实证):多测试 fixture/多实例同时启动时,并发的
+        // MigrateAsync 互撞 42P07(同表重复建)与 23505(migrations_history 重复主键)。原有的事务级
+        // 锁(见下方 seedTx 段)只护种子事务,迁移与 throttle 幂等 DDL 都在锁外——竞态窗口正在此处。
+        // 会话级 advisory lock 提前到方法最前,串行化"迁移 + 幂等 DDL + 种子"整段;同键同会话
+        // 重入无害(PG 按计数递增),连接归还池断开时锁自动释放兜底,生产多实例同启同样受护
+        await using var startupGate =
+            await SeedStartupGate.AcquireAsync(db, SeedAdvisoryLockClass, SeedAdvisoryLockKey, cancellationToken);
         if (applyMigrations)
         {
             await db.Database.MigrateAsync(cancellationToken);
@@ -575,6 +583,61 @@ public sealed class DbSeeder
             }
 
             seededMenuIds.Add(menu.Id);
+        }
+    }
+
+    /// <summary>
+    /// 启动种子全段(迁移 + 幂等 DDL + 种子)的会话级 advisory lock 闸:Acquire 打开连接并持锁,
+    /// Dispose 解锁并归还连接(EF 不会关闭非自己打开的连接)。锁键沿用种子事务级锁同键——
+    /// 同一会话重入按计数递减,事务锁随 seedTx 提交释放自己那层,会话锁存活到本闸 Dispose。
+    /// </summary>
+    private sealed class SeedStartupGate : IAsyncDisposable
+    {
+        private readonly DbConnection connection;
+        private readonly string unlockSql;
+
+        private SeedStartupGate(DbConnection connection, string unlockSql)
+        {
+            this.connection = connection;
+            this.unlockSql = unlockSql;
+        }
+
+        public static async Task<SeedStartupGate> AcquireAsync(
+            XsBigDataDbContext db, int lockClass, int lockKey, CancellationToken cancellationToken)
+        {
+            var connection = db.Database.GetDbConnection();
+            await connection.OpenAsync(cancellationToken);
+            try
+            {
+                await using (var cmd = connection.CreateCommand())
+                {
+                    cmd.CommandText = $"SELECT pg_advisory_lock({lockClass}, {lockKey})";
+                    await cmd.ExecuteNonQueryAsync(cancellationToken);
+                }
+                return new SeedStartupGate(connection, $"SELECT pg_advisory_unlock({lockClass}, {lockKey})");
+            }
+            catch
+            {
+                // 持锁失败必须把已打开的连接还回去,不给调用方留半开状态
+                await connection.CloseAsync();
+                throw;
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            try
+            {
+                await using var cmd = connection.CreateCommand();
+                cmd.CommandText = unlockSql;
+                // 解锁不走业务取消令牌:请求关停打断种子时也要把锁还回去
+                //(即便这里失手,连接归还池断开时 PG 亦会自动释放会话锁,双保险)
+                await cmd.ExecuteNonQueryAsync(CancellationToken.None);
+            }
+            finally
+            {
+                await connection.CloseAsync();
+            }
         }
     }
 }
