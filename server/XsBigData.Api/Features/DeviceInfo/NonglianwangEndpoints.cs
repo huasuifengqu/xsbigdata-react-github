@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Caching.Memory;
 using XsBigData.Api.Infrastructure;
 using XsBigData.Api.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -14,6 +15,9 @@ namespace XsBigData.Api.Features.DeviceInfo;
 /// 平台地址/账号/密码存 system_settings(密码 DataProtection 加密,不回显),域名失效或更换时改设置即可,无需改代码。
 /// 采集点位清单来自老版静态 index_devices.json(6 园区 28 点,内置常量,不依赖平台可达);
 /// 实时读数经本端点代理(登录令牌缓存单飞),平台不可达时回 502 并给明确原因。
+/// 文件说明(审查修复 2026-10-07 A-7):本文件初版由 gen.py 模板生成(点位 JSON 内嵌段);
+/// gen.py 已随仓库解耦停用(旧仓绝对路径在本仓失效,模板亦未随迁),此后本文件转为常规手工维护,
+/// 点位清单如需调整直接编辑下方 CollectPointsJson 常量即可。
 /// </summary>
 public static class NonglianwangEndpoints
 {
@@ -143,10 +147,12 @@ public static class NonglianwangEndpoints
         // 审查 L-7:linked-CTS 端点级超时,上游挂起不再吃满共享 HttpClient 默认超时
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(UpstreamTimeout);
-        using var response = await client.SendAsync(req, timeout.Token);
+        // 审查修复 2026-10-07 Q-1:加 ResponseHeadersRead 头到即返,响应体由下方流式限长读取——
+        // 默认 ResponseContentRead 返回时响应体已整体缓冲,限长读取形同虚设
+        using var response = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
         await using var bodyStream = await response.Content.ReadAsStreamAsync(timeout.Token);
         // 审查 XS-NET-07:上游响应流式读取 + 大小上限(与通用代理同款 8MB),防异常上游拖垮 API 内存
-        var body = System.Text.Encoding.UTF8.GetString(await SettingEndpoints.ReadCappedBodyAsync(bodyStream, ct));
+        var body = System.Text.Encoding.UTF8.GetString(await HttpBodyReader.ReadCappedBodyAsync(bodyStream, ct));
         using var doc = JsonDocument.Parse(body);
         var root = doc.RootElement;
         if (root.TryGetProperty("AppendData", out var append))
@@ -158,17 +164,45 @@ public static class NonglianwangEndpoints
         throw new InvalidOperationException("平台返回异常:" + (message ?? "响应缺少预期字段"));
     }
 
+    /// <summary>设备状态上游结果的短缓存 TTL(审查修复 2026-10-07 P-3):大屏轮询高频,30-60s 取中。</summary>
+    private static readonly TimeSpan StatusCacheTtl = TimeSpan.FromSeconds(45);
+
+    /// <summary>带 45s 短缓存的平台 AppendData 查询(审查修复 2026-10-07 P-3):
+    /// 缓存键 = (deviceId, path,path 内含 searchType,两类清单天然分键);状态计数不随用户数据范围变化
+    /// (端点统一 ScreenView 权限面,响应无用户维度),可安全共享缓存。
+    /// 回源走 CacheEntryLoader 单飞 + 自建 scope(冷缓存并发不穿透、不捕获请求作用域 DbContext);
+    /// 键空间随采集点数量级有限(28 点 × 2 类),符合 CacheEntryLoader"少数固定 key"前提。
+    /// 回源失败不落缓存(负结果不缓存),下次请求照常重试,降级语义不变。</summary>
+    private static Task<JsonElement> GetAppendDataWithCacheAsync(
+        IMemoryCache cache, IServiceScopeFactory scopeFactory, string deviceId, string path, CancellationToken ct)
+    {
+        return CacheEntryLoader.GetOrCreateAsync(cache, $"nlw:status:{deviceId}:{path}", StatusCacheTtl,
+            async (backfillScopeFactory, backfillCt) =>
+            {
+                using var scope = backfillScopeFactory.CreateScope();
+                return await PlatformGetAppendDataAsync(
+                    scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>(),
+                    scope.ServiceProvider.GetRequiredService<NonglianwangTokenService>(),
+                    scope.ServiceProvider.GetRequiredService<IHttpClientFactory>(),
+                    scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>(),
+                    path, backfillCt);
+            }, scopeFactory);
+    }
+
     /// <summary>设备状态(传感/控制的在线与离线数;口径同老版:Disabled 视为离线)。</summary>
     private static async Task<IResult> GetStatusAsync(
-        XsBigDataDbContext db, NonglianwangTokenService tokens, IHttpClientFactory factory,
-        IDataProtectionProvider protector, CancellationToken ct, string deviceId)
+        IMemoryCache cache, IServiceScopeFactory scopeFactory, CancellationToken ct, string deviceId)
     {
         try
         {
-            var sensing = await PlatformGetAppendDataAsync(db, tokens, factory, protector,
+            // 审查修复 2026-10-07 P-3:两次上游调用改并行(原串行最坏 2×15s=30s,WhenAll 后最坏 15s)
+            var sensingTask = GetAppendDataWithCacheAsync(cache, scopeFactory, deviceId,
                 "/api/AutoControlLogic/SensorDeviceList?deviceId=" + Uri.EscapeDataString(deviceId) + "&searchType=1", ct);
-            var ctrl = await PlatformGetAppendDataAsync(db, tokens, factory, protector,
+            var ctrlTask = GetAppendDataWithCacheAsync(cache, scopeFactory, deviceId,
                 "/api/AutoControlLogic/SensorDeviceList?deviceId=" + Uri.EscapeDataString(deviceId) + "&searchType=2", ct);
+            await Task.WhenAll(sensingTask, ctrlTask);
+            var sensing = await sensingTask;
+            var ctrl = await ctrlTask;
             return Results.Ok(ApiResponse<object>.Ok(new
             {
                 sensing = CountOnline(sensing),
@@ -270,10 +304,11 @@ public static class NonglianwangEndpoints
             // 审查 L-7:同款端点级超时
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(UpstreamTimeout);
-            using var response = await client.SendAsync(req, timeout.Token);
+            // 审查修复 2026-10-07 Q-1:同款 ResponseHeadersRead + 流式限长读取
+            using var response = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             await using var bodyStream = await response.Content.ReadAsStreamAsync(timeout.Token);
             // 审查 XS-NET-07:同款 8MB 上限
-            var body = System.Text.Encoding.UTF8.GetString(await SettingEndpoints.ReadCappedBodyAsync(bodyStream, timeout.Token));
+            var body = System.Text.Encoding.UTF8.GetString(await HttpBodyReader.ReadCappedBodyAsync(bodyStream, timeout.Token));
             using var doc = JsonDocument.Parse(body);
             var root = doc.RootElement;
             // 平台信封:Message == 'Success' 时 AppendData.Data 为读数数组
@@ -448,10 +483,12 @@ public sealed class NonglianwangTokenService(IHttpClientFactory factory, ILogger
         // 审查 L-7:登录请求同样限时,上游挂起时不吃满共享 HttpClient 默认超时
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
-        using var response = await client.PostAsync(baseUrl + "/Token", content, timeout.Token);
+        // 审查修复 2026-10-07 Q-1:PostAsync 便捷重载没有 ResponseHeadersRead 形态,改显式 SendAsync
+        using var loginRequest = new HttpRequestMessage(HttpMethod.Post, baseUrl + "/Token") { Content = content };
+        using var response = await client.SendAsync(loginRequest, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
         await using var bodyStream = await response.Content.ReadAsStreamAsync(timeout.Token);
         // 审查 XS-NET-07:上游响应流式读取 + 大小上限(与通用代理同款 8MB),防异常上游拖垮 API 内存
-        var body = System.Text.Encoding.UTF8.GetString(await SettingEndpoints.ReadCappedBodyAsync(bodyStream, timeout.Token));
+        var body = System.Text.Encoding.UTF8.GetString(await HttpBodyReader.ReadCappedBodyAsync(bodyStream, timeout.Token));
         using var doc = JsonDocument.Parse(body);
         var root = doc.RootElement;
         if (root.TryGetProperty("error_description", out var err))

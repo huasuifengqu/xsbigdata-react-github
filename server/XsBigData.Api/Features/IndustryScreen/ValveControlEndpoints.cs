@@ -29,9 +29,11 @@ public static class ValveControlEndpoints
         var group = app.MapGroup("/api/industry-screen").WithTags("产业大屏子页");
 
         group.MapGet("/valve/{deviceId:int}", ValveAsync).RequirePermission(AppPermissions.ScreenView)
-            .ProducesEnvelope<ValveRow>();
+            .ProducesEnvelope<ValveRow>()
+            .WithDataScopeEnforced();
         group.MapPost("/valve-command", ValveCommandAsync).RequirePermission(AppPermissions.ControllerControl)
-            .ProducesEnvelope<object>();
+            .ProducesEnvelope<object>()
+            .WithDataScopeEnforced();
 
         return app;
     }

@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -11,9 +10,9 @@ namespace XsBigData.Api.Features.Alerts;
 /// 告警连接的会话守卫:WebSocket 建连后不再产生 HTTP 请求,Cookie 的周期回查
 /// (SessionValidator)对常驻连接不生效——被停用/改密/收权的账号只要保持页面打开,
 /// 就能无限期继续接收旧数据范围的完整告警载荷。
-/// 建连时由 AlertHub 登记 (userId, 安全戳, 所入组),本服务按与 Cookie 回查相同的间隔
-/// 重新对库校验:失效连接先摘出全部组(数据面即刻切断),再通知前端跳登录;
-/// 登记项同时受绝对会话上限约束(超龄等同失效,兼作异常场景下注册表的自我清理)。
+/// 建连时由 AlertHub 登记 (userId, 安全戳, 所入组)到 <see cref="AlertConnectionRegistry"/>,
+/// 本服务按与 Cookie 回查相同的间隔重新对库校验:失效连接先摘出全部组(数据面即刻切断),
+/// 再通知前端跳登录;登记项同时受绝对会话上限约束(超龄等同失效,兼作异常场景下注册表的自我清理)。
 /// </summary>
 public sealed class AlertConnectionGuard(
     IServiceScopeFactory scopeFactory,
@@ -21,9 +20,6 @@ public sealed class AlertConnectionGuard(
     IOptions<AuthOptions> authOptions,
     ILogger<AlertConnectionGuard> logger) : BackgroundService
 {
-    /// <summary>连接 id → 登记信息(建连写入 / 断开移除 / 守卫清理)。</summary>
-    internal static readonly ConcurrentDictionary<string, AlertConnectionRegistration> Connections = new();
-
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // 与 Cookie 会话回查同频(AuthOptions 语义:0 = 每请求回查,此处下限 1 分钟)
@@ -58,7 +54,7 @@ public sealed class AlertConnectionGuard(
     /// <summary>internal:守卫语义(失效摘组/超龄等同失效/异常回填)由测试直调单轮断言。</summary>
     internal async Task SweepAsync(CancellationToken ct)
     {
-        var entries = Connections.ToArray();
+        var entries = AlertConnectionRegistry.Connections.ToArray();
         if (entries.Length == 0)
         {
             return;
@@ -98,7 +94,7 @@ public sealed class AlertConnectionGuard(
                 // 组摘除后数据面已切断;再通知前端跳登录,不依赖该用户的下一次 HTTP 请求兜底
                 await hubContext.Clients.Client(connectionId).SendAsync(AlertHub.RevokedMethod, ct);
                 // 全部摘除成功才移除登记:删除即"处理完毕"标记,防重复通知
-                Connections.TryRemove(connectionId, out _);
+                AlertConnectionRegistry.Connections.TryRemove(connectionId, out _);
                 logger.LogInformation("告警连接会话失效,已摘除(连接 {ConnectionId},用户 {UserId})",
                     connectionId, registration.UserId);
             }
@@ -106,12 +102,9 @@ public sealed class AlertConnectionGuard(
             {
                 // 异常回填(审查 N3):摘组中途失败若连登记一起删,组残留且永不再查——
                 // 回填为"必失效"刻度,下一轮 expiredByAge 必然命中重试(连接已断开时同样自然收敛清空)
-                Connections[connectionId] = registration with { ConnectedAtTickMs = long.MinValue };
+                AlertConnectionRegistry.Connections[connectionId] = registration with { ConnectedAtTickMs = long.MinValue };
                 logger.LogWarning(ex, "告警失效连接清理异常(连接 {ConnectionId}),下一轮重试", connectionId);
             }
         }
     }
 }
-
-/// <summary>连接登记项:守卫判定所需的最小会话事实(刻度取单调时钟,不受对时影响)。</summary>
-public sealed record AlertConnectionRegistration(int UserId, string SecurityStamp, string[] Groups, long ConnectedAtTickMs);

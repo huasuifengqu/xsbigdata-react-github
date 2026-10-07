@@ -52,15 +52,18 @@ public static class AlertEventEndpoints
         var group = app.MapGroup("/api/alert-events").WithTags("告警事件");
 
         group.MapGet("/", ListAsync).RequirePermission(AppPermissions.AlertEventList)
-            .ProducesEnvelope<PagedResult<AlertEventRow>>();
+            .ProducesEnvelope<PagedResult<AlertEventRow>>()
+            .WithDataScopeEnforced();
         // 安全审查 S4:评估走单飞锁,重负载端点挂组合限流策略(admin-write-heavy,见 AdminRateLimiter)
         group.MapPost("/evaluate", EvaluateAsync).RequirePermission(AppPermissions.AlertEventEvaluate)
             .RequireRateLimiting(AdminRateLimiter.WriteHeavyPolicyName)
             .ProducesEnvelope<int>();
         group.MapPost("/read", MarkReadAsync).RequirePermission(AppPermissions.AlertEventList)
-            .ProducesEnvelope<int>();
+            .ProducesEnvelope<int>()
+            .WithDataScopeEnforced();
         group.MapGet("/unread-count", UnreadCountAsync).RequirePermission(AppPermissions.AlertEventList)
-            .ProducesEnvelope<int>();
+            .ProducesEnvelope<int>()
+            .WithDataScopeEnforced();
 
         return app;
     }

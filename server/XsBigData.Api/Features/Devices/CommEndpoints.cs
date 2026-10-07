@@ -102,7 +102,8 @@ public static class CommEndpoints
                 .ToListAsync(ct);
             return Results.Ok(ApiResponse<object>.Ok(items));
         }).RequireAuthorization(AppPermissions.DropdownPolicies.LedgerDevices)
-        .ProducesEnvelope<object>();
+        .ProducesEnvelope<object>()
+        .WithDataScopeEnforced();
     }
 
     public sealed record CommRow(

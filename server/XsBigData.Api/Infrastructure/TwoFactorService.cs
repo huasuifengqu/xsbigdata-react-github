@@ -124,7 +124,11 @@ public class TwoFactorService(
 
     /// <summary>绑定向导第二步:验当前窗口码,通过即 seed 加密落库 + 生成 10 组恢复码。
     /// 恢复码明文只在本次响应出现(前端一次性展示),落库的是规范化形态的 SHA256 摘要。
-    /// 票据一次性:仅在确认成功后消费,输错码可原地重试(会话仍受 5 分钟 TTL 约束)。</summary>
+    /// 票据一次性:仅在确认成功后消费,输错码可原地重试(会话仍受 5 分钟 TTL 约束)。
+    /// 审查修复 2026-10-07 S-1:验码失败计入用户级失败预算(与登录二步共用同一把计数,
+    /// 阈值 <see cref="MaxVerifyFailures"/> 次 + <see cref="UserFailureWindow"/> 滚动窗口同款)——
+    /// 绑定确认与登录二步的验码对象是同一枚 seed,合并记账两渠道合计猜测速率才有界;
+    /// 超限锁定期内直接拒绝,不再做 TOTP 计算。</summary>
     public async Task<(bool Ok, string Error, string? ErrorCode, IReadOnlyList<string>? RecoveryCodes)>
         ConfirmSetupAsync(int userId, string? setupTicket, string? code, CancellationToken ct = default)
     {
@@ -140,11 +144,23 @@ public class TwoFactorService(
         if (normalized.Length == 0)
             return (false, "请输入认证器当前显示的 6 位动态码", null, null);
 
+        // 审查修复 2026-10-07 S-1:用户级预算闸,先闸后算——达限时返回前不做 TOTP 展开
+        var now = clock.GetUtcNow().UtcDateTime;
+        var failureKey = CacheKey(UserFailureScope, userId.ToString());
+        if (cache.TryGetValue(failureKey, out UserFailureEntry? budget) && budget is not null
+            && budget.ExpiresAtUtc > now && budget.Count >= MaxVerifyFailures)
+            return (false, "尝试次数过多,请稍后再试", null, null);
+
         var totp = new Totp(Base32Encoding.ToBytes(entry.SecretBase32));
         // Otp.NET 对 DateTime 不看 Kind、按原始刻度直接当 UTC 窗口——传本地挂钟(GetLocalNow)
         // 会把窗口整体偏掉时区偏移,动态码永不命中;时刻统一取服务时钟的 UTC 形态
-        if (!totp.VerifyTotp(clock.GetUtcNow().UtcDateTime, normalized, out _, TotpWindow))
+        if (!totp.VerifyTotp(now, normalized, out _, TotpWindow))
+        {
+            // 失败落账:窗口随最近一次失败滑动(与 VerifyLoginAsync 同口径);成功路径在下方清零
+            var failures = budget is { } b && b.ExpiresAtUtc > now ? b.Count + 1 : 1;
+            cache.Set(failureKey, new UserFailureEntry(failures, now + UserFailureWindow), UserFailureWindow);
             return (false, "动态码不正确,请确认认证器时间后重试", null, null);
+        }
 
         var recoveryCodes = Enumerable.Range(0, 10)
             .Select(_ => FormatRecoveryCode(RandomNumberGenerator.GetBytes(8)))
@@ -171,6 +187,8 @@ public class TwoFactorService(
         }
 
         cache.Remove(setupKey);
+        // 确认成功即证明持码,顺手清零用户级失败预算(与 VerifyLoginAsync 成功路径同口径)
+        cache.Remove(failureKey);
         return (true, "", null, recoveryCodes);
     }
 
@@ -341,7 +359,8 @@ public class TwoFactorService(
         }
 
         var digest = RecoveryHash(normalized);
-        var hit = Array.FindIndex(entries, e => !e.Used && e.Hash == digest);
+        // 审查修复 2026-10-07 S-5:摘要比对收口常量时间(两侧均应为 SHA256 十六进制定长形态)
+        var hit = Array.FindIndex(entries, e => !e.Used && DigestEquals(e.Hash, digest));
         if (hit < 0)
             return false;
         entries[hit] = entries[hit] with { Used = true };
@@ -370,6 +389,19 @@ public class TwoFactorService(
     /// 摘要不可逆推——离线枚举的代价高于在线面(票据 TTL × 失败上限)本身就是设计前提。</summary>
     private static string RecoveryHash(string normalized)
         => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)));
+
+    /// <summary>定长摘要等值比较(审查修复 2026-10-07 S-5):先比长度(长度非机密,正常形态两侧
+    /// 恒为 SHA256 十六进制的 64 字符),再走 <see cref="CryptographicOperations.FixedTimeEquals"/>
+    /// 消除理论时序旁路;null 语义与字符串相等一致(双 null 为等)。入库摘要由本类生成,此处
+    /// 的 null/变长分支只为防御 jsonb 被手改的畸形形态。</summary>
+    private static bool DigestEquals(string? left, string? right)
+    {
+        if (left is null || right is null)
+            return left is null && right is null;
+        return left.Length == right.Length
+            && CryptographicOperations.FixedTimeEquals(
+                Encoding.UTF8.GetBytes(left), Encoding.UTF8.GetBytes(right));
+    }
 
     /// <summary>seed 的解密器(独立用途串,与 DVR/农联网/农机凭据域互解不开)。</summary>
     private IDataProtector SeedProtector() =>

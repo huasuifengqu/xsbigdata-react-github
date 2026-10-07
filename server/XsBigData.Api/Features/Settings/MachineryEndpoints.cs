@@ -284,7 +284,7 @@ public sealed class MachineryTokenService(IHttpClientFactory factory, ILogger<Ma
             // 审查 L-8:上游响应流式读取 + 与通用代理同款大小上限,防异常上游拖垮 API 内存
             await using var bodyStream = await response.Content.ReadAsStreamAsync(timeoutCts.Token);
             var body = System.Text.Encoding.UTF8.GetString(
-                await SettingEndpoints.ReadCappedBodyAsync(bodyStream, timeoutCts.Token));
+                await HttpBodyReader.ReadCappedBodyAsync(bodyStream, timeoutCts.Token));
             using var doc = JsonDocument.Parse(body);
             var root = doc.RootElement;
             // 审查 L-2:第三方信封字段类型不假设,code/expiresAt 非整数(小数/字符串/超 Int64)不再抛

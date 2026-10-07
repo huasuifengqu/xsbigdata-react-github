@@ -16,17 +16,23 @@ public static class PlotEndpoints
         var group = app.MapGroup("/api/plots").WithTags("地块档案");
 
         group.MapGet("/", ListAsync).RequirePermission(AppPermissions.PlotList)
-            .ProducesEnvelope<PagedResult<PlotRow>>();
+            .ProducesEnvelope<PagedResult<PlotRow>>()
+            .WithDataScopeEnforced();
         group.MapGet("/items", ItemsAsync).RequireAuthorization(AppPermissions.DropdownPolicies.LedgerArchives)
-            .ProducesEnvelope<object>();
+            .ProducesEnvelope<object>()
+            .WithDataScopeEnforced();
         group.MapPost("/", AddAsync).RequirePermission(AppPermissions.PlotAdd)
-            .ProducesEnvelope<int>();
+            .ProducesEnvelope<int>()
+            .WithDataScopeEnforced();
         group.MapPut("/{id:int}", EditAsync).RequirePermission(AppPermissions.PlotEdit)
-            .ProducesEnvelope();
+            .ProducesEnvelope()
+            .WithDataScopeEnforced();
         group.MapPut("/{id:int}/state", SetStateAsync).RequirePermission(AppPermissions.PlotEdit)
-            .ProducesEnvelope();
+            .ProducesEnvelope()
+            .WithDataScopeEnforced();
         group.MapDelete("/{id:int}", DeleteAsync).RequirePermission(AppPermissions.PlotDelete)
-            .ProducesEnvelope();
+            .ProducesEnvelope()
+            .WithDataScopeEnforced();
 
         return app;
     }

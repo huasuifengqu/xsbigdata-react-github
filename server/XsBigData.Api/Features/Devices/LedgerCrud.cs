@@ -108,6 +108,13 @@ public static class LedgerCrud
     {
         var group = app.MapGroup(spec.RoutePrefix).WithTags(spec.Tag);
 
+        // 审查修复 2026-10-07 A-1:有基地归属(BasePath)的台账,骨架内一处挂数据范围标记,
+        // 清单/新增/编辑/启停/删除五端点随组继承——数据范围接线由 DataScopeEnforcementScanTests 扫描兜底
+        if (spec.BasePath is not null)
+        {
+            group.WithDataScopeEnforced();
+        }
+
         // 分页清单(PlotId/BaseId 双参数承接前端契约:传感器/摄像机传 plotId,通讯设备传 baseId)
         if (spec.ProjectTo is { } project)
         {

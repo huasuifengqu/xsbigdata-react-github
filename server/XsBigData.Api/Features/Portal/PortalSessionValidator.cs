@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
 using XsBigData.Api.Domain.Portal;
@@ -71,8 +73,22 @@ public static class PortalSessionValidator
         ctx.Properties.Items[AuthSession.LastValidatedKey] = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
     }
 
-    /// <summary>账号不可用或票据安全戳与库内不一致时吊销会话。</summary>
+    /// <summary>账号不可用或票据安全戳与库内不一致时吊销会话(审查修复 2026-10-07 S-5:
+    /// 戳比对换常量时间形态,口径对齐管理端 SessionValidator)。</summary>
     internal static bool IsRevoked(PortalUser? user, ClaimsPrincipal principal) =>
         user is not { Status: PortalUserStatus.Approved }
-        || !string.Equals(user.SecurityStamp, AuthSession.StampOf(principal), StringComparison.Ordinal);
+        || !StampEquals(user.SecurityStamp, AuthSession.StampOf(principal));
+
+    /// <summary>安全戳常量时间比较(审查修复 2026-10-07 S-5):两侧均为定长随机戳
+    /// (Guid "N" 形态 32 字符,见 AuthSession.NewStamp)——先比长度(长度非机密),再走
+    /// <see cref="CryptographicOperations.FixedTimeEquals"/> 消除理论时序旁路;null 语义与
+    /// string.Equals 一致(双 null 为等)。</summary>
+    private static bool StampEquals(string? stamp, string? claim)
+    {
+        if (stamp is null || claim is null)
+            return stamp is null && claim is null;
+        return stamp.Length == claim.Length
+            && CryptographicOperations.FixedTimeEquals(
+                Encoding.UTF8.GetBytes(stamp), Encoding.UTF8.GetBytes(claim));
+    }
 }

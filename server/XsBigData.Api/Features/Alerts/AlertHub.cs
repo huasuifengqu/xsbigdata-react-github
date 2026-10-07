@@ -65,9 +65,9 @@ public sealed class AlertHub(ILogger<AlertHub> logger) : Hub
         groups.Add(GroupGlobal);
         await Groups.AddToGroupAsync(Context.ConnectionId, GroupGlobal);
 
-        // 登记会话事实(用户/安全戳/所入组),供 AlertConnectionGuard 周期回查
+        // 登记会话事实(用户/安全戳/所入组)到 Infrastructure 注册表,供 AlertConnectionGuard 周期回查
         var principal = Context.User;
-        AlertConnectionGuard.Connections[Context.ConnectionId] = new AlertConnectionRegistration(
+        AlertConnectionRegistry.Connections[Context.ConnectionId] = new AlertConnectionRegistration(
             int.TryParse(principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) ? userId : 0,
             principal is null ? string.Empty : AuthSession.StampOf(principal) ?? string.Empty,
             [.. groups],
@@ -80,7 +80,7 @@ public sealed class AlertHub(ILogger<AlertHub> logger) : Hub
 
     public override Task OnDisconnectedAsync(Exception? exception)
     {
-        AlertConnectionGuard.Connections.TryRemove(Context.ConnectionId, out _);
+        AlertConnectionRegistry.Connections.TryRemove(Context.ConnectionId, out _);
         logger.LogInformation("告警推送连接断开 {ConnectionId}", Context.ConnectionId);
         return base.OnDisconnectedAsync(exception);
     }

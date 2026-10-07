@@ -131,7 +131,8 @@ public static class DvrEndpoints
                 .ToListAsync(ct);
             return Results.Ok(ApiResponse<object>.Ok(items));
         }).RequirePermission(AppPermissions.CameraList)
-        .ProducesEnvelope<object>();
+        .ProducesEnvelope<object>()
+        .WithDataScopeEnforced();
     }
 
     /// <summary>加密明文密码;空值直接返回 null(允许不配凭据)。</summary>

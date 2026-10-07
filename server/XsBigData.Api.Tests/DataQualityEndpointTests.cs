@@ -244,8 +244,14 @@ public class DataQualityEndpointTests(ServerFixture fixture)
                 break;
             case QualitySensorKind.HourJump:
                 WithChain();
-                db.SensorReadings.Add(new SensorReading { Sensor = sensor, RecordedAt = now.AddMinutes(-40), Value = 0.0 });
-                db.SensorReadings.Add(new SensorReading { Sensor = sensor, RecordedAt = now.AddMinutes(-20), Value = 2000.0 });
+                // 审查修复 2026-10-07:原 -40/-20 分钟造数在 now.Minute∈[20,40) 时两笔跨小时桶,
+                // date_trunc('hour') 分桶后各桶内 max-min=0,跳变永不触发(每小时的该窗口内跑必挂)。
+                // 改锚定整点桶:两笔钉死同桶(:05/:10)且恒在 now 之前——Minute>=15 用本小时起点,否则退上一小时。
+                var hourAnchor = now.Minute >= 15
+                    ? new DateTime(now.Year, now.Month, now.Day, now.Hour, 0, 0)
+                    : new DateTime(now.Year, now.Month, now.Day, now.Hour, 0, 0).AddHours(-1);
+                db.SensorReadings.Add(new SensorReading { Sensor = sensor, RecordedAt = hourAnchor.AddMinutes(5), Value = 0.0 });
+                db.SensorReadings.Add(new SensorReading { Sensor = sensor, RecordedAt = hourAnchor.AddMinutes(10), Value = 2000.0 });
                 break;
             default:
                 WithChain(); // NoReading:仅台账,无流水

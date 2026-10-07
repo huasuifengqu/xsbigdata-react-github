@@ -19,7 +19,8 @@ public static class SensorHistoryEndpoints
 
         // 通用产业子页"历史数据曲线"(老版 getSensorDataTmpByBpId 时序)
         group.MapGet("/sensor-history", SensorHistoryAsync).RequirePermission(AppPermissions.ScreenView)
-            .ProducesEnvelope<SensorHistoryRow>();
+            .ProducesEnvelope<SensorHistoryRow>()
+            .WithDataScopeEnforced();
 
         return app;
     }

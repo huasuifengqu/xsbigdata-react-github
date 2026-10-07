@@ -51,6 +51,13 @@ public static class CensusSurveyEndpoints
 
     // ---- 保存/删除公共辅助(A-P2-3:五表原为五份复制粘贴,抽泛型复用) ----
 
+    /// <summary>
+    /// 泛型主键属性名(审查修复 2026-10-07 Q-8):五张普查数字表主键统一命名 Id,泛型保存/删除
+    /// 经 EF.Property 按名取键。约定钉死:任何一表主键改名必须同步本常量(编译期不查,
+    /// 运行期查询直接落空——改名时 grep 本常量逐一核对五表)。
+    /// </summary>
+    private const string EntityIdProperty = "Id";
+
     /// <summary>泛型保存:Id=0 新增(createNew 负责新实体初始字段),否则更新(map 回写字段)。行为与原分表实现一致。</summary>
     private static async Task<IResult> SaveAsync<TEntity>(
         XsBigDataDbContext db, HttpContext http, AuditService audit, CancellationToken ct,
@@ -59,7 +66,7 @@ public static class CensusSurveyEndpoints
         where TEntity : class
     {
         var set = db.Set<TEntity>();
-        var entity = id == 0 ? createNew() : await set.FirstOrDefaultAsync(x => EF.Property<int>(x!, "Id") == id, ct);
+        var entity = id == 0 ? createNew() : await set.FirstOrDefaultAsync(x => EF.Property<int>(x!, EntityIdProperty) == id, ct);
         if (id != 0 && entity is null)
         {
             return Results.Ok(ApiResponse<object>.Fail("记录不存在"));
@@ -89,7 +96,7 @@ public static class CensusSurveyEndpoints
         where TEntity : class
     {
         var set = db.Set<TEntity>();
-        var entity = await set.FirstOrDefaultAsync(x => EF.Property<int>(x!, "Id") == id, ct);
+        var entity = await set.FirstOrDefaultAsync(x => EF.Property<int>(x!, EntityIdProperty) == id, ct);
         if (entity is null)
         {
             return Results.Ok(ApiResponse<object>.Fail("记录不存在"));

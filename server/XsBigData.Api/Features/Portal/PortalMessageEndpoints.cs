@@ -49,6 +49,13 @@ public static class PortalMessageEndpoints
     /// <summary>专家线程队列硬上限:截取最近活跃的线程,聚合输出不随用户规模无界增长。</summary>
     private const int MaxThreads = 200;
 
+    /// <summary>
+    /// 审查修复 2026-10-07 P-9:单线程回显条数上限(500 条)。
+    /// 口径:倒序取「最近 500 条」再反转正序渲染——超限时截掉的是更早历史而非最新消息
+    /// (正序直取会把最新的对话截在窗外);灌水闸 20 条/用户/日下,500 条已覆盖 25 天连续满额对话。
+    /// </summary>
+    private const int MaxThreadMessages = 500;
+
     private static int CurrentUserId(HttpContext http) =>
         int.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : 0;
 
@@ -65,11 +72,14 @@ public static class PortalMessageEndpoints
             .Where(m => m.UserId == userId && m.Sender != PortalMessageSender.User && !m.ReadByUser)
             .ExecuteUpdateAsync(s => s.SetProperty(m => m.ReadByUser, true), ct);
 
+        // 审查修复 2026-10-07 P-9:线程读取加界(最近 MaxThreadMessages 条,口径见常量注释)
         var items = await db.PortalMessages.AsNoTracking()
             .Where(m => m.UserId == userId)
-            .OrderBy(m => m.CreateTime)
+            .OrderByDescending(m => m.CreateTime)
+            .Take(MaxThreadMessages)
             .Select(m => new MessageItem(m.Id, m.Sender, m.SenderName, m.Content, m.CreateTime))
             .ToListAsync(ct);
+        items.Reverse();
         return Results.Ok(ApiResponse<IReadOnlyList<MessageItem>>.Ok(items));
     }
 
@@ -199,11 +209,14 @@ public static class PortalMessageEndpoints
         audit.Enqueue(expertId, await LoadExpertNameAsync(db, expertId, ct),
             "门户咨询查看", $"查看了咨询线程(用户:{userId})");
 
+        // 审查修复 2026-10-07 P-9:线程读取加界(最近 MaxThreadMessages 条,口径见常量注释)
         var items = await db.PortalMessages.AsNoTracking()
             .Where(m => m.UserId == userId)
-            .OrderBy(m => m.CreateTime)
+            .OrderByDescending(m => m.CreateTime)
+            .Take(MaxThreadMessages)
             .Select(m => new MessageItem(m.Id, m.Sender, m.SenderName, m.Content, m.CreateTime))
             .ToListAsync(ct);
+        items.Reverse();
         return Results.Ok(ApiResponse<IReadOnlyList<MessageItem>>.Ok(items));
     }
 

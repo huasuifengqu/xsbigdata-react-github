@@ -45,8 +45,8 @@ public static class SettingEndpoints
 
     private const string ProxyHttpClientName = ExternalServices.ProxyHttpClientName;
 
-    /// <summary>代理响应体大小上限(字节):防慢速大响应被整体读入内存造成资源型 DoS。</summary>
-    internal const int MaxResponseBytes = 8 * 1024 * 1024;
+    // 审查修复 2026-10-07 Q-4:原 ReadCappedBodyAsync / MaxResponseBytes 已下沉
+    // Infrastructure/HttpBodyReader(消除 Infrastructure→Features 反向依赖),此处不再承载
 
     private static readonly TimeSpan ProxyTimeout = TimeSpan.FromSeconds(15);
 
@@ -306,29 +306,6 @@ public static class SettingEndpoints
 
         return (true, (await db.SystemSettings.AsNoTracking()
             .FirstOrDefaultAsync(s => s.Key == key, ct))?.Value);
-    }
-
-    /// <summary>
-    /// 流式读取响应体并强制大小上限(A-P2-7:从 ProxyAsync 拆出),超限抛出供调用方转 502。
-    /// </summary>
-    internal static async Task<byte[]> ReadCappedBodyAsync(Stream bodyStream, CancellationToken ct)
-    {
-        var totalBytes = 0;
-        using var bodyBuffer = new MemoryStream();
-        var chunk = new byte[81920];
-        int read;
-        while ((read = await bodyStream.ReadAsync(chunk, ct)) > 0)
-        {
-            totalBytes += read;
-            if (totalBytes > MaxResponseBytes)
-            {
-                throw new InvalidOperationException($"响应体超过 {MaxResponseBytes} 字节上限");
-            }
-
-            await bodyBuffer.WriteAsync(chunk.AsMemory(0, read), ct);
-        }
-
-        return bodyBuffer.ToArray();
     }
 
     /// <summary>

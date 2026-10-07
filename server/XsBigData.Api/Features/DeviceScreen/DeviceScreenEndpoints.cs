@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
 using XsBigData.Api.Domain.Device;
 using XsBigData.Api.Features.Statistics;
 using XsBigData.Api.Infrastructure;
@@ -33,20 +34,24 @@ public static class DeviceScreenEndpoints
             .RequireAuthorization(AppPermissions.ScreenView);
 
         // 首屏聚合:设备总数/在线/离线/告警/禁用、类别分布、最近数据时间、无坐标设备数
-        group.MapGet("/overview", async (XsBigDataDbContext db, IMemoryCache cache, DataScopeContext scopeCtx, CancellationToken ct) =>
+        group.MapGet("/overview", async (XsBigDataDbContext db, IMemoryCache cache, IServiceScopeFactory scopeFactory, DataScopeContext scopeCtx, CancellationToken ct) =>
         {
             // 审查 XS-PERF-06:计数与类别分布下推 SQL 聚合(GroupBy/Count 全程翻译为 SQL),
             // 不再把全部设备实体物化到内存后 LINQ to Objects 聚合(同 IndustryScreenEndpoints 口径)
             var devicesQuery = QueryScreenDevices(db, await SensorScopePredicateAsync(scopeCtx, ct));
             // 审查 XS-PERF-08:recorded_at 无前导索引,MaxAsync 每请求对 7 天窗口做分区级回溯;
             // 该表写入量大不加全量索引(写放大),此处取 5 分钟缓存的近似值(大屏对 6 小时滞后提示不敏感)
-            var latestTime = await cache.GetOrCreateAsync("device-screen:latest-reading-time", entry =>
-            {
-                entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5);
-                return db.SensorReadings.AsNoTracking()
-                    .Where(r => r.RecordedAt >= Infrastructure.BeijingClock.Now.AddDays(-7))
-                    .MaxAsync(r => (DateTime?)r.RecordedAt, ct);
-            });
+            // 审查修复 2026-10-07 P-6:回源改走 CacheEntryLoader 单飞(XS-PERF-04 口径),工厂自建
+            // scope 解析 DbContext,解除对请求作用域 db 的闭包捕获;TTL 维持 5 分钟
+            var latestTime = await CacheEntryLoader.GetOrCreateAsync(
+                cache, "device-screen:latest-reading-time", TimeSpan.FromMinutes(5), async (sf, token) =>
+                {
+                    using var scope = sf.CreateScope();
+                    var scopeDb = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
+                    return await scopeDb.SensorReadings.AsNoTracking()
+                        .Where(r => r.RecordedAt >= Infrastructure.BeijingClock.Now.AddDays(-7))
+                        .MaxAsync(r => (DateTime?)r.RecordedAt, token);
+                }, scopeFactory);
 
             var agg = await devicesQuery
                 .GroupBy(_ => 1)
@@ -82,7 +87,8 @@ public static class DeviceScreenEndpoints
                 byClass,
             }));
         })
-            .ProducesEnvelope<object>();
+            .ProducesEnvelope<object>()
+            .WithDataScopeEnforced();
 
         // 设备清单:地图打点 + 实时表数据源(最新读数取自回看窗口,无读数为 null)
         group.MapGet("/devices", async (XsBigDataDbContext db, DataScopeContext scopeCtx, CancellationToken ct) =>
@@ -93,7 +99,9 @@ public static class DeviceScreenEndpoints
                 .OrderBy(d => d.Id)
                 .Take(MaxDevices)
                 .ToListAsync(ct);
-            var latestMap = await LatestReadingsAsync(db, since, ct);
+            // 审查修复 2026-10-07 P-5:DISTINCT ON 按清单 sensorIds 收窄(数组参数走 ANY),
+            // 不再回看窗口全分区扫一遍后在内存丢弃清单外行(与 IndustryScreen MapNodesAsync 同款)
+            var latestMap = await LatestReadingsAsync(db, devices.Select(d => d.Id).ToList(), since, ct);
             var items = devices.Select(d =>
             {
                 latestMap.TryGetValue(d.Id, out var reading);
@@ -116,7 +124,8 @@ public static class DeviceScreenEndpoints
             }).ToList();
             return Results.Ok(ApiResponse<object>.Ok(items));
         })
-            .ProducesEnvelope<object>();
+            .ProducesEnvelope<object>()
+            .WithDataScopeEnforced();
 
         // 历史曲线:强制设备 + 时间范围,超出上限等距抽样
         group.MapGet("/readings", async (int sensorId, DateTime? from, DateTime? to, XsBigDataDbContext db, DataScopeContext scopeCtx, CancellationToken ct) =>
@@ -153,7 +162,8 @@ public static class DeviceScreenEndpoints
 
             return Results.Ok(ApiResponse<object>.Ok(new { total, sampled, points }));
         })
-            .ProducesEnvelope<object>();
+            .ProducesEnvelope<object>()
+            .WithDataScopeEnforced();
 
         // 月统计:按设备聚合 平均/最大/最小/采样数(分区单月扫描)
         group.MapGet("/monthly-statistics", async (int? year, int? month, int? sensorId, XsBigDataDbContext db, DataScopeContext scopeCtx, CancellationToken ct) =>
@@ -221,7 +231,8 @@ public static class DeviceScreenEndpoints
                 i.samples,
             })));
         })
-            .ProducesEnvelope<object>();
+            .ProducesEnvelope<object>()
+            .WithDataScopeEnforced();
 
         // 设备详情:台账 + 阈值 + 最近 24 小时读数(与历史曲线同一套 SQL 抽样,审查 M-5:
         // 秒级设备一天可达 8.64 万点,此前无界物化全部点,数据库/对象分配/序列化/网络成本失控)
@@ -257,7 +268,8 @@ public static class DeviceScreenEndpoints
                 points,
             }));
         })
-            .ProducesEnvelope<object>();
+            .ProducesEnvelope<object>()
+            .WithDataScopeEnforced();
 
         return app;
     }
@@ -352,10 +364,18 @@ public static class DeviceScreenEndpoints
         return dataScope.ToPredicate<Sensor>(s => (int?)s.CommDevice!.BaseId);
     }
 
-    /// <summary>回看窗口内每个传感器的最新一条读数(原生 DISTINCT ON,库内直接每传感器一行)。</summary>
+    /// <summary>
+    /// 回看窗口内每个传感器的最新一条读数(原生 DISTINCT ON,库内直接每传感器一行;
+    /// 审查修复 2026-10-07 P-5:按 sensorIds 走 ANY 数组参数收窄,空清单直接短路免一次往返)。
+    /// </summary>
     private static async Task<Dictionary<int, (double Value, DateTime RecordedAt)>> LatestReadingsAsync(
-        XsBigDataDbContext db, DateTime since, CancellationToken ct)
+        XsBigDataDbContext db, IReadOnlyList<int> sensorIds, DateTime since, CancellationToken ct)
     {
+        if (sensorIds.Count == 0)
+        {
+            return new();
+        }
+
         // 坑:原生 SQL 的 DateTime 参数 Npgsql 一律按 timestamptz 推断(只收 UTC),
         // 与库内 timestamp(北京时间本地语义)不匹配;以文本参数 + ::timestamp 显式转换绕开 Kind 校验
         var sinceText = since.ToString("yyyy-MM-dd HH:mm:ss");
@@ -365,7 +385,8 @@ public static class DeviceScreenEndpoints
                    r.value,
                    r.recorded_at
             FROM sensor_readings r
-            WHERE r.recorded_at >= {sinceText}::timestamp
+            WHERE r.sensor_id = ANY({sensorIds})
+                AND r.recorded_at >= {sinceText}::timestamp
             ORDER BY r.sensor_id, r.recorded_at DESC
             """).ToListAsync(ct);
         return rows.ToDictionary(r => r.SensorId, r => (r.Value, r.RecordedAt));

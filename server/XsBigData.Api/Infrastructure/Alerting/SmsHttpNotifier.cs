@@ -108,12 +108,15 @@ public sealed class SmsHttpNotifier(
                 // 超时走链接 CTS,避免为单渠道调整共享 HttpClient 的全局 Timeout
                 using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(token);
                 timeoutCts.CancelAfter(TimeSpan.FromSeconds(sms.TimeoutSeconds));
-                using var response = await client.SendAsync(request, timeoutCts.Token);
+                // 审查修复 2026-10-07 Q-1:加 ResponseHeadersRead 头到即返,响应体由下方流式限长读取——
+                // 默认 ResponseContentRead 返回时响应体已整体缓冲,限长读取形同虚设
+                using var response = await client.SendAsync(
+                    request, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token);
                 // 审查 L-8:响应体流式读取 + 与通用代理同款大小上限,所有外部 HTTP 调用统一设防,
                 // 避免防护随调用点漂移(网关异常回超大响应体不再整体进内存)
                 await using var respStream = await response.Content.ReadAsStreamAsync(timeoutCts.Token);
                 var respBody = System.Text.Encoding.UTF8.GetString(
-                    await Features.Settings.SettingEndpoints.ReadCappedBodyAsync(respStream, timeoutCts.Token));
+                    await HttpBodyReader.ReadCappedBodyAsync(respStream, timeoutCts.Token));
 
                 var ok = response.IsSuccessStatusCode
                     && (string.IsNullOrWhiteSpace(sms.SuccessContains)

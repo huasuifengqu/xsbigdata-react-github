@@ -29,12 +29,18 @@ public sealed class DbSeeder
     /// 补充报告 A3:设为 false 时跳过 <see cref="MigrateAsync"/>,由运维在发布窗口内脱机执行迁移,
     /// 让运行期数据库账号不必具备 DDL 权限。注意:迁移未执行时种子查询会失败,属预期 fail-fast。
     /// </param>
-    public async Task SeedAsync(IServiceProvider services, bool applyMigrations = true)
+    /// <param name="cancellationToken">
+    /// 审查修复 2026-10-07 Q-9:启动期一次性链路补取消——调用点(Program.cs)传
+    /// ApplicationStopping,关停打断迁移/种子时不再带着已取消的意志继续跑完剩余 DDL/写入。
+    /// 主干传通(迁移、DDL、事务、本方法体内的 EF 异步调用与两个小种子助手);逐行 upsert 的
+    /// EnsureMenuAsync/SeedButtonAsync 单条耗时极短,不逐调用传通以控制改动面。
+    /// </param>
+    public async Task SeedAsync(IServiceProvider services, bool applyMigrations = true, CancellationToken cancellationToken = default)
     {
         var db = services.GetRequiredService<XsBigDataDbContext>();
         if (applyMigrations)
         {
-            await db.Database.MigrateAsync();
+            await db.Database.MigrateAsync(cancellationToken);
         }
 
         // S-11:登录失败限流的 PG 共享计数表(幂等建表;列全 timestamptz + UTC,语义见 LoginAttemptGuard)。
@@ -46,7 +52,7 @@ public sealed class DbSeeder
                 failure_count  int NOT NULL,
                 locked_until   timestamptz
             )
-            """);
+            """, cancellationToken);
 
         // ===== 菜单声明式重建(对齐老版五大板块三级结构;方案 §八-3:菜单随版本种子化,不做运行时菜单页)=====
         // 审查 XS-NET-01:不再清空 menus/role_menus——全量重建会让普通角色的授权在每次重启后永久丢失。
@@ -55,12 +61,12 @@ public sealed class DbSeeder
         // 整个菜单重建 + 角色授权包在同一事务:任一步失败整体回滚,不会留下半建状态。
         // (方法级 await using:异常时 dispose 即回滚;正常路径在 admin 种子完成后显式 Commit)
         seededMenuIds = new HashSet<int>();
-        await using var seedTx = await db.Database.BeginTransactionAsync();
+        await using var seedTx = await db.Database.BeginTransactionAsync(cancellationToken);
         // 审查 L-10:事务级 advisory lock 串行化多实例并发的启动种子——菜单/角色的"先查后插"
         // 竞态在锁内消失,锁随事务提交/回滚自动释放;菜单自然键另有数据库唯一索引兜底
         // (类键 7_813_443 与告警评估 7_813_442、阀门控制 7_813_441 错位,互不冲突)
         await db.Database.ExecuteSqlInterpolatedAsync(
-            $"SELECT pg_advisory_xact_lock({SeedAdvisoryLockClass}, {SeedAdvisoryLockKey})");
+            $"SELECT pg_advisory_xact_lock({SeedAdvisoryLockClass}, {SeedAdvisoryLockKey})", cancellationToken);
 
         // ---- ① 控制台(工作台:数据总览+产业三图+园区介绍/公告+实时监控) ----
         var consoleDir = await EnsureMenuAsync(db, null, "控制台", path: "/console", icon: "Odometer", order: 1, type: MenuType.Directory);
@@ -185,7 +191,7 @@ public sealed class DbSeeder
         foreach (var (industryName, boundsValue) in farmlandBounds)
         {
             var boundsKey = $"farmland.{industryName}.bounds";
-            if (!await db.SystemSettings.AnyAsync(s => s.Key == boundsKey))
+            if (!await db.SystemSettings.AnyAsync(s => s.Key == boundsKey, cancellationToken))
             {
                 db.SystemSettings.Add(new SystemSetting
                 {
@@ -196,7 +202,7 @@ public sealed class DbSeeder
             }
         }
 
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(cancellationToken);
 
         // 农联网平台默认配置(设备信息大屏第三方代理;密码 DataProtection 加密):
         // 老版域名 ai.junnongwulian.com 已失效,地址/账号/密码均可在系统设置维护,换新地址即时生效。
@@ -204,7 +210,7 @@ public sealed class DbSeeder
         // user-secrets/环境变量),未配置时不播种(与 ResolveBootstrapPassword 同口径)
         var config = services.GetRequiredService<IConfiguration>();
         const string nlUrlKey = "external.nonglianwang.url";
-        if (!await db.SystemSettings.AnyAsync(s => s.Key == nlUrlKey))
+        if (!await db.SystemSettings.AnyAsync(s => s.Key == nlUrlKey, cancellationToken))
         {
             db.SystemSettings.Add(new SystemSetting
             {
@@ -212,13 +218,13 @@ public sealed class DbSeeder
                 Value = "https://ai.junnongwulian.com:8075",
                 Memo = "农联网平台地址(设备信息大屏)",
             });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(cancellationToken);
         }
 
         var nlUsername = config["XsBigData:Nonglianwang:Username"];
         const string nlUsernameKey = "external.nonglianwang.username";
         if (!string.IsNullOrWhiteSpace(nlUsername)
-            && !await db.SystemSettings.AnyAsync(s => s.Key == nlUsernameKey))
+            && !await db.SystemSettings.AnyAsync(s => s.Key == nlUsernameKey, cancellationToken))
         {
             db.SystemSettings.Add(new SystemSetting
             {
@@ -226,13 +232,13 @@ public sealed class DbSeeder
                 Value = nlUsername,
                 Memo = "农联网平台账号(设备信息大屏,配置注入)",
             });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(cancellationToken);
         }
 
         var nlPassword = config["XsBigData:Nonglianwang:Password"];
         const string nlPasswordKey = "external.nonglianwang.password";
         if (!string.IsNullOrWhiteSpace(nlPassword)
-            && !await db.SystemSettings.AnyAsync(s => s.Key == nlPasswordKey))
+            && !await db.SystemSettings.AnyAsync(s => s.Key == nlPasswordKey, cancellationToken))
         {
             var protector = services.GetRequiredService<IDataProtectionProvider>();
             db.SystemSettings.Add(new SystemSetting
@@ -241,7 +247,7 @@ public sealed class DbSeeder
                 Value = protector.CreateProtector("XsBigData:NonglianwangCredential").Protect(nlPassword),
                 Memo = "农联网平台密码(加密存储,配置注入)",
             });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(cancellationToken);
         }
 
         // 基地产业归属(产业子页按基地过滤节点/摄像机打点:老版各产业页即只显示对应基地的设备)。
@@ -256,7 +262,7 @@ public sealed class DbSeeder
             ["中水东泽"] = "水产",
             ["东郁园林"] = "种业",
         };
-        var basesWithoutIndustry = await db.Bases.Where(b => b.Industry == null).ToListAsync();
+        var basesWithoutIndustry = await db.Bases.Where(b => b.Industry == null).ToListAsync(cancellationToken);
         foreach (var baseRow in basesWithoutIndustry)
         {
             if (baseIndustryByName.TryGetValue(baseRow.Name, out var industryCode))
@@ -267,7 +273,7 @@ public sealed class DbSeeder
 
         if (basesWithoutIndustry.Count > 0)
         {
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(cancellationToken);
         }
 
         // legacy_mirror.quarantine_readings 处置状态列兜底(表由 Migrator 建;缺表时跳过不阻塞启动)
@@ -284,29 +290,29 @@ public sealed class DbSeeder
         }
 
         // 超管角色:勾全树;admin 挂之。DataScopeAll=true 即全域数据开关
-        var role = await db.Roles.FirstOrDefaultAsync(r => r.Name == "超级管理员");
+        var role = await db.Roles.FirstOrDefaultAsync(r => r.Name == "超级管理员", cancellationToken);
         if (role is null)
         {
             role = new Role { Name = "超级管理员", Remark = "内置角色:拥有全部菜单与权限", DataScopeAll = true, CreateTime = Infrastructure.BeijingClock.Now };
             db.Roles.Add(role);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(cancellationToken);
         }
         else if (!role.DataScopeAll)
         {
             // 存量库升级:超管角色幂等补全域数据开关
             role.DataScopeAll = true;
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(cancellationToken);
         }
 
-        var allMenuIds = await db.Menus.Select(m => m.Id).ToListAsync();
-        var granted = await db.RoleMenus.Where(rm => rm.RoleId == role.Id).Select(rm => rm.MenuId).ToListAsync();
+        var allMenuIds = await db.Menus.Select(m => m.Id).ToListAsync(cancellationToken);
+        var granted = await db.RoleMenus.Where(rm => rm.RoleId == role.Id).Select(rm => rm.MenuId).ToListAsync(cancellationToken);
         var missing = allMenuIds.Except(granted)
             .Select(menuId => new RoleMenu { RoleId = role.Id, MenuId = menuId })
             .ToList();
         if (missing.Count > 0)
         {
             db.RoleMenus.AddRange(missing);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(cancellationToken);
         }
 
         // 安全审查 H-7(2026-09-10):bootstrap 密码读取提到创建分支外——
@@ -331,7 +337,7 @@ public sealed class DbSeeder
                 + "已照常初始化,请尽快经自助改密更换强口令");
         }
 
-        var admin = await db.Users.FirstOrDefaultAsync(u => u.Username == "admin");
+        var admin = await db.Users.FirstOrDefaultAsync(u => u.Username == "admin", cancellationToken);
         if (admin is null)
         {
             admin = new User
@@ -348,7 +354,7 @@ public sealed class DbSeeder
             };
             admin.UserRoles.Add(new UserRole { RoleId = role.Id });
             db.Users.Add(admin);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(cancellationToken);
             var seederLog = services.GetRequiredService<ILoggerFactory>().CreateLogger("DbSeeder");
             if (admin.PasswordHash is null)
             {
@@ -364,7 +370,7 @@ public sealed class DbSeeder
             // H-7:存量"无密码 admin"次轮启动时已补配 bootstrap 密码 → 幂等完成首设。
             // 密码为 null 期间该账号无法登录(无会话可吊销),无需轮换安全戳
             admin.PasswordHash = PasswordHasher.Hash(bootstrapPassword);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(cancellationToken);
             services.GetRequiredService<ILoggerFactory>().CreateLogger("DbSeeder")
                 .LogInformation("检测到存量无密码 admin,已用配置 XsBigData:BootstrapAdminPassword 完成首设");
         }
@@ -385,7 +391,7 @@ public sealed class DbSeeder
         // 审查 XS-NET-01 收尾:清理本轮声明未触达的陈旧菜单(代码中已移除的页面/按钮),
         // 自底向上删(子先于父,满足 menu→menu 的 Restrict FK),role_menus 引用一并清理;
         // 既有普通角色的授权只受"对应菜单确已从代码移除"影响,不再被全量清空。
-        var staleIds = (await db.Menus.AsNoTracking().Select(m => m.Id).ToListAsync())
+        var staleIds = (await db.Menus.AsNoTracking().Select(m => m.Id).ToListAsync(cancellationToken))
             .Except(seededMenuIds)
             .ToHashSet();
         while (staleIds.Count > 0)
@@ -393,7 +399,7 @@ public sealed class DbSeeder
             var nodes = await db.Menus.AsNoTracking()
                 .Where(m => staleIds.Contains(m.Id))
                 .Select(m => new { m.Id, m.ParentId })
-                .ToListAsync();
+                .ToListAsync(cancellationToken);
             var staleParents = nodes.Where(n => n.ParentId != null && staleIds.Contains(n.ParentId.Value))
                 .Select(n => n.ParentId!.Value)
                 .ToHashSet();
@@ -403,26 +409,26 @@ public sealed class DbSeeder
                 break; // 防御:异常引用环时不死循环(遗留下一轮启动处理)
             }
 
-            await db.RoleMenus.Where(rm => leaves.Contains(rm.MenuId)).ExecuteDeleteAsync();
-            await db.Menus.Where(m => leaves.Contains(m.Id)).ExecuteDeleteAsync();
+            await db.RoleMenus.Where(rm => leaves.Contains(rm.MenuId)).ExecuteDeleteAsync(cancellationToken);
+            await db.Menus.Where(m => leaves.Contains(m.Id)).ExecuteDeleteAsync(cancellationToken);
             foreach (var id in leaves)
             {
                 staleIds.Remove(id);
             }
         }
 
-        await seedTx.CommitAsync();
+        await seedTx.CommitAsync(cancellationToken);
 
         // 门户栏目种子(P1):资讯/政策两频道幂等 upsert;文章/用户数据由 Migrator 从老库 ws_* 一次性导入,不在启动期播种
-        await SeedPortalAsync(db);
+        await SeedPortalAsync(db, cancellationToken);
         // 产业字典默认值种子(审查 2026-09-08 A-12:原在读取路径落库,并发首击双插主键冲突,移到启动期幂等完成)
-        await SeedIndustryDictionaryAsync(db);
+        await SeedIndustryDictionaryAsync(db, cancellationToken);
     }
 
     /// <summary>产业字典默认值种子(幂等;已有配置不覆盖,管理员后续改 system_settings 即可)。</summary>
-    private async Task SeedIndustryDictionaryAsync(XsBigDataDbContext db)
+    private async Task SeedIndustryDictionaryAsync(XsBigDataDbContext db, CancellationToken cancellationToken)
     {
-        if (!await db.SystemSettings.AnyAsync(s => s.Key == Features.Statistics.IndustryDictionary.SettingKey))
+        if (!await db.SystemSettings.AnyAsync(s => s.Key == Features.Statistics.IndustryDictionary.SettingKey, cancellationToken))
         {
             db.SystemSettings.Add(new SystemSetting
             {
@@ -430,12 +436,12 @@ public sealed class DbSeeder
                 Value = Features.Statistics.IndustryDictionary.Format(Features.Statistics.IndustryDictionary.DefaultNames),
                 UpdateTime = Infrastructure.BeijingClock.Now,
             });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(cancellationToken);
         }
     }
 
     /// <summary>门户栏目种子(按 slug 唯一键 upsert;栏目树一处来源,方案 §五-A)。</summary>
-    private async Task SeedPortalAsync(XsBigDataDbContext db)
+    private async Task SeedPortalAsync(XsBigDataDbContext db, CancellationToken cancellationToken)
     {
         PortalCategory[] channels = [
             new() { Name = "资讯动态", Slug = "news", SortOrder = 1 },
@@ -443,7 +449,7 @@ public sealed class DbSeeder
         ];
         foreach (var channel in channels)
         {
-            var existing = await db.PortalCategories.FirstOrDefaultAsync(c => c.Slug == channel.Slug);
+            var existing = await db.PortalCategories.FirstOrDefaultAsync(c => c.Slug == channel.Slug, cancellationToken);
             if (existing is null)
             {
                 db.PortalCategories.Add(channel);
@@ -455,7 +461,7 @@ public sealed class DbSeeder
                 existing.Visible = true;
             }
         }
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     /// <summary>

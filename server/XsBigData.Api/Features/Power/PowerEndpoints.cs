@@ -112,7 +112,7 @@ public static class PowerEndpoints
         // 异常或受控上游不再能把任意大响应整体拖进内存
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
         await using var bodyStream = await response.Content.ReadAsStreamAsync(timeout.Token);
-        var body = Encoding.UTF8.GetString(await SettingEndpoints.ReadCappedBodyAsync(bodyStream, timeout.Token));
+        var body = Encoding.UTF8.GetString(await HttpBodyReader.ReadCappedBodyAsync(bodyStream, timeout.Token));
         using var doc = JsonDocument.Parse(body);
         var root = doc.RootElement;
         // 审查 L-2:信封字段类型不假设——errcode 非 JSON 字符串时按异常信封处理,

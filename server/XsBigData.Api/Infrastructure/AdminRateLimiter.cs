@@ -19,6 +19,18 @@ public static class AdminRateLimiter
     /// <summary>组合策略名:固定窗口 60 次/分/用户 ∧ 并发 4/用户(不排队,超限即 429)。</summary>
     public const string WriteHeavyPolicyName = "admin-write-heavy";
 
+    /// <summary>
+    /// 认证后自助写端点限流档(审查修复 2026-10-07 S-1):固定窗口 10 次/分/用户。
+    /// 目标端点:/api/auth/account/2fa/* 四枚 + /api/auth/password——验密/验码类自助写面,
+    /// admin-write-heavy 的 60 次/分对在线猜测过松(自助关闭两步验证走密码验证且无失败预算),
+    /// 本档把人工节奏(个位数/分)与爆破速率拉开;确认步另有用户级 5 次/15 分钟预算闸
+    /// (TwoFactorService)兜底。不复用 WriteHeavyPolicy 的理由:并发闸与组合限位器是
+    /// 传感器上报类重负载的形状,验密端点用不上,直接复用等于放开 6 倍速率。
+    /// 分区键与 WriteHeavyPolicy 同款(用户 id,未认证回落 IP 仅兜底),按人限不涉 NAT
+    /// 同出口误伤,无需配置覆盖。档位注册在 Program.cs(与 setup-tight/auth-login 同段)。
+    /// </summary>
+    public const string AccountWritePolicyName = "auth-account-write";
+
     public static IServiceCollection AddAdminRateLimiter(this IServiceCollection services)
     {
         services.AddRateLimiter(o =>

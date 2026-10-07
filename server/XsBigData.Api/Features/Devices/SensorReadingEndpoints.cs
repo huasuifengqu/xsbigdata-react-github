@@ -33,12 +33,14 @@ public static class SensorReadingEndpoints
         var group = app.MapGroup("/api/sensor-readings").WithTags("传感器流水");
 
         group.MapGet("/", ListAsync).RequirePermission(AppPermissions.SensorReadingList)
-            .ProducesEnvelope<PagedResult<ReadingRow>>();
+            .ProducesEnvelope<PagedResult<ReadingRow>>()
+            .WithDataScopeEnforced();
         // 安全审查 S4:组合限流(admin-write-heavy = 固定窗口 60 次/分/用户 ∧ 并发 4/用户)——
         // 框架每端点只认一个 EnableRateLimitingAttribute,双维度必须收敛为单一策略(见 AdminRateLimiter)
         group.MapPost("/", AddAsync).RequirePermission(AppPermissions.SensorReadingAdd)
             .RequireRateLimiting(AdminRateLimiter.WriteHeavyPolicyName)
-            .ProducesEnvelope<int>();
+            .ProducesEnvelope<int>()
+            .WithDataScopeEnforced();
 
         return app;
     }

@@ -86,7 +86,11 @@ public static class WeatherEndpoints
             $"https://api.open-meteo.com/v1/forecast?latitude={Latitude}&longitude={Longitude}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m&timezone=Asia%2FShanghai");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(10));
-        using var response = await client.GetAsync(url, timeout.Token);
+        // 审查修复 2026-10-07 Q-1:GetAsync 便捷重载默认 ResponseContentRead 全量缓冲后返回,
+        // 改 SendAsync + ResponseHeadersRead 头到即返,ReadFromJsonAsync 直接从网络流反序列化
+        // (Content 流总是被完整读取,using 随 response 释放兜底)
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
         response.EnsureSuccessStatusCode();
         var payload = await response.Content
             .ReadFromJsonAsync<OpenMeteoResponse>(cancellationToken: timeout.Token);

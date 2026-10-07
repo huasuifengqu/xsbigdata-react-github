@@ -1,12 +1,10 @@
 using System.ComponentModel.DataAnnotations;
-using System.Globalization;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
 using Altcha;
 using XsBigData.Api.Domain.Identity;
-using XsBigData.Api.Features.Menus;
 using XsBigData.Api.Features.Settings;
 using XsBigData.Api.Infrastructure;
 using XsBigData.Api.Infrastructure.Data;
@@ -28,7 +26,9 @@ public static class AuthEndpoints
     public const string SetupRateLimitPolicyName = "setup-tight";
 
     /// <summary>
-    /// 登录/验证码共用宽松档:30 次/分/IP(档位注册见 Program.cs)。安全审查 2026-09-28(B8):
+    /// 认证宽松档:POST(登录/2fa 验证)30 次/分/IP;GET 门面(captcha/password-policy)
+    /// 走 auth-read: 前缀独立分区 60 次/分/IP,不与登录互挤(审查修复 2026-10-07 S-3,
+    /// 档位注册见 Bootstrap/ServiceRegistration.cs)。安全审查 2026-09-28(B8):
     /// 此前登录端点无独立请求速率档,锁定中的请求每次仍要跑 1-2 次锁定表查询,
     /// 海量 IP + 随机用户名即构成低成本 DB 负载放大——本档把常规滥用挡在锁定判定之前。
     /// </summary>
@@ -49,8 +49,9 @@ public static class AuthEndpoints
         group.MapPost("/login", LoginAsync).AllowAnonymous()
             .RequireRateLimiting(LoginRateLimitPolicyName)
             .ProducesEnvelope<LoginResult>();
-        // ALTCHA 挑战签发(2026-10-04 替代图形验证码):匿名但与登录共用 30 次/分/IP 档,
-        // 签发无服务端状态。返回裸 JSON(信封外)——altcha-widget 自行 fetch 本端点并按
+        // ALTCHA 挑战签发(2026-10-04 替代图形验证码):匿名,GET 门面走 auth-read: 独立分区
+        // 60 次/分/IP,不与登录 POST 互挤(审查修复 2026-10-07 S-3),签发无服务端状态。
+        // 返回裸 JSON(信封外)——altcha-widget 自行 fetch 本端点并按
         // {parameters, signature} 解析,包 ApiResponse 信封反而让 widget 解析失败;
         // ExcludeFromDescription:挑战载荷供 widget 直连,不属于前端契约面(信封体系外的
         // 端点会被契约生成器按"绕开单源"拦下,排除即双免)
@@ -64,8 +65,11 @@ public static class AuthEndpoints
             .ProducesEnvelope<MeResponse>();
         group.MapPost("/current-base", CurrentBaseAsync).RequireAuthorization()
             .ProducesEnvelope();
-        // 自助改密(B7):旧密码校验 + 统一策略 + 安全戳轮换,口径对齐门户 ChangePasswordAsync
+        // 自助改密(B7):旧密码校验 + 统一策略 + 安全戳轮换,口径对齐门户 ChangePasswordAsync。
+        // 审查修复 2026-10-07 S-1:验密类写面挂 auth-account-write 档(10 次/分/用户,注册见 Program.cs),
+        // 在线口令猜测速率由此有界(旧密码校验侧 Argon2id 每次都有实打实算力成本)
         group.MapPost("/password", ChangePasswordAsync).RequireAuthorization()
+            .RequireRateLimiting(AdminRateLimiter.AccountWritePolicyName)
             .ProducesEnvelope();
         // 首次运行初始化:GET 匿名可探测,POST 仅在 admin 未设密码时可用(见 SetupAsync);
         // setup 与 login 同款豁免 CSRF 中间件——开发期页面由 vite 提供,匿名阶段拿不到令牌对。
@@ -84,20 +88,12 @@ public static class AuthEndpoints
         group.MapPost("/2fa/verify", TwoFactorVerifyAsync).AllowAnonymous()
             .RequireRateLimiting(LoginRateLimitPolicyName)
             .ProducesEnvelope<LoginResult>();
-        // 两步验证自助管理(登录态):绑定向导两步 + 状态感知 + 验密关闭。
-        // setup 对已启用账号拒绝(重绑 = 无凭据换因子,与关闭等价,不得绕开密码闸);
-        // disable 密码错/未启用统一文案,不构成「该账号是否开着 2FA」的状态探针
-        group.MapPost("/account/2fa/setup", TwoFactorSetupAsync).RequireAuthorization()
-            .ProducesEnvelope<TwoFactorSetup>();
-        group.MapPost("/account/2fa/confirm", TwoFactorConfirmAsync).RequireAuthorization()
-            .ProducesEnvelope<TwoFactorConfirmResult>();
-        group.MapGet("/account/2fa/status", TwoFactorStatusAsync).RequireAuthorization()
-            .ProducesEnvelope<TwoFactorStatusResult>();
-        group.MapPost("/account/2fa/disable", TwoFactorDisableAsync).RequireAuthorization()
-            .ProducesEnvelope();
+        // 两步验证自助管理四端点(/api/auth/account/2fa/*)拆至 TwoFactorAccountEndpoints
+        // (审查 2026-10-07 A-6:认证主流程与 TOTP 自助管理变更节奏不同,分文件维护;路由不变)
+        app.MapTwoFactorAccountEndpoints();
         // 密码策略文案(密码方案批次 3):匿名可达——setup 首启页在登录前就要拉取文案展示,
         // 挂授权会被前端 401 拦截器整页弹 /login,首启流程死锁;文案只描述规则类别,无敏感面。
-        // 复用 auth-login 限流档(30 次/分/IP)挡滥刷
+        // 复用 auth-login 限流档,GET 门面实际走 auth-read: 独立分区 60 次/分/IP 挡滥刷(S-3)
         group.MapGet("/password-policy", PasswordPolicyAsync).AllowAnonymous()
             .RequireRateLimiting(LoginRateLimitPolicyName)
             .ProducesEnvelope<PasswordPolicyDescription>();
@@ -122,16 +118,6 @@ public static class AuthEndpoints
         [Required, MaxLength(128)] string OldPassword = null!,
         [Required, MaxLength(128)] string NewPassword = null!);
 
-    public sealed record MeUser(int Id, string Username, string DisplayName, IReadOnlyList<string> Roles);
-
-    public sealed record MeScopeItem(int Id, string Name);
-
-    /// <summary>按基地数据范围(前端切换器/菜单收缩的唯一数据源)。Bases = 可选集,排序同 /api/bases/items。</summary>
-    public sealed record MeScope(bool ScopeAll, IReadOnlyList<MeScopeItem> Bases, int? CurrentBaseId);
-
-    public sealed record MeResponse(
-        MeUser User, IReadOnlyList<string> Permissions, List<MenuNode> Menus, MeScope Scope);
-
     public sealed record CurrentBaseRequest(int? BaseId);
 
     /// <summary>首次运行检测响应:Required=true 时前端引导至设置页而非登录页。</summary>
@@ -152,17 +138,6 @@ public static class AuthEndpoints
         [Required, MaxLength(128)] string Ticket = null!,
         [Required, MaxLength(64)] string Code = null!);
 
-    /// <summary>绑定向导第二步请求:绑定会话票据 + 认证器当前显示的 6 位动态码。</summary>
-    public sealed record TwoFactorConfirmRequest(
-        [Required, MaxLength(128)] string SetupTicket = null!,
-        [Required, MaxLength(64)] string Code = null!);
-
-    /// <summary>绑定向导第二步回执:10 组明文恢复码,仅本次响应可见(刷新不可再看)。</summary>
-    public sealed record TwoFactorConfirmResult(IReadOnlyList<string> RecoveryCodes);
-
-    /// <summary>两步验证启用状态回执。</summary>
-    public sealed record TwoFactorStatusResult(bool Enabled);
-
     /// <summary>随机口令建议载荷(密码方案批次 3):形如 XXXXX-XXXXX-XXXXX-XXXXX,
     /// 生成即合规(四类齐备、不命中内置词与自定义违禁词),前端仅做受控回填,采纳与否由提交时的全量校验把关。</summary>
     public sealed record PasswordRandomSuggestion(string Password);
@@ -175,9 +150,6 @@ public static class AuthEndpoints
     private static async Task<IResult> RandomPasswordAsync(XsBigDataDbContext db, CancellationToken ct) =>
         Results.Ok(ApiResponse<PasswordRandomSuggestion>.Ok(
             new(PasswordRandomizer.Generate(await PasswordPolicySetting.LoadCustomTokensAsync(db, ct)))));
-
-    /// <summary>自助关闭请求:当前登录密码(防会话被劫后一键拆除第二因子)。</summary>
-    public sealed record TwoFactorDisableRequest([Required, MaxLength(128)] string Password = null!);
 
     private static async Task<IResult> LoginAsync(
         LoginRequest req,
@@ -252,7 +224,7 @@ public static class AuthEndpoints
         }
 
         await audit.LogAsync(user.Id, user.DisplayName, "系统登录", "登录了系统", ct);
-        var me = await BuildSignedInResponseAsync(db, http, user, AuthSession.NewOrigClaim(), ct);
+        var me = await SignInIssuer.BuildSignedInResponseAsync(db, http, user, AuthSession.NewOrigClaim(), ct);
         return Results.Ok(ApiResponse<LoginResult>.Ok(new LoginResult(me, RequiresTwoFactor: false, null)));
     }
 
@@ -316,23 +288,35 @@ public static class AuthEndpoints
             return Results.Ok(ApiResponse<MeResponse>.Fail(policyError));
         }
 
-        var admin = await db.Users
-            .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
-            .FirstOrDefaultAsync(u => u.Username == PrincipalPermissions.BuiltInAdminName, ct);
-        if (admin is not { State: true } || admin.PasswordHash is not null)
+        // 审查修复 2026-10-07 S-6:首设并发竞态收口——「读到 PasswordHash is null 后各自落库」
+        // 的读-改-写换成条件更新(WHERE password_hash IS NULL 判影响行数),并发双请求至多一支
+        // 生效,后到者按「初始化不可用」落败。选型:相比 pg_advisory_xact_lock 串行化,条件更新
+        // 不引入全局锁、不加事务形状,与 AuthSession 轮换戳的 ExecuteUpdate 先例同款,影响面最小
+        var passwordHash = PasswordHasher.Hash(req.Password);
+        var stamp = AuthSession.NewStamp();
+        var claimed = await db.Users
+            .Where(u => u.Username == PrincipalPermissions.BuiltInAdminName
+                && u.State && u.PasswordHash == null)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.PasswordHash, passwordHash)
+                .SetProperty(u => u.SecurityStamp, stamp), ct);
+        if (claimed == 0)
         {
             return Results.Ok(ApiResponse<MeResponse>.Fail("管理员密码已设置或账号不存在,初始化不可用"));
         }
 
-        admin.PasswordHash = PasswordHasher.Hash(req.Password);
-        // 安全戳轮换:吊销可能残留的旧会话(首次运行本无会话,防御手工改库等边缘情况)
-        admin.SecurityStamp = Guid.NewGuid().ToString("N");
+        // CAS 已定胜负,重新装载(含角色)供签发段与审计使用;审计不再与业务写入同批提交——
+        // 条件更新绕过变更跟踪,审计行至多在落库失败时损失一条留痕(初始化本身已成立)
+        var admin = await db.Users
+            .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
+            .AsNoTracking()
+            .FirstAsync(u => u.Username == PrincipalPermissions.BuiltInAdminName, ct);
         audit.Enqueue(admin.Id, admin.DisplayName, "系统登录", $"初始化设置了管理员密码(IP:{ip ?? "未知"})");
         await db.SaveChangesAsync(ct);
         await loginGuard.RecordSuccessAsync(LoginAttemptGuard.RealmManagement, admin.Username, ct);
         // 安全审查 2026-09-28:初始化成功属低频高危事件,Error 级留痕便于告警采集直接捕获
         logger.LogError("首次初始化完成:管理员密码已设置(IP:{Ip})", ip ?? "未知");
-        var me = await BuildSignedInResponseAsync(db, http, admin, AuthSession.NewOrigClaim(), ct);
+        var me = await SignInIssuer.BuildSignedInResponseAsync(db, http, admin, AuthSession.NewOrigClaim(), ct);
         return Results.Ok(ApiResponse<MeResponse>.Ok(me));
     }
 
@@ -344,7 +328,8 @@ public static class AuthEndpoints
     private static async Task<IResult> ChangePasswordAsync(
         ChangePasswordRequest req, HttpContext http, XsBigDataDbContext db, AuditService audit, CancellationToken ct)
     {
-        var (id, name) = CurrentUser(http);
+        var id = http.User.CurrentUserId; // 审查 2026-10-07 A-8:统一扩展替代全仓最后一处本地复制
+        var name = http.User.CurrentUserName;
         if (id <= 0)
         {
             return Results.Unauthorized();
@@ -375,7 +360,7 @@ public static class AuthEndpoints
         audit.Enqueue(id, name, "系统登录", "修改了自己的登录密码");
         await db.SaveChangesAsync(ct);
         // 换发新票据:安全戳已轮换,旧票据(含其他设备)随回查失效,本会话以新戳续用
-        var me = await BuildSignedInResponseAsync(db, http, user, AuthSession.NewOrigClaim(), ct);
+        var me = await SignInIssuer.BuildSignedInResponseAsync(db, http, user, AuthSession.NewOrigClaim(), ct);
         return Results.Ok(ApiResponse<MeResponse>.Ok(me));
     }
 
@@ -417,103 +402,8 @@ public static class AuthEndpoints
 
         // 补登录审计:完整登录此刻成立(密码关在铸票据时已过,此处只补「登录了系统」的留痕)
         await audit.LogAsync(user.Id, user.DisplayName, "系统登录", "登录了系统", ct);
-        var me = await BuildSignedInResponseAsync(db, http, user, AuthSession.NewOrigClaim(), ct);
+        var me = await SignInIssuer.BuildSignedInResponseAsync(db, http, user, AuthSession.NewOrigClaim(), ct);
         return Results.Ok(ApiResponse<LoginResult>.Ok(new LoginResult(me, RequiresTwoFactor: false, null)));
-    }
-
-    /// <summary>绑定向导第一步:铸一次性绑定会话(5 分钟),返回 otpauth URI 与手工录入串。
-    /// 已启用即拒(重绑与关闭等价,正路 = 先验密码关闭再重绑)。</summary>
-    private static async Task<IResult> TwoFactorSetupAsync(
-        HttpContext http, TwoFactorService twoFactor, CancellationToken ct)
-    {
-        var (id, _) = CurrentUser(http);
-        if (id <= 0)
-        {
-            return Results.Unauthorized();
-        }
-
-        var (ok, error, setup) = await twoFactor.BeginSetupAsync(id, ct);
-        return ok
-            ? Results.Ok(ApiResponse<TwoFactorSetup>.Ok(setup!))
-            : Results.Ok(ApiResponse<TwoFactorSetup>.Fail(error));
-    }
-
-    /// <summary>绑定向导第二步:验当前窗口码,通过即 seed 加密落库 + 一次性下发 10 组明文恢复码
-    /// (刷新不可再看)。绑定会话已死走信封 Code=TwoFactorSetupSessionInvalid,前端原位重铸会话。</summary>
-    private static async Task<IResult> TwoFactorConfirmAsync(
-        TwoFactorConfirmRequest req, HttpContext http, TwoFactorService twoFactor, CancellationToken ct)
-    {
-        var (id, _) = CurrentUser(http);
-        if (id <= 0)
-        {
-            return Results.Unauthorized();
-        }
-
-        var (ok, error, errorCode, codes) = await twoFactor.ConfirmSetupAsync(id, req.SetupTicket, req.Code, ct);
-        return ok
-            ? Results.Ok(ApiResponse<TwoFactorConfirmResult>.Ok(new TwoFactorConfirmResult(codes!)))
-            : Results.Ok(ApiResponse<TwoFactorConfirmResult>.Fail(error, errorCode));
-    }
-
-    /// <summary>两步验证启用状态感知(seed 在列即已启用,前端登录前/向导入口消费)。</summary>
-    private static async Task<IResult> TwoFactorStatusAsync(
-        HttpContext http, TwoFactorService twoFactor, CancellationToken ct)
-    {
-        var (id, _) = CurrentUser(http);
-        if (id <= 0)
-        {
-            return Results.Unauthorized();
-        }
-
-        return Results.Ok(ApiResponse<TwoFactorStatusResult>.Ok(
-            new TwoFactorStatusResult(await twoFactor.IsEnabledAsync(id, ct))));
-    }
-
-    /// <summary>自助关闭:验当前登录密码(防会话被劫后一键拆除第二因子)。无 data 回执;
-    /// 密码错/未启用统一文案(见 TwoFactorService.DisableAsync),不构成状态探针。</summary>
-    private static async Task<IResult> TwoFactorDisableAsync(
-        TwoFactorDisableRequest req, HttpContext http, TwoFactorService twoFactor, CancellationToken ct)
-    {
-        var (id, _) = CurrentUser(http);
-        if (id <= 0)
-        {
-            return Results.Unauthorized();
-        }
-
-        var (ok, error) = await twoFactor.DisableAsync(id, req.Password, ct);
-        return ok
-            ? Results.Ok(ApiResult.Ok("两步验证已关闭"))
-            : Results.Ok(ApiResult.Fail(error));
-    }
-
-    /// <summary>
-    /// 签发段单一出口(密码直登/首次初始化/改密/二步通过四条路径共用):签发会话 Cookie 并组装
-    /// Me 响应载荷。信封包装与响应类型(login 包 LoginResult,其余包 MeResponse)由调用方决定。
-    /// 调用方已完成限流、凭证校验与登录留痕。
-    /// </summary>
-    private static async Task<MeResponse> BuildSignedInResponseAsync(
-        XsBigDataDbContext db, HttpContext http, User user, string origClaim, CancellationToken ct)
-    {
-        // xs:base 默认值:非全域 = 关联基地 BaseId 最小者;全域/无关联不签(null = 合并视图)
-        var scopeAll = await IsScopeAllAsync(db, user, ct);
-        var defaultBase = scopeAll
-            ? default(int?)
-            : await db.UserBases.AsNoTracking()
-                .Where(ub => ub.UserId == user.Id)
-                .OrderBy(ub => ub.BaseId)
-                .Select(ub => (int?)ub.BaseId)
-                .FirstOrDefaultAsync(ct);
-        var identity = await BuildIdentityAsync(db, user, defaultBase, origClaim, ct);
-        await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
-
-        var menus = await LoadUserMenusAsync(db, user, ct);
-        var roles = user.UserRoles.Select(ur => ur.Role!.Name).Distinct().ToList();
-        var scope = await BuildMeScopeAsync(db, user, scopeAll, defaultBase, ct);
-        return new MeResponse(
-            new MeUser(user.Id, user.Username, user.DisplayName, roles),
-            [.. PrincipalPermissions.OfPrincipal(new ClaimsPrincipal(identity))],
-            menus,
-            scope);
     }
 
     private static async Task<IResult> LogoutAsync(
@@ -523,7 +413,8 @@ public static class AuthEndpoints
         ILoggerFactory loggerFactory,
         CancellationToken ct)
     {
-        var (id, name) = CurrentUser(http);
+        var id = http.User.CurrentUserId;
+        var name = http.User.CurrentUserName;
         if (id > 0)
         {
             // 登出轮换安全戳(与改密口径一致,AuthSession.RotateUserAsync 同源):被拷贝的
@@ -552,7 +443,7 @@ public static class AuthEndpoints
         XsBigDataDbContext db,
         CancellationToken ct)
     {
-        var (id, _) = CurrentUser(http);
+        var id = http.User.CurrentUserId;
         if (id <= 0)
         {
             return Results.Unauthorized();
@@ -570,10 +461,10 @@ public static class AuthEndpoints
 
         var permissions = await PrincipalPermissions.OfUserAsync(db, user.Id, user.Username, ct);
         var roles = user.UserRoles.Select(ur => ur.Role!.Name).Distinct().ToList();
-        var menus = await LoadUserMenusAsync(db, user, ct);
-        var scopeAll = await IsScopeAllAsync(db, user, ct);
+        var menus = await SignInIssuer.LoadUserMenusAsync(db, user, ct);
+        var scopeAll = await SignInIssuer.IsScopeAllAsync(db, user, ct);
         var claimedBase = int.TryParse(http.User.FindFirstValue(AuthSession.BaseClaimType), out var cb) ? (int?)cb : null;
-        var scope = await BuildMeScopeAsync(db, user, scopeAll, claimedBase, ct);
+        var scope = await SignInIssuer.BuildMeScopeAsync(db, user, scopeAll, claimedBase, ct);
 
         return Results.Ok(ApiResponse<MeResponse>.Ok(
             new MeResponse(new MeUser(user.Id, user.Username, user.DisplayName, roles), [.. permissions], menus, scope)));
@@ -586,7 +477,7 @@ public static class AuthEndpoints
     private static async Task<IResult> CurrentBaseAsync(
         CurrentBaseRequest req, HttpContext http, XsBigDataDbContext db, CancellationToken ct)
     {
-        var (id, _) = CurrentUser(http);
+        var id = http.User.CurrentUserId;
         var user = id <= 0 ? null : await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id, ct);
         if (user is not { State: true })
         {
@@ -595,7 +486,7 @@ public static class AuthEndpoints
 
         if (req.BaseId is { } target)
         {
-            var selectable = await IsBaseSelectableAsync(db, user, target, ct);
+            var selectable = await SignInIssuer.IsBaseSelectableAsync(db, user, target, ct);
             if (!selectable)
             {
                 return Results.BadRequest(ApiResult.Fail("基地不在可选范围内"));
@@ -605,96 +496,8 @@ public static class AuthEndpoints
         // 切换基地重签票据时原样携带会话起点:切基地属会话内操作,不得借机刷新 xs:orig
         // 延长绝对会话上限;存量票据(部署前签发)无该 claim,回落当前时刻,自然老化
         var origClaim = http.User.FindFirstValue(AuthSession.OrigClaimType) ?? AuthSession.NewOrigClaim();
-        var identity = await BuildIdentityAsync(db, user, req.BaseId, origClaim, ct);
+        var identity = await SignInIssuer.BuildIdentityAsync(db, user, req.BaseId, origClaim, ct);
         await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
         return Results.Ok(ApiResult.Ok());
-    }
-
-    /// <summary>全域判定:内置 admin(与 PrincipalPermissions 超管口径一致)或任一启用角色勾了 DataScopeAll。</summary>
-    private static async Task<bool> IsScopeAllAsync(XsBigDataDbContext db, User user, CancellationToken ct) =>
-        user.Username == PrincipalPermissions.BuiltInAdminName
-        || await db.UserRoles.AsNoTracking()
-            .AnyAsync(ur => ur.UserId == user.Id && ur.Role!.State && ur.Role.DataScopeAll, ct);
-
-    /// <summary>基地是否在该用户可选集内(非全域=关联∩启用;全域=存在且启用)。</summary>
-    private static async Task<bool> IsBaseSelectableAsync(XsBigDataDbContext db, User user, int baseId, CancellationToken ct) =>
-        user.Username == PrincipalPermissions.BuiltInAdminName || await IsScopeAllAsync(db, user, ct)
-            ? await db.Bases.AsNoTracking().AnyAsync(b => b.Id == baseId && b.State, ct)
-            : await db.UserBases.AsNoTracking()
-                .AnyAsync(ub => ub.UserId == user.Id && ub.BaseId == baseId && ub.Base!.State, ct);
-
-    /// <summary>
-    /// 构造登录票据(登录与切换当前基地共用,避免口径漂移):权限码 + 安全戳 + 当前基地 + 会话起点。
-    /// currentBase 由调用方先行校验(IScopeAllAsync/IsBaseSelectableAsync);
-    /// origClaim 为登录时刻(xs:orig,绝对会话上限的判定基准,见 SessionValidator),登录/改密传新值,
-    /// 切换基地传存量值原样携带。
-    /// </summary>
-    private static async Task<ClaimsIdentity> BuildIdentityAsync(
-        XsBigDataDbContext db, User user, int? currentBase, string origClaim, CancellationToken ct)
-    {
-        var permissions = await PrincipalPermissions.OfUserAsync(db, user.Id, user.Username, ct);
-        var identity = new ClaimsIdentity(CookieAuthenticationDefaults.AuthenticationScheme);
-        identity.AddClaim(new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()));
-        identity.AddClaim(new Claim(ClaimTypes.Name, user.DisplayName));
-        identity.AddClaim(new Claim(AppPermissions.UsernameClaimType, user.Username));
-        AuthSession.AddStampClaim(identity, user.SecurityStamp);
-        identity.AddClaim(new Claim(AuthSession.OrigClaimType, origClaim));
-        foreach (var code in permissions)
-        {
-            identity.AddClaim(new Claim(AppPermissions.ClaimType, code));
-        }
-
-        if (currentBase is { } baseId)
-        {
-            identity.AddClaim(new Claim(AuthSession.BaseClaimType, baseId.ToString(CultureInfo.InvariantCulture)));
-        }
-
-        return identity;
-    }
-
-    /// <summary>MeScope:可选基地清单(排序同 /api/bases/items)+ 当前基地(claim 必须落在可选集,否则回落 null)。</summary>
-    private static async Task<MeScope> BuildMeScopeAsync(
-        XsBigDataDbContext db, User user, bool scopeAll, int? claimedBase, CancellationToken ct)
-    {
-        List<MeScopeItem> bases = scopeAll
-            ? await db.Bases.AsNoTracking()
-                .Where(b => b.State)
-                .OrderBy(b => b.SortOrder).ThenBy(b => b.Id)
-                .Select(b => new MeScopeItem(b.Id, b.Name))
-                .ToListAsync(ct)
-            : await db.UserBases.AsNoTracking()
-                .Where(ub => ub.UserId == user.Id && ub.Base!.State)
-                .OrderBy(ub => ub.Base!.SortOrder).ThenBy(ub => ub.BaseId)
-                .Select(ub => new MeScopeItem(ub.BaseId, ub.Base!.Name))
-                .ToListAsync(ct);
-
-        var selectable = bases.Select(b => b.Id).ToHashSet();
-        return new MeScope(scopeAll, bases, claimedBase is { } cb && selectable.Contains(cb) ? cb : null);
-    }
-
-    /// <summary>当前用户可见菜单树:启用角色勾选且启用的菜单(M/C/F 全量,前端按需消费)。</summary>
-    private static async Task<List<MenuNode>> LoadUserMenusAsync(XsBigDataDbContext db, User user, CancellationToken ct)
-    {
-        if (user.Username == PrincipalPermissions.BuiltInAdminName)
-        {
-            var all = await db.Menus.AsNoTracking().Where(m => m.State).ToListAsync(ct);
-            return MenuTree.Build(all);
-        }
-
-        var roleIds = user.UserRoles.Select(ur => ur.RoleId).ToList();
-        var menus = await db.RoleMenus
-            .Where(rm => roleIds.Contains(rm.RoleId) && rm.Role!.State)
-            .Select(rm => rm.Menu!)
-            .Where(m => m.State)
-            .Distinct()
-            .AsNoTracking()
-            .ToListAsync(ct);
-        return MenuTree.Build(menus);
-    }
-
-    private static (int Id, string Name) CurrentUser(HttpContext http)
-    {
-        var id = int.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var i) ? i : 0;
-        return (id, http.User.FindFirstValue(ClaimTypes.Name) ?? string.Empty);
     }
 }

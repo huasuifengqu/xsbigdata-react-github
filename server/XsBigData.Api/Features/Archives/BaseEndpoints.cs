@@ -16,17 +16,23 @@ public static class BaseEndpoints
         var group = app.MapGroup("/api/bases").WithTags("基地档案");
 
         group.MapGet("/", ListAsync).RequirePermission(AppPermissions.BaseList)
-            .ProducesEnvelope<PagedResult<BaseRow>>();
+            .ProducesEnvelope<PagedResult<BaseRow>>()
+            .WithDataScopeEnforced();
         group.MapGet("/items", ItemsAsync).RequireAuthorization(AppPermissions.DropdownPolicies.LedgerArchives)
-            .ProducesEnvelope<object>();
+            .ProducesEnvelope<object>()
+            .WithDataScopeEnforced();
         group.MapPost("/", AddAsync).RequirePermission(AppPermissions.BaseAdd)
-            .ProducesEnvelope<int>();
+            .ProducesEnvelope<int>()
+            .WithDataScopeEnforced();
         group.MapPut("/{id:int}", EditAsync).RequirePermission(AppPermissions.BaseEdit)
-            .ProducesEnvelope();
+            .ProducesEnvelope()
+            .WithDataScopeEnforced();
         group.MapPut("/{id:int}/state", SetStateAsync).RequirePermission(AppPermissions.BaseEdit)
-            .ProducesEnvelope();
+            .ProducesEnvelope()
+            .WithDataScopeEnforced();
         group.MapDelete("/{id:int}", DeleteAsync).RequirePermission(AppPermissions.BaseDelete)
-            .ProducesEnvelope();
+            .ProducesEnvelope()
+            .WithDataScopeEnforced();
 
         return app;
     }

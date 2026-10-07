@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
@@ -68,10 +70,11 @@ public static class SessionValidator
         var user = await db.Users.AsNoTracking()
             .FirstOrDefaultAsync(u => u.Id == userId, ctx.HttpContext.RequestAborted);
 
-        // 3) 账号已删除 / 已停用 / 安全戳已轮换 → 吊销会话
+        // 3) 账号已删除 / 已停用 / 安全戳已轮换 → 吊销会话(审查修复 2026-10-07 S-5:
+        // 戳比对换常量时间形态)
         if (user is null
             || !user.State
-            || !string.Equals(user.SecurityStamp, AuthSession.StampOf(principal), StringComparison.Ordinal))
+            || !StampEquals(user.SecurityStamp, AuthSession.StampOf(principal)))
         {
             Reject(ctx);
             return;
@@ -111,6 +114,19 @@ public static class SessionValidator
     {
         ctx.RejectPrincipal();
         ctx.Response.Cookies.Delete(ctx.Options.Cookie.Name!); // 名称在注册处显式配置,不会为 null
+    }
+
+    /// <summary>安全戳常量时间比较(审查修复 2026-10-07 S-5):两侧均为定长随机戳
+    /// (Guid "N" 形态 32 字符,见 AuthSession.NewStamp)——先比长度(长度非机密),再走
+    /// <see cref="CryptographicOperations.FixedTimeEquals"/> 消除理论时序旁路;null 语义与
+    /// string.Equals 一致(双 null 为等)。库值/claim 由本系统写入,变长分支只为防御手工改库的畸形形态。</summary>
+    private static bool StampEquals(string? stamp, string? claim)
+    {
+        if (stamp is null || claim is null)
+            return stamp is null && claim is null;
+        return stamp.Length == claim.Length
+            && CryptographicOperations.FixedTimeEquals(
+                Encoding.UTF8.GetBytes(stamp), Encoding.UTF8.GetBytes(claim));
     }
 
     /// <summary>重建票据时保留的声明:排除本次会重新计算的身份/权限/安全戳三类。</summary>
