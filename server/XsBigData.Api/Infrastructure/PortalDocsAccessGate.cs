@@ -28,9 +28,9 @@ public static class PortalDocsAccessGate
         if (ctx.Request.Path.StartsWithSegments("/portal-files/docs")
             && !await IsAuthorizedAsync(ctx))
         {
-            // 与受保护 API 同形:JSON 401,而非静态中间件的 404/空体
+            // 与受保护 API 同形:JSON 401 + 统一信封(2026-10-13 裸匿名对象收敛),而非静态中间件的 404/空体
             ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            await ctx.Response.WriteAsJsonAsync(new { success = false, message = "未授权访问" });
+            await ctx.Response.WriteAsJsonAsync(ApiResult.Fail("未授权访问"));
             return;
         }
 

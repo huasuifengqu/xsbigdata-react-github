@@ -132,11 +132,12 @@ public static class NonglianwangEndpoints
 
     /// <summary>
     /// 平台 GET 统一代理:凭据解密 → 令牌(缓存)→ 携带 Bearer 请求 → 校验信封返回 AppendData。
-    /// 未配置/网络不通/信封异常一律抛 InvalidOperationException,由各端点收敛为 502。
+    /// 未配置/网络不通/信封异常一律抛 InvalidOperationException,由各端点收敛为 502;
+    /// 上游业务 Message 只进日志,异常消息恒为固定文案(文案收口,2026-10-13)。
     /// </summary>
     private static async Task<JsonElement> PlatformGetAppendDataAsync(
         XsBigDataDbContext db, NonglianwangTokenService tokens, IHttpClientFactory factory,
-        IDataProtectionProvider protector, string path, CancellationToken ct)
+        IDataProtectionProvider protector, ILogger logger, string path, CancellationToken ct)
     {
         var (baseUrl, username, password) = await ReadCredentialAsync(db, protector, ct)
             ?? throw new InvalidOperationException("农联网平台未配置,请到系统设置维护");
@@ -160,8 +161,10 @@ public static class NonglianwangEndpoints
             return append.Clone();
         }
         var message = root.TryGetProperty("Message", out var m) ? m.GetString() : null;
-        // 审查 XS-NET-07:只回传平台业务 Message 字段,原始响应体不透传前端
-        throw new InvalidOperationException("平台返回异常:" + (message ?? "响应缺少预期字段"));
+        // 审查 XS-NET-07:原始响应体不透传;文案收口——上游业务 Message 只进日志留痕,
+        // 异常消息固定(各端点 catch 后收敛的 502 文案不携带上游原文)
+        logger.LogWarning("农联网平台信封异常(path:{Path}) message:{Message}", path, message ?? "响应缺少预期字段");
+        throw new InvalidOperationException("设备平台响应异常,请稍后重试");
     }
 
     /// <summary>设备状态上游结果的短缓存 TTL(审查修复 2026-10-07 P-3):大屏轮询高频,30-60s 取中。</summary>
@@ -185,6 +188,7 @@ public static class NonglianwangEndpoints
                     scope.ServiceProvider.GetRequiredService<NonglianwangTokenService>(),
                     scope.ServiceProvider.GetRequiredService<IHttpClientFactory>(),
                     scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>(),
+                    scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(NonglianwangEndpoints)),
                     path, backfillCt);
             }, scopeFactory);
     }
@@ -238,11 +242,12 @@ public static class NonglianwangEndpoints
     /// <summary>历史数据(原始 ColumnNames/Rows 结构,前端按 SurveyName 取序列)。</summary>
     private static async Task<IResult> GetHistoryAsync(
         XsBigDataDbContext db, NonglianwangTokenService tokens, IHttpClientFactory factory,
-        IDataProtectionProvider protector, CancellationToken ct, string deviceId)
+        IDataProtectionProvider protector, ILoggerFactory loggerFactory, CancellationToken ct, string deviceId)
     {
         try
         {
             var data = await PlatformGetAppendDataAsync(db, tokens, factory, protector,
+                loggerFactory.CreateLogger(typeof(NonglianwangEndpoints)),
                 "/api/historydata?objectId=" + Uri.EscapeDataString(deviceId), ct);
             return Results.Ok(ApiResponse<JsonElement>.Ok(data));
         }
@@ -260,11 +265,12 @@ public static class NonglianwangEndpoints
     /// <summary>报警统计(按传感器的报警量,含原因)。</summary>
     private static async Task<IResult> GetWarningsAsync(
         XsBigDataDbContext db, NonglianwangTokenService tokens, IHttpClientFactory factory,
-        IDataProtectionProvider protector, CancellationToken ct, string deviceId)
+        IDataProtectionProvider protector, ILoggerFactory loggerFactory, CancellationToken ct, string deviceId)
     {
         try
         {
             var data = await PlatformGetAppendDataAsync(db, tokens, factory, protector,
+                loggerFactory.CreateLogger(typeof(NonglianwangEndpoints)),
                 "/api/WarningsStatistics?objectId=" + Uri.EscapeDataString(deviceId), ct);
             return Results.Ok(ApiResponse<JsonElement>.Ok(data));
         }
@@ -318,13 +324,13 @@ public static class NonglianwangEndpoints
             }
             var message = root.TryGetProperty("Message", out var m) ? m.GetString() : null;
             // 审查 L-1:与 PlatformGetAppendDataAsync 的 XS-NET-07 口径对齐——上游原始响应体可能含
-            // HTML 错误页/堆栈等第三方内部信息,不透传前端,只回业务 Message 或固定文案。
-            // 安全审查 S5(2026-09-12):原文不再进日志(可能携带令牌/内部报文,会随日志聚合扩散)——
-            // 只记结构化字段(HTTP 状态 + 上游业务 Message + 长度)
+            // HTML 错误页/堆栈等第三方内部信息,不透传前端。文案收口(2026-10-13):上游业务 Message
+            // 只进日志(结构化字段:HTTP 状态 + Message + 长度,不落原始响应体——可能携带令牌/内部报文),
+            // 用户侧统一固定文案
             logger.LogWarning("农联网 realtime 平台信封异常(deviceId:{DeviceId}) http:{StatusCode} message:{Message} bodyLength:{Length}",
                 deviceId, (int)response.StatusCode, message, body.Length);
             return Results.Json(
-                ApiResponse<object>.Fail("平台返回异常:" + (message ?? "响应缺少预期字段")),
+                ApiResponse<object>.Fail("设备平台响应异常,请稍后重试"),
                 statusCode: 502);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

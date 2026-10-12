@@ -79,7 +79,7 @@ public static class PowerEndpoints
                 return Results.Ok(ApiResponse<IReadOnlyList<PowerAlarmRow>>.Ok(stale));
             }
 
-            return Results.Json(ApiResponse<IReadOnlyList<PowerAlarmRow>>.Fail("老 BI 接口暂不可用,请稍后重试"),
+            return Results.Json(ApiResponse<IReadOnlyList<PowerAlarmRow>>.Fail("电力数据服务暂不可用,请稍后重试"),
                 statusCode: StatusCodes.Status502BadGateway);
         }
     }

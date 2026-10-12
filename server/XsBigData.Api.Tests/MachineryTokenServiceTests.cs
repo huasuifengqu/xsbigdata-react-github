@@ -39,14 +39,16 @@ public class MachineryTokenServiceTests
     }
 
     [Fact]
-    public async Task 上游拒绝_异常文案携带上游原因()
+    public async Task 上游拒绝_异常文案固定且不携带上游原因()
     {
         var svc = NewService(_ => StubJson(200, "{\"code\":403,\"msg\":\"密码已过期\"}"));
 
+        // 文案收口(2026-10-13):上游拒绝原因(密码已过期)只进日志,异常消息恒为固定文案
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             svc.GetTokenAsync("https://um-unit-c.example.com", "u", "p", CancellationToken.None));
-        Assert.Contains("登录被拒绝", ex.Message);
-        Assert.Contains("密码已过期", ex.Message);
+        Assert.Contains("登录失败", ex.Message);
+        Assert.Contains("请检查配置", ex.Message);
+        Assert.DoesNotContain("密码已过期", ex.Message);
     }
 
     [Fact]
@@ -86,9 +88,11 @@ public class MachineryTokenServiceTests
         var baseUrl = $"https://um-unit-f-{ScreenSeedHelpers.NewMarker()}.example.com";
         var svc = NewService(_ => StubJson(200, "{\"code\":1,\"msg\":\"账号锁定\"}"));
 
+        // 文案收口:上游拒绝原因(账号锁定)只进日志,异常消息为固定文案
         var first = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             svc.GetTokenAsync(baseUrl, "u", "p", CancellationToken.None));
-        Assert.Contains("登录被拒绝", first.Message);
+        Assert.Contains("登录失败", first.Message);
+        Assert.DoesNotContain("账号锁定", first.Message);
 
         // 同凭据第二次:负缓存命中,不再进上游(对外口径与上游不可用一致)
         var second = await Assert.ThrowsAsync<InvalidOperationException>(() =>

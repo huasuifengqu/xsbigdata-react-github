@@ -36,6 +36,8 @@ public static class AdminRateLimiter
         services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            // 429 统一文案 + Retry-After 头(此前拒绝为空体;与 ServiceRegistration/PortalRateLimiter 同款)
+            o.OnRejected = RateLimitRejection.OnRejectedAsync;
             o.AddPolicy(WriteHeavyPolicyName, new WriteHeavyPolicy());
         });
         return services;

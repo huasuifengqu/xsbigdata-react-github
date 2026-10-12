@@ -16,6 +16,9 @@ namespace XsBigData.Api.Features.Portal;
 /// </summary>
 public static class PortalSupplyEndpoints
 {
+    /// <summary>单账号在途信息硬上限:防灌水;拒绝文案同源插值,不硬编码第二份。</summary>
+    private const int ActiveSupplyLimit = 20;
+
     public static IEndpointRouteBuilder MapPortalSupplyEndpoints(this IEndpointRouteBuilder app)
     {
         var pub = app.MapGroup("/api/portal/supply-demands")
@@ -142,9 +145,10 @@ public static class PortalSupplyEndpoints
         // 单账号在途上限:防灌水;审核拒绝/撤销不占额度语义复杂化,统一按"未撤销的都算在途"
         var activeCount = await db.PortalSupplyDemands
             .CountAsync(s => s.UserId == userId && s.Status != PortalSupplyStatus.Withdrawn, ct);
-        if (activeCount >= 20)
+        if (activeCount >= ActiveSupplyLimit)
         {
-            return Results.Ok(ApiResponse<int>.Fail("在途信息已达上限(20 条),请先撤销部分后再发布"));
+            return Results.Ok(ApiResponse<int>.Fail(
+                $"在途信息已达上限({ActiveSupplyLimit} 条),请先撤销部分后再发布"));
         }
 
         var now = Infrastructure.BeijingClock.Now;

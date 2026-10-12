@@ -915,10 +915,10 @@ public class PortalWriteFlowEndpointTests(ServerFixture fixture)
         Assert.Equal(HttpStatusCode.BadRequest, tooBig.StatusCode);
         Assert.Contains("文件不能超过 10MB", (await tooBig.ReadEnvelopeAsync()).Message);
 
-        // 图片位不收文档类型
+        // 图片位不收文档类型(文案按端点白名单列全)
         var wrongSlot = await portal.PostMultipartAsync("/api/portal/attachments", PdfForm(PdfBytes));
         Assert.Equal(HttpStatusCode.BadRequest, wrongSlot.StatusCode);
-        Assert.Equal("不支持的文件类型", (await wrongSlot.ReadEnvelopeAsync()).Message);
+        Assert.Equal("不支持的文件类型,仅支持 jpeg/jpg/png/webp 格式", (await wrongSlot.ReadEnvelopeAsync()).Message);
     }
 
     [Fact]
@@ -1051,7 +1051,7 @@ public class PortalWriteFlowEndpointTests(ServerFixture fixture)
         {
             var denied = await portal.PostEnvelopeAsync("/api/portal/my/messages", new { content = $"超额-{marker}" });
             Assert.False(denied.Success);
-            Assert.Equal("今日留言已达上限,请明天再试", denied.Message);
+            Assert.Equal("今日留言已达上限(20 条),请明日再发", denied.Message);
         }
         finally
         {

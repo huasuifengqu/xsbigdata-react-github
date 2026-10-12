@@ -68,7 +68,10 @@ public static class IdempotencyKeyGate
         var key = rawKey.Trim();
         if (key.Length > MaxKeyLength)
         {
-            await Results.Json(ApiResult.Fail("Idempotency-Key 过长"), statusCode: StatusCodes.Status400BadRequest)
+            // 文案带上限数值(与 MaxKeyLength 同源插值,防漂移)
+            await Results.Json(
+                    ApiResult.Fail($"请求头 Idempotency-Key 过长(上限 {MaxKeyLength} 字符)"),
+                    statusCode: StatusCodes.Status400BadRequest)
                 .ExecuteAsync(ctx);
             return;
         }
@@ -77,7 +80,7 @@ public static class IdempotencyKeyGate
         // 但闸复用到匿名端点时解析失败会把"缺身份"冒成 500——按语义回 401
         if (!int.TryParse(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) || userId <= 0)
         {
-            await Results.Json(ApiResult.Fail("Idempotency-Key 需要登录主体"), statusCode: StatusCodes.Status401Unauthorized)
+            await Results.Json(ApiResult.Fail("请先登录"), statusCode: StatusCodes.Status401Unauthorized)
                 .ExecuteAsync(ctx);
             return;
         }

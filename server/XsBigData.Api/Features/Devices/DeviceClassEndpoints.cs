@@ -149,7 +149,8 @@ public static class DeviceClassEndpoints
 
         if (await db.DeviceModels.AnyAsync(m => m.ClassId == id, ct))
         {
-            return Results.Ok(ApiResult.Fail("该类别下仍有设备型号,请先处理"));
+            // 型号可编辑改挂其他类别(DeviceModelEndpoints),删除前置给具体动作
+            return Results.Ok(ApiResult.Fail("该类别下仍有设备型号,请先删除或迁移设备型号"));
         }
 
         db.DeviceClasses.Remove(entity);

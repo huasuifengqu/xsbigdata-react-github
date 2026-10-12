@@ -28,7 +28,7 @@ public class PowerEndpointTests(ServerFixture fixture)
             200, """{"errcode":"500","datas":{"list":"[]"}}"""));
         var body = await admin.GetEnvelopeAsync("/api/power/alarms");
         Assert.False(body.Success);
-        Assert.Equal("老 BI 接口暂不可用,请稍后重试", body.Message);
+        Assert.Equal("电力数据服务暂不可用,请稍后重试", body.Message);
     }
 
     [Fact]
@@ -38,7 +38,7 @@ public class PowerEndpointTests(ServerFixture fixture)
         var admin = await NewPowerAdminAsync(_ => StubJson(200, """{"errcode":"ok"}"""));
         var body = await admin.GetEnvelopeAsync("/api/power/alarms");
         Assert.False(body.Success);
-        Assert.Equal("老 BI 接口暂不可用,请稍后重试", body.Message);
+        Assert.Equal("电力数据服务暂不可用,请稍后重试", body.Message);
     }
 
     [Fact]
@@ -48,7 +48,7 @@ public class PowerEndpointTests(ServerFixture fixture)
         var admin = await NewPowerAdminAsync(_ => StubJson(200, """{"errcode":"ok","datas":{"list":123}}"""));
         var body = await admin.GetEnvelopeAsync("/api/power/alarms");
         Assert.False(body.Success);
-        Assert.Equal("老 BI 接口暂不可用,请稍后重试", body.Message);
+        Assert.Equal("电力数据服务暂不可用,请稍后重试", body.Message);
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public class PowerEndpointTests(ServerFixture fixture)
             200, """{"errcode":"ok","datas":{"list":"\"just a string\""}}"""));
         var body = await admin.GetEnvelopeAsync("/api/power/alarms");
         Assert.False(body.Success);
-        Assert.Equal("老 BI 接口暂不可用,请稍后重试", body.Message);
+        Assert.Equal("电力数据服务暂不可用,请稍后重试", body.Message);
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public class PowerEndpointTests(ServerFixture fixture)
         var admin = await NewPowerAdminAsync(_ => throw new HttpRequestException("模拟电网侧不可达"));
         var body = await admin.GetEnvelopeAsync("/api/power/alarms");
         Assert.False(body.Success);
-        Assert.Equal("老 BI 接口暂不可用,请稍后重试", body.Message);
+        Assert.Equal("电力数据服务暂不可用,请稍后重试", body.Message);
     }
 
     [Fact]

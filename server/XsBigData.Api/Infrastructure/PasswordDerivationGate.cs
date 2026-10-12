@@ -23,8 +23,9 @@ public static class PasswordDerivationGate
     /// 再早重试也只是重新排一遍</summary>
     internal const int QueueTimeoutSeconds = 5;
 
-    /// <summary>容量拒绝的提示语:与限流的「操作过于频繁」分档。被这道闸门挡下的人没做错任何事,
-    /// 是服务端在同一时刻排满了口令派生——把话说反会引导用户去放慢一个本来就合规的节奏</summary>
+    /// <summary>容量拒绝的提示语:与限流 429 的「操作过于频繁」(RateLimitRejection.ThrottledMessage)
+    /// 分档。被这道闸门挡下的人没做错任何事,是服务端在同一时刻排满了口令派生——
+    /// 把话说反会引导用户去放慢一个本来就合规的节奏</summary>
     internal const string BusyMessage = "服务正忙,请稍后重试";
 
     /// <summary>排队等待上限:等到位子再算,吸收「上班后大家一起登录」这类瞬时碰撞;

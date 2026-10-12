@@ -36,6 +36,8 @@ public static class PortalRateLimiter
         {
             // 超限回 429(默认 503;429 才是语义正确的"稍后再试")
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            // 429 统一文案 + Retry-After 头(此前拒绝为空体;与 ServiceRegistration/AdminRateLimiter 同款)
+            o.OnRejected = RateLimitRejection.OnRejectedAsync;
             o.AddPolicy(PolicyName, ctx => RateLimitPartition.GetFixedWindowLimiter(
                 RemoteIpKeys.PartitionKey(ctx.Connection.RemoteIpAddress),
                 _ => new FixedWindowRateLimiterOptions

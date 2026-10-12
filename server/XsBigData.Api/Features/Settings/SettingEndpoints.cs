@@ -327,18 +327,18 @@ public static class SettingEndpoints
         var (isKnown, baseUrl) = await ResolveBaseUrlAsync(service, db, ct);
         if (!isKnown)
         {
-            return Results.NotFound(new { message = $"未知的外部服务:{service}" });
+            return Results.NotFound(ApiResponse<ProxyProbeResult>.Fail($"未知的外部服务:{service}"));
         }
 
         if (string.IsNullOrWhiteSpace(baseUrl))
         {
-            return Results.NotFound(new { message = $"外部服务 {service} 未配置地址" });
+            return Results.NotFound(ApiResponse<ProxyProbeResult>.Fail($"外部服务 {service} 未配置地址"));
         }
 
         if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri)
             || baseUri.Scheme is not ("http" or "https"))
         {
-            return Results.Json(new { message = $"外部服务 {service} 的地址无效" },
+            return Results.Json(ApiResponse<ProxyProbeResult>.Fail($"外部服务 {service} 的地址无效"),
                 statusCode: StatusCodes.Status502BadGateway);
         }
 
@@ -354,14 +354,14 @@ public static class SettingEndpoints
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            return Results.Json(new { message = $"外部服务 {service} 响应超时", reachable = false },
+            return Results.Json(ApiResponse<ProxyProbeResult>.Fail($"外部服务 {service} 响应超时"),
                 statusCode: StatusCodes.Status502BadGateway);
         }
         catch (Exception ex)
         {
             // 上游地址/DNS/套接字细节只进服务端日志
             logger.LogWarning(ex, "外部服务 {Service} 连通性探测失败", service);
-            return Results.Json(new { message = $"无法连接到外部服务 {service}", reachable = false },
+            return Results.Json(ApiResponse<ProxyProbeResult>.Fail($"无法连接到外部服务 {service}"),
                 statusCode: StatusCodes.Status502BadGateway);
         }
     }

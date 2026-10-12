@@ -293,6 +293,9 @@ public static class ServiceRegistration
         builder.Services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            // 限流 429 补统一文案与 Retry-After(RateLimitRejection):AddRateLimiter 多次调用
+            // 合并同一 RateLimiterOptions,此处设置对全站策略生效;下方门户/管理端档再设同款
+            o.OnRejected = RateLimitRejection.OnRejectedAsync;
             o.AddPolicy(AuthEndpoints.SetupRateLimitPolicyName, ctx => RateLimitPartition.GetFixedWindowLimiter(
                 RemoteIpKeys.PartitionKey(ctx.Connection.RemoteIpAddress),
                 _ => new FixedWindowRateLimiterOptions
@@ -356,8 +359,11 @@ public static class ServiceRegistration
             builder.Configuration["Altcha:HmacKey"] is { Length: > 0 } hmacKey
                 ? hmacKey
                 : System.Security.Cryptography.RandomNumberGenerator.GetHexString(64)));
-        // 补充报告 B2:全局异常兜底(见 GlobalExceptionHandler)
-        builder.Services.AddProblemDetails();
+        // 补充报告 B2:全局异常兜底(见 GlobalExceptionHandler)。
+        // 文案收口(2026-10-13):自动验证 400(AddValidation 产 HttpValidationProblemDetails)经
+        // ProblemDetailsService 写出,CustomizeProblemDetails 在序列化前把英文 title/errors
+        // 改写为中文——机制与维护口径见 ValidationMessages;GlobalExceptionHandler 走直写不经此回调
+        builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ValidationMessages.Customize);
         builder.Services.AddSingleton<IExceptionHandler, GlobalExceptionHandler>();
 
         // 审查 N-15:/api/health 真实化——探数据库连通性(PG 挂了应用再"活着"也应报 503)

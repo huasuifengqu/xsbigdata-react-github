@@ -75,15 +75,15 @@ public class AuthFlowIntegrationTests(ServerFixture fixture)
             await LoginRawAsync(client, username, "TotallyWrong1");
         }
 
-        // 正确密码但无人机验证 → 拒绝并要求验证
+        // 正确密码但无人机验证 → 拒绝并要求验证(文案分档:未附 payload = 请完成人机验证)
         var withoutCaptcha = await LoginRawAsync(client, username, ServerFixture.AdminPassword);
         var body = await withoutCaptcha.ReadEnvelopeAsync();
         Assert.False(body.Success);
-        Assert.Equal("请完成人机验证后再登录", body.Message);
+        Assert.Equal("请完成人机验证", body.Message);
 
-        // 伪造 payload → 同文案拒绝(验签不过,不累计锁定失败)
+        // 伪造 payload → 附了但未过,分档为"未通过请重试"(验签不过,不累计锁定失败)
         var badPayload = await LoginRawAsync(client, username, ServerFixture.AdminPassword, "bm90LWEtdmFsaWQtcG93");
-        Assert.Equal("请完成人机验证后再登录", (await badPayload.ReadEnvelopeAsync()).Message);
+        Assert.Equal("人机验证未通过,请重试", (await badPayload.ReadEnvelopeAsync()).Message);
 
         // 合法 PoW payload + 正确密码 → 放行(管理端挑战与门户同端点服务,路径不同)
         var payload = await fixture.NewAltchaPayloadAsync(client, "/api/auth/captcha");

@@ -197,8 +197,9 @@ using (var scope = app.Services.CreateScope())
 
 // 补充报告 C8:未知 API 路径回 404,而非落进 SPA fallback 回 index.html(200)——
 // 后者会掩盖前端调错的接口路径,也让扫描器误以为所有 /api 路径都存在。
-// 安全审查 S1:显式 AllowAnonymous 保持 404 语义(未被兜底策略改写为 401)
-app.Map("/api/{**_}", () => Results.NotFound(new { message = "接口不存在" })).AllowAnonymous();
+// 安全审查 S1:显式 AllowAnonymous 保持 404 语义(未被兜底策略改写为 401);
+// 响应用统一信封(2026-10-13,前端 http 层错误分支按 message 字段取文案)
+app.Map("/api/{**_}", () => Results.NotFound(ApiResult.Fail("接口不存在"))).AllowAnonymous();
 
 // 构建期静态资产端点(S-1):见上方"混合托管"说明。
 // 安全审查 S1:静态资产显式豁免兜底授权——登录页本身依赖这些 js/css,不能要求先登录

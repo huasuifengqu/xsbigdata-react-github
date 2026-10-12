@@ -49,6 +49,9 @@ public static class PortalMessageEndpoints
     /// <summary>专家线程队列硬上限:截取最近活跃的线程,聚合输出不随用户规模无界增长。</summary>
     private const int MaxThreads = 200;
 
+    /// <summary>灌水闸:单用户每天至多 20 条(370 条存量/年的真实节奏远低于此);拒绝文案同源插值,不硬编码第二份。</summary>
+    private const int DailyMessageLimit = 20;
+
     /// <summary>
     /// 审查修复 2026-10-07 P-9:单线程回显条数上限(500 条)。
     /// 口径:倒序取「最近 500 条」再反转正序渲染——超限时截掉的是更早历史而非最新消息
@@ -92,13 +95,14 @@ public static class PortalMessageEndpoints
             return Results.Unauthorized();
         }
 
-        // 灌水闸:单用户每天至多 20 条(370 条存量/年的真实节奏远低于此)
+        // 灌水闸:单用户每天至多 DailyMessageLimit 条
         var todayStart = Infrastructure.BeijingClock.Now.Date;
         var todayCount = await db.PortalMessages
             .CountAsync(m => m.UserId == userId && m.Sender == PortalMessageSender.User && m.CreateTime >= todayStart, ct);
-        if (todayCount >= 20)
+        if (todayCount >= DailyMessageLimit)
         {
-            return Results.Ok(ApiResult.Fail("今日留言已达上限,请明天再试"));
+            // 文案带具体数值(可操作性补齐):上限从常量插值,不再硬编码第二份
+            return Results.Ok(ApiResult.Fail($"今日留言已达上限({DailyMessageLimit} 条),请明日再发"));
         }
 
         db.PortalMessages.Add(new PortalMessage

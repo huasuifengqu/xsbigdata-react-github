@@ -184,7 +184,8 @@ public static class AuthEndpoints
             && verdict.RemainingAttempts <= loginGuard.MaxFailedAttempts - CaptchaFreeAttempts;
         if (altchaRequired && !altcha.Verify(req.Altcha))
         {
-            return Results.Ok(ApiResponse<LoginResult>.Fail("请完成人机验证后再登录"));
+            // 文案分档:未附 payload = 还没做人机验证;附了但未过 = 提示重试(AltchaGuard.DescribeFailure)
+            return Results.Ok(ApiResponse<LoginResult>.Fail(AltchaGuard.DescribeFailure(req.Altcha)));
         }
 
         // 审查 2026-09-08 A-7:菜单/权限各自另查(LoadUserMenusAsync/PrincipalPermissions),
@@ -359,9 +360,10 @@ public static class AuthEndpoints
         user.SecurityStamp = AuthSession.NewStamp();
         audit.Enqueue(id, name, "系统登录", "修改了自己的登录密码");
         await db.SaveChangesAsync(ct);
-        // 换发新票据:安全戳已轮换,旧票据(含其他设备)随回查失效,本会话以新戳续用
+        // 换发新票据:安全戳已轮换,旧票据(含其他设备)随回查失效,本会话以新戳续用;
+        // 成功 message 与门户改密对齐(门户 PortalAuthEndpoints 同文)
         var me = await SignInIssuer.BuildSignedInResponseAsync(db, http, user, AuthSession.NewOrigClaim(), ct);
-        return Results.Ok(ApiResponse<MeResponse>.Ok(me));
+        return Results.Ok(ApiResponse<MeResponse>.Ok(me, "密码已修改,其他设备的登录已失效"));
     }
 
     /// <summary>登录二步验证(匿名):动态码或恢复码二选一,通过即消费票据 + 补登录审计 +

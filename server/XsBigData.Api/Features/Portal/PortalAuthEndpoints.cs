@@ -163,7 +163,8 @@ public static class PortalAuthEndpoints
 
         if (!altcha.Verify(req.Altcha))
         {
-            return Results.Ok(ApiResult.Fail("人机验证未通过,请重试"));
+            // 文案分档:未附 payload = 还没做人机验证;附了但未过 = 提示重试(与管理端登录同口径)
+            return Results.Ok(ApiResult.Fail(AltchaGuard.DescribeFailure(req.Altcha)));
         }
 
         // 密码策略校验在 ALTCHA 之后:违禁词由本处实时读库传入(每次设密生效)
@@ -237,7 +238,8 @@ public static class PortalAuthEndpoints
 
         if (!altcha.Verify(req.Altcha))
         {
-            return Results.Ok(ApiResponse<PortalSessionUser>.Fail("人机验证未通过,请重试"));
+            // 文案分档:未附 payload = 还没做人机验证;附了但未过 = 提示重试(与管理端登录同口径)
+            return Results.Ok(ApiResponse<PortalSessionUser>.Fail(AltchaGuard.DescribeFailure(req.Altcha)));
         }
 
         var ip = http.Connection.RemoteIpAddress?.ToString();
@@ -258,7 +260,8 @@ public static class PortalAuthEndpoints
         if (user is null || !verified)
         {
             await loginGuard.RecordFailureAsync(LoginAttemptGuard.RealmPortal, req.LoginName, ip, ct);
-            return Results.Ok(ApiResponse<PortalSessionUser>.Fail("用户名或密码错误"));
+            // 门户字段全叫"登录名",失败文案同步;统一失败口径不变(防枚举语义不回退)
+            return Results.Ok(ApiResponse<PortalSessionUser>.Fail("登录名或密码错误"));
         }
 
         // 先验密码再报审核状态:不向持错误密码者泄露账号审核信息
@@ -388,7 +391,8 @@ public static class PortalAuthEndpoints
         audit.Enqueue(user.Id, user.CustomerName ?? user.LoginName, "门户改密", "修改了门户登录密码");
         await db.SaveChangesAsync(ct);
         await http.SignInAsync(PortalAuth.SchemeName, BuildPrincipal(user));
-        return Results.Ok(ApiResult.Ok("密码已修改"));
+        // 与管理端改密成功文案对齐(2026-10-13 同文)
+        return Results.Ok(ApiResult.Ok("密码已修改,其他设备的登录已失效"));
     }
 
     private static async Task<PortalUser?> LoadApprovedUserAsync(HttpContext http, XsBigDataDbContext db, CancellationToken ct)

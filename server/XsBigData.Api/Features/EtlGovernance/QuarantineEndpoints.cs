@@ -124,7 +124,7 @@ public static class QuarantineEndpoints
     {
         if (!LegacyMirrorEnsure.IsQuarantineReady)
         {
-            return Results.Ok(ApiResult.Fail("legacy_mirror 未就绪(Migrator 未运行)"));
+            return Results.Ok(ApiResult.Fail("数据同步通道未就绪,请稍后重试"));
         }
 
         var user = http.User.CurrentUserName;
@@ -155,7 +155,7 @@ public static class QuarantineEndpoints
     {
         if (!LegacyMirrorEnsure.IsQuarantineReady)
         {
-            return Results.Ok(ApiResult.Fail("legacy_mirror 未就绪(Migrator 未运行)"));
+            return Results.Ok(ApiResult.Fail("数据同步通道未就绪,请稍后重试"));
         }
 
         var note = req.Note?.Trim();
@@ -197,7 +197,7 @@ public static class QuarantineEndpoints
     {
         if (!LegacyMirrorEnsure.IsQuarantineReady)
         {
-            return Results.Ok(ApiResult.Fail("legacy_mirror 未就绪(Migrator 未运行)"));
+            return Results.Ok(ApiResult.Fail("数据同步通道未就绪,请稍后重试"));
         }
 
         var user = http.User.CurrentUserName;

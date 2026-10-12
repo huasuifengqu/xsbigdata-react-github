@@ -119,7 +119,9 @@ public static class PortalAttachmentEndpoints
                 .SumAsync(f => (long?)f.SizeBytes, ct) ?? 0;
             if (used + file.Length > PerUserQuotaBytes)
             {
-                return Results.Json(ApiResponse<AttachmentItem>.Fail("存储空间不足:您的附件总量已达配额上限,请先清理不需要的附件"),
+                // 文案带具体数值(可操作性补齐):上限从常量插值,不再留第二份硬编码漂移
+                return Results.Json(ApiResponse<AttachmentItem>.Fail(
+                        $"存储空间不足:附件总量已达上限({PerUserQuotaBytes / 1024 / 1024}MB),请先清理不需要的附件"),
                     statusCode: StatusCodes.Status400BadRequest);
             }
         }
@@ -127,7 +129,10 @@ public static class PortalAttachmentEndpoints
         var ext = Path.GetExtension(file.FileName);
         if (!allowedTypes.TryGetValue(ext, out var allowedType) || file.ContentType != allowedType)
         {
-            return Results.Json(ApiResponse<AttachmentItem>.Fail("不支持的文件类型"),
+            // 文案按端点白名单列全(可操作性补齐):清单即上方 AllowedTypes/AllowedDocumentTypes 单一来源
+            var allowedList = string.Join("/", allowedTypes.Keys.OrderBy(k => k, StringComparer.Ordinal)
+                .Select(k => k.TrimStart('.')));
+            return Results.Json(ApiResponse<AttachmentItem>.Fail($"不支持的文件类型,仅支持 {allowedList} 格式"),
                 statusCode: StatusCodes.Status400BadRequest);
         }
 

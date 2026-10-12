@@ -33,6 +33,16 @@ public sealed class AltchaGuard(string hmacSecret)
 
     private readonly string hmacSecret = hmacSecret;
 
+    /// <summary>人机验证文案分档·预拦:请求未附 payload——用户还没做人机验证,引导去做。</summary>
+    public const string ChallengeRequiredMessage = "请完成人机验证";
+
+    /// <summary>人机验证文案分档·失败:附了 payload 但校验未通过(过期/算错/重放/畸形)——做过但没过,提示重试。</summary>
+    public const string ChallengeFailedMessage = "人机验证未通过,请重试";
+
+    /// <summary>按 payload 有无给出分档文案:门户与管理端登录/注册共用,语义口径一致。</summary>
+    public static string DescribeFailure(string? payloadBase64) =>
+        string.IsNullOrWhiteSpace(payloadBase64) ? ChallengeRequiredMessage : ChallengeFailedMessage;
+
     /// <summary>
     /// 签发新挑战(无状态:不落任何服务端存储,验证靠 HMAC 复算)。
     /// 序列化须用 <see cref="AltchaJson.SerializerOptions"/>(与 JS canonical 形态对齐)。

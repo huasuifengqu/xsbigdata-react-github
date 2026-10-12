@@ -146,7 +146,7 @@ public static class DeviceScreenEndpoints
             var start = from ?? end.AddHours(-RecentWindowHours);
             if (end <= start)
             {
-                return Results.Ok(ApiResponse<object>.Fail("时间范围无效:to 必须大于 from"));
+                return Results.Ok(ApiResponse<object>.Fail("时间范围无效:to 必须晚于 from"));
             }
 
             if (end - start > TimeSpan.FromDays(MaxQueryDays))

@@ -203,7 +203,8 @@ public static class BaseEndpoints
 
         if (await db.CommDevices.AnyAsync(c => c.BaseId == id, ct) || await db.Dvrs.AnyAsync(d => d.BaseId == id, ct))
         {
-            return Results.Ok(ApiResult.Fail("该基地下仍挂接通讯设备或录像机,请先处理"));
+            // 通讯设备/录像机均可编辑改挂其他基地(CommEndpoints/DvrEndpoints),删除前置给具体动作
+            return Results.Ok(ApiResult.Fail("该基地下仍挂接通讯设备或录像机,请先迁移或删除设备"));
         }
 
         db.Bases.Remove(entity);

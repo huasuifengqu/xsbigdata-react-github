@@ -176,7 +176,7 @@ public class NonglianwangEndpointTests(ServerFixture fixture)
     }
 
     [Fact]
-    public async Task 实时读数_平台信封异常502并透传业务message()
+    public async Task 实时读数_平台信封异常502固定文案不透传上游message()
     {
         // 登录腿正常发令牌,业务腿回缺 AppendData 的信封
         var (_, admin) = await NewConfiguredHostAsync(request => request.RequestUri!.AbsolutePath
@@ -185,7 +185,8 @@ public class NonglianwangEndpointTests(ServerFixture fixture)
                 : StubJson(200, """{"Message":"账号过期"}"""));
         var body = await admin.GetEnvelopeAsync("/api/device-info/realtime/00305");
         Assert.False(body.Success);
-        Assert.Equal("平台返回异常:账号过期", body.Message);
+        Assert.Equal("设备平台响应异常,请稍后重试", body.Message);
+        Assert.DoesNotContain("账号过期", body.Message); // 文案收口:上游业务 Message 只进日志
     }
 
     [Fact]

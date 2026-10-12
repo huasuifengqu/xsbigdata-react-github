@@ -76,7 +76,7 @@ public class SettingsExternalProxyStubTests(ServerFixture fixture, ITestOutputHe
     }
 
     [Fact]
-    public async Task 农机嵌入地址_代登被拒_502透传上游拒绝原因()
+    public async Task 农机嵌入地址_代登被拒_502固定文案不透传上游原因()
     {
         var marker = ScreenSeedHelpers.NewMarker();
         await SaveMachineryConfigAsync($"https://um-reject-{marker}.example.com", $"um-{marker}");
@@ -88,8 +88,10 @@ public class SettingsExternalProxyStubTests(ServerFixture fixture, ITestOutputHe
 
         var res = await admin.GetAsync("/api/machinery/view-url");
         Assert.Equal(HttpStatusCode.BadGateway, res.StatusCode);
-        Assert.Contains("登录被拒绝", await res.Content.ReadAsStringAsync());
-        Assert.Contains("账号或密码错误", await res.Content.ReadAsStringAsync());
+        var body = await res.Content.ReadAsStringAsync();
+        // 文案收口:用户侧统一固定文案,上游拒绝原因(账号或密码错误)只进服务端日志
+        Assert.Contains("无人农机平台登录失败,请检查配置", body);
+        Assert.DoesNotContain("账号或密码错误", body);
     }
 
     [Fact]
@@ -108,7 +110,7 @@ public class SettingsExternalProxyStubTests(ServerFixture fixture, ITestOutputHe
 
         var first = await admin.GetAsync("/api/machinery/view-url");
         Assert.Equal(HttpStatusCode.BadGateway, first.StatusCode);
-        Assert.Contains("登录被拒绝", await first.Content.ReadAsStringAsync());
+        Assert.Contains("无人农机平台登录失败,请检查配置", await first.Content.ReadAsStringAsync());
 
         var second = await admin.GetAsync("/api/machinery/view-url");
         Assert.Equal(HttpStatusCode.BadGateway, second.StatusCode);

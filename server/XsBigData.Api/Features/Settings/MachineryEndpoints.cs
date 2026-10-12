@@ -119,7 +119,8 @@ public static class MachineryEndpoints
 
     /// <summary>大屏嵌入地址:后端代登联适 UM 取令牌,拼实时监控页地址返回(平台地址对前端只此一处出现)。</summary>
     private static async Task<IResult> GetViewUrlAsync(
-        XsBigDataDbContext db, MachineryTokenService tokens, IDataProtectionProvider protector, CancellationToken ct)
+        XsBigDataDbContext db, MachineryTokenService tokens, IDataProtectionProvider protector,
+        ILoggerFactory loggerFactory, CancellationToken ct)
     {
         var rows = await SettingEndpoints.ReadSettingsAsync(db,
             [MachineryKeys.BaseUrl, MachineryKeys.Username, MachineryKeys.Password], ct);
@@ -128,7 +129,7 @@ public static class MachineryEndpoints
         var passwordEnc = rows.GetValueOrDefault(MachineryKeys.Password);
         if (string.IsNullOrWhiteSpace(baseUrl) || string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(passwordEnc))
         {
-            return Results.NotFound(new { message = "无人农机平台未配置(地址/账号/密码缺一不可),请到系统设置维护" });
+            return Results.NotFound(ApiResult.Fail("无人农机平台未配置(地址/账号/密码缺一不可),请到系统设置维护"));
         }
 
         string password;
@@ -138,8 +139,8 @@ public static class MachineryEndpoints
         }
         catch (CryptographicException)
         {
-            // 密文被换库搬移/密钥轮换后无法解密:明说让管理员重存密码,不回 500
-            return Results.Json(new { message = "无人农机平台密码解密失败,请到系统设置重新保存密码" },
+            // 密文被换库搬移/密钥轮换后无法解密:明说让管理员重存密码,不回 500(统一信封,2026-10-13)
+            return Results.Json(ApiResult.Fail("无人农机平台密码解密失败,请到系统设置重新保存密码"),
                 statusCode: StatusCodes.Status502BadGateway);
         }
 
@@ -153,8 +154,11 @@ public static class MachineryEndpoints
         }
         catch (InvalidOperationException ex)
         {
-            // 登录失败文案由令牌服务给出(含上游拒绝原因),细节在服务端日志
-            return Results.Json(new { message = ex.Message }, statusCode: StatusCodes.Status502BadGateway);
+            // 裸 message 收口(2026-10-13):统一信封 + 细节落日志。令牌服务抛出的均为固定业务文案
+            // (上游拒绝原因在 LoginAsync 内记日志,不再拼进消息),信封原样携带,前端按既有分支提示
+            loggerFactory.CreateLogger(typeof(MachineryEndpoints))
+                .LogWarning(ex, "无人农机平台嵌入地址获取失败(502)");
+            return Results.Json(ApiResult.Fail(ex.Message), statusCode: StatusCodes.Status502BadGateway);
         }
     }
 }
@@ -298,7 +302,10 @@ public sealed class MachineryTokenService(IHttpClientFactory factory, ILogger<Ma
                 var reason = root.TryGetProperty("msg", out var msgEl) && msgEl.ValueKind == JsonValueKind.String
                     ? msgEl.GetString()
                     : null;
-                throw new InvalidOperationException($"无人农机平台登录被拒绝({reason ?? $"code={code}"})");
+                // 文案收口(2026-10-13):上游拒绝原因(账号被锁/密码错等)只进服务端日志,
+                // 不再拼进异常消息透传给用户;用户侧统一固定文案
+                logger.LogWarning("无人农机平台登录被上游拒绝(原文只留日志):{Reason}", reason ?? $"code={code}");
+                throw new InvalidOperationException("无人农机平台登录失败,请检查配置");
             }
 
             var token = root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object

@@ -31,7 +31,7 @@ public static class EtlGovernanceEndpoints
     {
         if (!LegacyMirrorEnsure.IsQuarantineReady)
         {
-            return Results.Ok(ApiResponse<IReadOnlyList<EtlSyncStateRow>>.Ok([], "legacy_mirror 未就绪(Migrator 未运行)"));
+            return Results.Ok(ApiResponse<IReadOnlyList<EtlSyncStateRow>>.Ok([], "数据同步通道未就绪,请稍后重试"));
         }
 
         var rows = await db.Database
