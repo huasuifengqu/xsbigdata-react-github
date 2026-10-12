@@ -46,6 +46,13 @@ export type SupplyCategory = PortalSupplyCategory
 // ---- 展示映射(单点在 @shared/domain/portal,双端同源)一并转出 ----
 export { APPLY_STATUS_META, SUPPLY_CATEGORY_LABELS, SUPPLY_STATUS_META }
 
+/**
+ * 供需状态文案(门户消费口径,直通字典):字典单点在 @shared/domain/portal 的
+ * SUPPLY_STATUS_META,Withdrawn 已统一「已撤回」与申报域用词对齐。
+ */
+export const supplyStatusLabel = (status: keyof typeof SUPPLY_STATUS_META): string =>
+  SUPPLY_STATUS_META[status]?.label ?? status
+
 // ---- 行类型转出(头部已 import,历史消费侧 import 路径不变) ----
 export type {
   ArticleDetailItem,

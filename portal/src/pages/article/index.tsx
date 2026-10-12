@@ -129,7 +129,9 @@ export function ArticleDetailView({ id }: { id: string }) {
   }
   return (
     <Card styles={{ body: { padding: 16 } }}>
-      {article.data ? (
+      {article.isError ? (
+        <Typography.Text type="secondary">加载失败,请稍后重试</Typography.Text>
+      ) : article.data ? (
         <>
           <Typography.Title level={4} style={{ marginTop: 0 }}>
             {article.data.title}

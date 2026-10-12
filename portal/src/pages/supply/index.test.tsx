@@ -28,7 +28,7 @@ import { MySupplyView, SupplyDetailView, SupplyListView, SupplyPublishView } fro
  * - 列表:类目过滤/分页的取数编排(useSupplyList)、空态与错误重试;
  * - 详情:纯文本正文直出、图片协议白名单(javascript: 条目必须被滤掉)与预览弹窗;
  * - 发布/修改:校验不过不发请求、载荷对账(类目/图片拼接/选填折叠)、成功跳转;
- * - 我的供需:状态 × 动作矩阵(vm 判据)、撤销/删除确认、详情弹窗回执。
+ * - 我的供需:状态 × 动作矩阵(vm 判据)、撤回/删除确认、详情弹窗回执。
  * fetch 全程桩替,零真实网络。
  */
 
@@ -344,38 +344,38 @@ describe('我的供需(MySupplyView)', () => {
     ])
   }
 
-  it('状态 × 动作矩阵:已发布行给撤销、驳回行给修改/删除、待审核行只给撤销', async () => {
+  it('状态 × 动作矩阵:已发布行给撤回、驳回行给修改/删除、待审核行只给撤回', async () => {
     stubMySupplyRoutes()
     renderPage(<MySupplyView />)
 
     expect(await screen.findByText('已发布供需')).toBeTruthy()
-    expect(within(rowCardOf('已发布供需')).getByRole('button', { name: /撤\s*销/ })).toBeTruthy()
+    expect(within(rowCardOf('已发布供需')).getByRole('button', { name: /撤\s*回/ })).toBeTruthy()
     expect(within(rowCardOf('已发布供需')).queryByRole('button', { name: /修\s*改/ })).toBeNull()
     expect(within(rowCardOf('已发布供需')).queryByRole('button', { name: /删\s*除/ })).toBeNull()
 
     expect(within(rowCardOf('被驳回供需')).getByRole('button', { name: /修\s*改/ })).toBeTruthy()
     expect(within(rowCardOf('被驳回供需')).getByRole('button', { name: /删\s*除/ })).toBeTruthy()
-    expect(within(rowCardOf('被驳回供需')).queryByRole('button', { name: /撤\s*销/ })).toBeNull()
+    expect(within(rowCardOf('被驳回供需')).queryByRole('button', { name: /撤\s*回/ })).toBeNull()
 
-    expect(within(rowCardOf('待审核供需')).getByRole('button', { name: /撤\s*销/ })).toBeTruthy()
+    expect(within(rowCardOf('待审核供需')).getByRole('button', { name: /撤\s*回/ })).toBeTruthy()
     expect(within(rowCardOf('待审核供需')).queryByRole('button', { name: /修\s*改/ })).toBeNull()
   })
 
-  it('撤销需确认:确认文案点名条目,确认后 POST withdraw 并给回执', async () => {
+  it('撤回需确认:确认文案点名条目,确认后 POST withdraw 并给回执', async () => {
     const mock = stubMySupplyRoutes()
     renderPage(<MySupplyView />)
     await screen.findByText('已发布供需')
 
-    fireEvent.click(within(rowCardOf('已发布供需')).getByRole('button', { name: /撤\s*销/ }))
+    fireEvent.click(within(rowCardOf('已发布供需')).getByRole('button', { name: /撤\s*回/ }))
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText('撤销供需')).toBeTruthy()
-    expect(within(dialog).getByText(/确认撤销「已发布供需」/)).toBeTruthy()
+    expect(within(dialog).getByText('撤回供需')).toBeTruthy()
+    expect(within(dialog).getByText(/确认撤回「已发布供需」/)).toBeTruthy()
 
     fireEvent.click(within(dialog).getByRole('button', { name: /确\s*定/ }))
     await waitFor(() =>
       expect(countMethodUrl(mock, 'POST', '/api/portal/my/supply-demands/3/withdraw')).toBe(1),
     )
-    expect(await screen.findByText('已撤销')).toBeTruthy()
+    expect(await screen.findByText('已撤回')).toBeTruthy()
   })
 
   it('删除需确认:确认后物理删除并给回执', async () => {

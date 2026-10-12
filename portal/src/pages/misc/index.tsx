@@ -1,6 +1,7 @@
 import { apiErrorMessage } from '@shared/api/http'
 import { portalKeys } from '@shared/api/queries'
 import { keyActivator } from '@shared/utils/a11y'
+import { formatShortDateTime } from '@shared/utils/format'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { Alert, Badge, Button, Card, Flex, Input, Skeleton, Space, Tag, Typography } from 'antd'
@@ -10,14 +11,23 @@ import { PasswordPolicyHint } from '../../components/PasswordPolicyHint'
 import { usePortalAuth } from '../../stores/auth'
 import { toast } from '../../stores/toast'
 
-const fmtTime = (t: string) => t.replace('T', ' ').slice(5, 16)
-
-/** label 在上的字段包装(纯受控输入,非 rhf)。 */
-function Field({ label, children }: { label: string; children: ReactNode }) {
+/** label 在上的字段包装(纯受控输入,非 rhf);required 给红色星号(对齐 Register.tsx)。 */
+function Field({
+  label,
+  required,
+  children,
+}: {
+  label: string
+  required?: boolean
+  children: ReactNode
+}) {
   return (
     <div style={{ flex: 1, minWidth: 0 }}>
       <div style={{ marginBottom: 4 }}>
-        <Typography.Text>{label}</Typography.Text>
+        <Typography.Text>
+          {label}
+          {required && <span style={{ color: '#ff4d4f' }}> *</span>}
+        </Typography.Text>
       </div>
       {children}
     </div>
@@ -58,7 +68,16 @@ export function MyMessagesView() {
         咨询留言
       </Typography.Title>
       <div style={{ height: 420, overflowY: 'auto', marginBottom: 12 }}>
-        <MessageList messages={messages.data ?? []} loading={messages.isPending} selfLabel="我" />
+        {messages.isError ? (
+          <Alert type="error" title="消息加载失败,请稍后重试" />
+        ) : (
+          <MessageList
+            messages={messages.data ?? []}
+            loading={messages.isPending}
+            emptyText="暂无消息,发送后将在此显示"
+            selfLabel="我"
+          />
+        )}
       </div>
       {send.isError && (
         <Alert
@@ -98,10 +117,13 @@ export function MyMessagesView() {
 function MessageList({
   messages,
   loading,
+  emptyText,
   selfLabel = '我',
 }: {
   messages: MessageItem[]
   loading?: boolean
+  /** 正常取数但会话为空时的占位文案(缺省不渲染空态)。 */
+  emptyText?: string
   selfLabel?: string
 }) {
   const bottomRef = useRef<HTMLDivElement | null>(null)
@@ -124,6 +146,9 @@ function MessageList({
       </Flex>
     )
   }
+  if (messages.length === 0 && emptyText) {
+    return <Typography.Text type="secondary">{emptyText}</Typography.Text>
+  }
   return (
     <Flex vertical gap={8}>
       {messages.map((m) => {
@@ -131,7 +156,7 @@ function MessageList({
         return (
           <Flex key={m.id} vertical align={mine ? 'flex-end' : 'flex-start'}>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              {mine ? selfLabel : (m.senderName ?? '客服')} · {fmtTime(m.createTime)}
+              {mine ? selfLabel : (m.senderName ?? '客服')} · {formatShortDateTime(m.createTime)}
             </Typography.Text>
             <div
               style={{
@@ -202,6 +227,8 @@ export function ExpertMessagesView() {
               styles={{ root: { width: '100%' } }}
             />
           </Flex>
+        ) : threads.isError ? (
+          <Alert type="error" title="咨询列表加载失败,请稍后重试" />
         ) : (
           <Flex vertical gap={4}>
             {(threads.data ?? []).map((t) => (
@@ -264,7 +291,15 @@ export function ExpertMessagesView() {
         ) : (
           <Flex vertical gap={12}>
             <div style={{ height: 360, overflowY: 'auto' }}>
-              <MessageList messages={thread.data ?? []} selfLabel="咨询人" />
+              {thread.isError ? (
+                <Alert type="error" title="会话加载失败,请稍后重试" />
+              ) : (
+                <MessageList
+                  messages={thread.data ?? []}
+                  loading={thread.isPending}
+                  selfLabel="咨询人"
+                />
+              )}
             </div>
             {reply.isError && (
               <Alert
@@ -308,7 +343,17 @@ export function ProfileView() {
   })
   if (profile.isPending) return <Typography.Text type="secondary">加载中…</Typography.Text>
   if (profile.isError || !profile.data)
-    return <Typography.Text type="secondary">档案加载失败</Typography.Text>
+    return (
+      <Alert
+        type="error"
+        title="档案加载失败,请稍后重试"
+        action={
+          <Button size="small" onClick={() => void profile.refetch()}>
+            重试
+          </Button>
+        }
+      />
+    )
   return <ProfileForm key={profile.data.id} profile={profile.data} />
 }
 
@@ -354,11 +399,12 @@ function ProfileForm({ profile: p }: { profile: PortalProfile }) {
         newPassword: pwd.newPassword,
       }),
     onSuccess: () => {
-      toast.success('密码已修改')
+      // 服务端改密轮换 SecurityStamp,其他设备会话随之失效(与管理端口径一致)
+      toast.success('密码已修改,其他设备的登录已失效')
       setPwd({ oldPassword: '', newPassword: '', confirmPassword: '' })
       setPwdError(null)
     },
-    onError: (e) => setPwdError(apiErrorMessage(e)),
+    onError: (e) => setPwdError(apiErrorMessage(e, '修改失败,请重试')),
   })
 
   // 密码提交统一入口:一致性校验前置(setPwdError 直出,不进 mutation 经 apiErrorMessage
@@ -389,7 +435,7 @@ function ProfileForm({ profile: p }: { profile: PortalProfile }) {
               p.status === 'Approved' ? 'success' : p.status === 'Pending' ? 'warning' : 'error'
             }
           >
-            状态:{p.status === 'Approved' ? '已通过' : p.status === 'Pending' ? '审核中' : '未通过'}
+            状态:{p.status === 'Approved' ? '已通过' : p.status === 'Pending' ? '待审核' : '未通过'}
           </Tag>
         </Space>
         <form
@@ -469,13 +515,13 @@ function ProfileForm({ profile: p }: { profile: PortalProfile }) {
         >
           <Flex vertical gap={16}>
             <Flex gap={16}>
-              <Field label="原密码 *">
+              <Field label="原密码" required>
                 <Input.Password
                   value={pwd.oldPassword}
                   onChange={(e) => setPwd({ ...pwd, oldPassword: e.target.value })}
                 />
               </Field>
-              <Field label="新密码 *">
+              <Field label="新密码" required>
                 <Input.Password
                   value={pwd.newPassword}
                   onChange={(e) => setPwd({ ...pwd, newPassword: e.target.value })}
@@ -485,7 +531,7 @@ function ProfileForm({ profile: p }: { profile: PortalProfile }) {
                   <PasswordPolicyHint />
                 </div>
               </Field>
-              <Field label="确认新密码 *">
+              <Field label="确认新密码" required>
                 <Input.Password
                   value={pwd.confirmPassword}
                   onChange={(e) => setPwd({ ...pwd, confirmPassword: e.target.value })}

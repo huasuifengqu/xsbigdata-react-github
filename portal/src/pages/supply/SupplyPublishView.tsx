@@ -1,6 +1,6 @@
 import { portalKeys } from '@shared/api/queries'
 import { useQuery } from '@tanstack/react-query'
-import { Alert, Card, Typography } from 'antd'
+import { Alert, Button, Card, Typography } from 'antd'
 
 import { portalApi } from '../../api/portal'
 import { SupplyForm } from './SupplyForm'
@@ -22,7 +22,16 @@ export function SupplyPublishView({ id }: { id?: string }) {
           修改供需
         </Typography.Title>
         {detail.isError ? (
-          <Alert type="error" title="信息加载失败" style={{ marginBottom: 16 }} />
+          <Alert
+            type="error"
+            title="信息加载失败,请稍后重试"
+            action={
+              <Button size="small" onClick={() => void detail.refetch()}>
+                重试
+              </Button>
+            }
+            style={{ marginBottom: 16 }}
+          />
         ) : detail.data ? (
           <SupplyForm key={detail.data.id} initial={detail.data} />
         ) : (

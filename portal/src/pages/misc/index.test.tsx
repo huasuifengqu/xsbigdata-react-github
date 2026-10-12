@@ -174,7 +174,7 @@ describe('咨询回复(ExpertMessagesView)', () => {
 })
 
 describe('我的信息(ProfileView)', () => {
-  it('档案加载失败给兜底文案', async () => {
+  it('档案加载失败给兜底文案与重试出路', async () => {
     stubFetch([
       {
         method: 'GET',
@@ -183,7 +183,8 @@ describe('我的信息(ProfileView)', () => {
       },
     ])
     renderPage(<ProfileView />)
-    expect(await screen.findByText('档案加载失败')).toBeTruthy()
+    expect(await screen.findByText('档案加载失败,请稍后重试')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /重\s*试/ })).toBeTruthy()
   })
 
   it('个人档:只读项不可改、无公司字段,保存载荷折叠空串', async () => {
@@ -277,7 +278,7 @@ describe('我的信息(ProfileView)', () => {
       oldPassword: 'Old#12345',
       newPassword: 'New#67890',
     })
-    expect(await screen.findByText('密码已修改')).toBeTruthy()
+    expect(await screen.findByText('密码已修改,其他设备的登录已失效')).toBeTruthy()
   })
 })
 

@@ -134,6 +134,8 @@ describe('usePortalAuthActions', () => {
 
     expect(usePortalAuth.getState().user).toBeNull()
     expect(usePortalAuth.getState().unreadMessages).toBe(0)
-    expect(assign).toHaveBeenCalledWith(`/login?redirect=${encodeURIComponent('/my/supply')}`)
+    expect(assign).toHaveBeenCalledWith(
+      `/login?redirect=${encodeURIComponent('/my/supply')}&reason=expired`,
+    )
   })
 })

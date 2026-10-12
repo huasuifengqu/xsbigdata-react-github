@@ -139,49 +139,55 @@ export function HomePage() {
             项目公示(全部)
           </Button>
         </Flex>
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))',
-            gap: 12,
-          }}
-        >
-          {(projects.data?.items ?? []).map((p) => (
-            <Link
-              key={p.id}
-              to="/projects/$id"
-              params={{ id: String(p.id) }}
-              style={{ display: 'block', textDecoration: 'none', color: 'inherit' }}
-            >
-              <Card size="small" styles={{ body: { padding: 0 } }}>
-                <div
-                  style={{
-                    height: 118,
-                    background: '#f5f5f5',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    {p.coverImage ? '封面' : '暂无封面'}
+        {projects.isPending ? (
+          <Typography.Text type="secondary">加载中…</Typography.Text>
+        ) : projects.isError ? (
+          <Typography.Text type="secondary">加载失败,请稍后重试</Typography.Text>
+        ) : (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))',
+              gap: 12,
+            }}
+          >
+            {(projects.data?.items ?? []).map((p) => (
+              <Link
+                key={p.id}
+                to="/projects/$id"
+                params={{ id: String(p.id) }}
+                style={{ display: 'block', textDecoration: 'none', color: 'inherit' }}
+              >
+                <Card size="small" styles={{ body: { padding: 0 } }}>
+                  <div
+                    style={{
+                      height: 118,
+                      background: '#f5f5f5',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                      {p.coverImage ? '封面' : '暂无封面'}
+                    </Typography.Text>
+                  </div>
+                  <Typography.Text
+                    style={{
+                      display: 'block',
+                      padding: 8,
+                      overflow: 'hidden',
+                      whiteSpace: 'nowrap',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    {p.title}
                   </Typography.Text>
-                </div>
-                <Typography.Text
-                  style={{
-                    display: 'block',
-                    padding: 8,
-                    overflow: 'hidden',
-                    whiteSpace: 'nowrap',
-                    textOverflow: 'ellipsis',
-                  }}
-                >
-                  {p.title}
-                </Typography.Text>
-              </Card>
-            </Link>
-          ))}
-        </div>
+                </Card>
+              </Link>
+            ))}
+          </div>
+        )}
       </Card>
 
       {/* 供需对接 */}
@@ -194,38 +200,44 @@ export function HomePage() {
             更多
           </Button>
         </Flex>
-        <Flex vertical gap={4}>
-          {(supply.data?.items ?? []).map((s) => (
-            <Link
-              key={s.id}
-              to="/supply/$id"
-              params={{ id: String(s.id) }}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                textDecoration: 'none',
-                color: 'inherit',
-                minWidth: 0,
-              }}
-            >
-              <Typography.Text
+        {supply.isPending ? (
+          <Typography.Text type="secondary">加载中…</Typography.Text>
+        ) : supply.isError ? (
+          <Typography.Text type="secondary">加载失败,请稍后重试</Typography.Text>
+        ) : (
+          <Flex vertical gap={4}>
+            {(supply.data?.items ?? []).map((s) => (
+              <Link
+                key={s.id}
+                to="/supply/$id"
+                params={{ id: String(s.id) }}
                 style={{
-                  flex: 1,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  textDecoration: 'none',
+                  color: 'inherit',
                   minWidth: 0,
-                  overflow: 'hidden',
-                  whiteSpace: 'nowrap',
-                  textOverflow: 'ellipsis',
                 }}
               >
-                {s.title}
-              </Typography.Text>
-              <Typography.Text type="secondary" style={{ fontSize: 12, flexShrink: 0 }}>
-                {formatDate(s.createTime)}
-              </Typography.Text>
-            </Link>
-          ))}
-        </Flex>
+                <Typography.Text
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    overflow: 'hidden',
+                    whiteSpace: 'nowrap',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
+                  {s.title}
+                </Typography.Text>
+                <Typography.Text type="secondary" style={{ fontSize: 12, flexShrink: 0 }}>
+                  {formatDate(s.createTime)}
+                </Typography.Text>
+              </Link>
+            ))}
+          </Flex>
+        )}
       </Card>
     </Flex>
   )
@@ -245,40 +257,48 @@ function ArticleColumn({
           {title}
         </Typography.Text>
       </Flex>
-      <Flex vertical gap={4}>
-        {(query.data?.items ?? []).map((a: ArticleListItem) => (
-          <Link
-            key={a.id}
-            to="/article/$id"
-            params={{ id: String(a.id) }}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              textDecoration: 'none',
-              color: 'inherit',
-              minWidth: 0,
-            }}
-          >
-            <Typography.Text
-              style={{
-                flex: 1,
-                minWidth: 0,
-                overflow: 'hidden',
-                whiteSpace: 'nowrap',
-                textOverflow: 'ellipsis',
-              }}
-            >
-              {a.title}
-            </Typography.Text>
-            <Typography.Text type="secondary" style={{ fontSize: 12, flexShrink: 0 }}>
-              {formatDate(a.publishedAt)}
-            </Typography.Text>
-          </Link>
-        ))}
-      </Flex>
-      {(query.data?.items ?? []).length === 0 && (
-        <Typography.Text type="secondary">暂无内容</Typography.Text>
+      {query.isPending ? (
+        <Typography.Text type="secondary">加载中…</Typography.Text>
+      ) : query.isError ? (
+        <Typography.Text type="secondary">加载失败,请稍后重试</Typography.Text>
+      ) : (
+        <>
+          <Flex vertical gap={4}>
+            {(query.data?.items ?? []).map((a: ArticleListItem) => (
+              <Link
+                key={a.id}
+                to="/article/$id"
+                params={{ id: String(a.id) }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  textDecoration: 'none',
+                  color: 'inherit',
+                  minWidth: 0,
+                }}
+              >
+                <Typography.Text
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    overflow: 'hidden',
+                    whiteSpace: 'nowrap',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
+                  {a.title}
+                </Typography.Text>
+                <Typography.Text type="secondary" style={{ fontSize: 12, flexShrink: 0 }}>
+                  {formatDate(a.publishedAt)}
+                </Typography.Text>
+              </Link>
+            ))}
+          </Flex>
+          {(query.data?.items ?? []).length === 0 && (
+            <Typography.Text type="secondary">暂无内容</Typography.Text>
+          )}
+        </>
       )}
     </Card>
   )

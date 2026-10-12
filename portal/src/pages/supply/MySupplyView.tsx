@@ -23,6 +23,7 @@ import {
   portalApi,
   SUPPLY_CATEGORY_LABELS,
   SUPPLY_STATUS_META,
+  supplyStatusLabel,
   type MySupplyDetail,
 } from '../../api/portal'
 import { toast } from '../../stores/toast'
@@ -39,13 +40,13 @@ function TooltipedStatus({
   const meta = SUPPLY_STATUS_META[status]
   const tag = (
     <Tag color={meta && meta.color !== 'info' ? meta.color : 'default'}>
-      {meta?.label ?? status}
+      {supplyStatusLabel(status)}
     </Tag>
   )
   return reason ? <Tooltip title={reason}>{tag}</Tooltip> : tag
 }
 
-/** 我的供需:状态流转(修改/撤销/删除)+ 详情弹窗。 */
+/** 我的供需:状态流转(修改/撤回/删除)+ 详情弹窗。 */
 export function MySupplyView() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -56,19 +57,20 @@ export function MySupplyView() {
     queryFn: ({ signal }) => portalApi.supply.myList({ page, pageSize: 10 }, signal),
   })
   const [detail, setDetail] = useState<MySupplyDetail | null>(null)
-  // 破坏性操作确认(物理删除不可恢复 / 撤销改变公开可见性):open + busy + mutateAsync 三件套
+  // 破坏性操作确认(物理删除不可恢复 / 撤回改变公开可见性):open + busy + mutateAsync 三件套
   const [confirm, setConfirm] = useState<{
     kind: 'withdraw' | 'remove'
     id: number
     title: string
   } | null>(null)
 
-  // 撤销/删除动作收口在 @shared/vm/portal(R5-3):成功整域失效;toast 留在皮层
+  // 撤回/删除动作收口在 @shared/vm/portal(R5-3):成功整域失效;toast 留在皮层
   const { withdraw, remove } = useSupplyRowActions(portalApi.supply)
 
   // 详情打开失败要有响应(P10):兜底文案经 apiErrorMessage,服务端口径可见。
   // 审查修复 M-X3:改经 queryClient.ensureQueryData 走 react-query 缓存(与发布页编辑段
-  // 同 mySupply.detail 键族,重复打开/修改回跳复用缓存),不再绕过缓存直发请求
+  // 同 mySupply.detail 键族,重复打开/修改回跳复用缓存),不再绕过缓存直发请求。
+  // 失败面是瞬态 toast(toast 契约不带动作位),内嵌重试按钮无处挂——重走「详情」入口即重试
   const openDetail = async (id: number) => {
     try {
       const d = await queryClient.ensureQueryData({
@@ -77,7 +79,7 @@ export function MySupplyView() {
       })
       if (d) setDetail(d)
     } catch (e) {
-      toast.error(apiErrorMessage(e, '详情加载失败'))
+      toast.error(apiErrorMessage(e, '详情加载失败,请稍后重试'))
     }
   }
 
@@ -87,7 +89,7 @@ export function MySupplyView() {
     const run =
       confirm.kind === 'remove'
         ? remove.mutateAsync(confirm.id).then(() => toast.success('已删除'))
-        : withdraw.mutateAsync(confirm.id).then(() => toast.success('已撤销'))
+        : withdraw.mutateAsync(confirm.id).then(() => toast.success('已撤回'))
     void run.catch((e) => toast.error(apiErrorMessage(e))).finally(() => setConfirm(null))
   }
 
@@ -98,7 +100,7 @@ export function MySupplyView() {
           我的供需
         </Typography.Title>
         <Button type="primary" onClick={() => void navigate({ to: '/supply/publish' })}>
-          发布第一条
+          {(list.data?.items ?? []).length > 0 ? '发布供需' : '发布第一条'}
         </Button>
       </Flex>
       {list.isPending ? (
@@ -173,7 +175,7 @@ export function MySupplyView() {
                     color="orange"
                     onClick={() => setConfirm({ kind: 'withdraw', id: s.id, title: s.title })}
                   >
-                    撤销
+                    撤回
                   </Button>
                 )}
                 {actions.canRemove && (
@@ -204,11 +206,11 @@ export function MySupplyView() {
       {confirm && (
         <ConfirmDialog
           open
-          title={confirm.kind === 'remove' ? '删除供需' : '撤销供需'}
+          title={confirm.kind === 'remove' ? '删除供需' : '撤回供需'}
           message={
             confirm.kind === 'remove'
               ? `确认删除「${confirm.title}」?删除为物理删除,记录不可恢复。`
-              : `确认撤销「${confirm.title}」?撤销后将退出审核并从公开列表下架,他人不可再查看。`
+              : `确认撤回「${confirm.title}」?撤回后将退出审核并从公开列表下架,他人不可再查看。`
           }
           confirmText={confirm.kind === 'remove' ? '删除' : '确定'}
           confirmColor={confirm.kind === 'remove' ? 'error' : 'warning'}

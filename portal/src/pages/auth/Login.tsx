@@ -22,9 +22,12 @@ import { usePortalAuthActions } from '../../hooks/usePortalAuthActions'
 export function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  // redirect 经 /login 路由的 validateSearch(loginSearchSchema)类型化解析:
-  // 缺失为 undefined(地址栏裸路径),脏值回落 ''由 safeRedirect 白名单拒绝
-  const { redirect } = useSearch({ from: '/login' })
+  // redirect/reason 经 /login 路由的 validateSearch(loginSearchSchema)类型化解析:
+  // redirect 缺失为 undefined(地址栏裸路径),脏值回落 ''由 safeRedirect 白名单拒绝;
+  // reason 仅认 sessionRedirect 401 跳转附带的 'expired',脏值已剥成 undefined
+  const { redirect, reason } = useSearch({ from: '/login' })
+  // 会话失效回跳横幅(#5):顶部警示,登录成功/路由变化自然消失,无需清理逻辑
+  const expired = reason === 'expired'
   // 注册页跳转携带的 state(P9):注册已提交的回执提示;读后不清,登录成功 replace 跳走后自然不残留
   const registered = (location.state as { registered?: boolean } | null)?.registered === true
   const { login } = usePortalAuthActions()
@@ -103,7 +106,7 @@ export function LoginPage() {
             marginTop: 0,
           }}
         >
-          综合运营服务平台
+          农业数字化综合运营服务平台
         </Typography.Title>
       </div>
       <Card
@@ -111,7 +114,7 @@ export function LoginPage() {
         styles={{ body: { padding: 32 } }}
       >
         <Typography.Title level={4} style={{ textAlign: 'center', marginTop: 0 }}>
-          锡山区综合运营服务平台
+          锡山区农业数字化综合运营服务平台
         </Typography.Title>
         <div style={{ textAlign: 'center', marginBottom: 20 }}>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -120,6 +123,7 @@ export function LoginPage() {
         </div>
         <form noValidate onSubmit={onSubmit}>
           <Flex vertical gap={16}>
+            {expired && <Alert type="warning" title="登录已过期,请重新登录" />}
             {registered && <Alert type="success" title="注册已提交,等待管理员审核通过后即可登录" />}
             <div>
               <div style={{ marginBottom: 4 }}>

@@ -624,6 +624,6 @@ describe('portalApi 错误口径', () => {
     expect(err).toBeInstanceOf(ApiError)
     expect((err as ApiError).status).toBe(401)
     expect((err as ApiError).message).toBe('未登录')
-    expect(assign).toHaveBeenCalledWith(`/login?redirect=${encodeURIComponent('/')}`)
+    expect(assign).toHaveBeenCalledWith(`/login?redirect=${encodeURIComponent('/')}&reason=expired`)
   })
 })

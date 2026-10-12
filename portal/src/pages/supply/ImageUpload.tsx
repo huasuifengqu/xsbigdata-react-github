@@ -71,7 +71,7 @@ export function ImageUpload({
         </label>
       </Flex>
       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-        最多 6 张,jpg/png/webp,单张 ≤5MB
+        最多 6 张,支持 jpg/jpeg/png/webp,单张不能超过 5MB
       </Typography.Text>
     </Flex>
   )

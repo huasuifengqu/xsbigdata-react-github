@@ -1,6 +1,7 @@
+import { formatDate } from '@shared/utils/format'
 import { Alert, Button, Flex, Modal, Typography } from 'antd'
 
-import { SUPPLY_CATEGORY_LABELS, SUPPLY_STATUS_META, type MySupplyDetail } from '../../api/portal'
+import { SUPPLY_CATEGORY_LABELS, supplyStatusLabel, type MySupplyDetail } from '../../api/portal'
 
 /** 详情字段行内件(label 定宽 + 值 pre-line 直出)。 */
 function DetailRow({ label, value }: { label: string; value: string }) {
@@ -44,11 +45,8 @@ export function MySupplyDetailModal({
           <DetailRow label="描述" value={detail.content} />
           <DetailRow label="联系人" value={detail.contactName ?? '—'} />
           <DetailRow label="联系电话" value={detail.contactPhone} />
-          <DetailRow
-            label="状态"
-            value={SUPPLY_STATUS_META[detail.status]?.label ?? detail.status}
-          />
-          <DetailRow label="发布时间" value={detail.createTime.slice(0, 19).replace('T', ' ')} />
+          <DetailRow label="状态" value={supplyStatusLabel(detail.status)} />
+          <DetailRow label="提交时间" value={formatDate(detail.createTime)} />
         </Flex>
       )}
     </Modal>

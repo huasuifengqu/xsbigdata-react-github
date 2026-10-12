@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { clearXsrfCookie, envelopeOk, stubFetch } from '../../test/http-stub'
@@ -88,9 +88,9 @@ describe('首页(HomePage)', () => {
     stubHomeRoutes()
     renderPage(<HomePage />)
 
-    // 资讯栏数据到位后再断言政策栏占位(数据未到时两栏都短暂显示占位文案)
+    // 资讯栏数据到位后再断言政策栏占位(取数期两栏显示「加载中…」,空态由 findBy 轮询兜住时序)
     expect(await screen.findByText('资讯文章标题')).toBeTruthy()
-    expect(screen.getByText('暂无内容')).toBeTruthy()
+    expect(await screen.findByText('暂无内容')).toBeTruthy()
   })
 
   it('申报中心页签切换:公示(全部)档取 scope=all 数据', async () => {
@@ -122,7 +122,7 @@ describe('首页(HomePage)', () => {
     renderPage(<HomePage />)
 
     expect(await screen.findByText('资讯动态')).toBeTruthy()
-    expect(screen.getAllByText('暂无内容')).toHaveLength(2)
+    await waitFor(() => expect(screen.getAllByText('暂无内容')).toHaveLength(2))
     expect(screen.queryByText('注册用户')).toBeNull()
     expect(screen.queryByText('项目公示标题')).toBeNull()
   })

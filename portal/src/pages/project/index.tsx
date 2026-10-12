@@ -349,7 +349,7 @@ export function ApplyFormView({ id }: { id: string }) {
               />
             </div>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              pdf/doc/docx,单个 ≤10MB,最多 6 个
+              支持 pdf/doc/docx,单个不能超过 10MB,最多 6 个
             </Typography.Text>
             {attachments.map((url) => (
               <Flex key={url} align="center" gap={8}>

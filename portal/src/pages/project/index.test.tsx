@@ -315,7 +315,7 @@ describe('我的申报与验收(MyProjectView)', () => {
     renderPage(<MyProjectView />)
 
     expect(await screen.findByText('待审申报标题')).toBeTruthy()
-    expect(screen.getByText('审核中')).toBeTruthy()
+    expect(screen.getByText('待审核')).toBeTruthy()
     expect(screen.getByText('验收:通过 · 验收意见:同意通过')).toBeTruthy()
 
     const pendingRow = screen.getByText('待审申报标题').closest('.ant-card') as HTMLElement

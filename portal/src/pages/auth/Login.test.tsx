@@ -47,10 +47,18 @@ function stubLoginRoutes(loginRespond?: () => Response) {
 }
 
 /** 登录页路由壳(renderWithRouter 即席树):/supply 探针承接 redirect 回跳落点。 */
-function renderLogin(opts?: { redirect?: string; state?: { registered?: boolean } }) {
+function renderLogin(opts?: {
+  redirect?: string
+  reason?: string
+  state?: { registered?: boolean }
+}) {
+  const params = new URLSearchParams()
+  if (opts?.redirect) params.set('redirect', opts.redirect)
+  if (opts?.reason) params.set('reason', opts.reason)
+  const query = params.toString()
   return renderWithRouter(<LoginPage />, {
     path: '/login',
-    route: `/login${opts?.redirect ? `?redirect=${opts.redirect}` : ''}`,
+    route: `/login${query ? `?${query}` : ''}`,
     state: opts?.state,
     extra: [{ path: '/supply', element: <div>供需页探针</div> }],
   })
@@ -144,5 +152,20 @@ describe('登录页(LoginPage)', () => {
     await renderLogin({ state: { registered: true } })
 
     expect(await screen.findByText('注册已提交,等待管理员审核通过后即可登录')).toBeTruthy()
+  })
+
+  it('reason=expired 回跳:顶部出现"登录已过期"警示横幅', async () => {
+    stubLoginRoutes()
+    await renderLogin({ reason: 'expired' })
+
+    expect(await screen.findByText('登录已过期,请重新登录')).toBeTruthy()
+  })
+
+  it('无 reason 时不出横幅', async () => {
+    stubLoginRoutes()
+    await renderLogin()
+
+    await screen.findByText('人机验证')
+    expect(screen.queryByText('登录已过期,请重新登录')).toBeNull()
   })
 })

@@ -52,7 +52,9 @@ describe('门户 http 实例', () => {
 
     expect(err).toBeInstanceOf(ApiError)
     expect((err as ApiError).status).toBe(401)
-    expect(assign).toHaveBeenCalledWith(`/login?redirect=${encodeURIComponent('/supply/7?tab=1')}`)
+    expect(assign).toHaveBeenCalledWith(
+      `/login?redirect=${encodeURIComponent('/supply/7?tab=1')}&reason=expired`,
+    )
   })
 
   it('登录页自身 401 不再跳转(豁免前缀防循环)', async () => {
@@ -70,7 +72,7 @@ describe('门户 http 实例', () => {
     const err = await http.get('/api/portal/probe').catch((e: unknown) => e)
 
     expect((err as ApiError).status).toBe(403)
-    expect((err as ApiError).message).toBe('无权限访问,请联系管理员或使用有相应权限的账号')
+    expect((err as ApiError).message).toBe('无权限访问该内容,如有疑问请联系管理员')
     expect(assign).not.toHaveBeenCalled()
   })
 })

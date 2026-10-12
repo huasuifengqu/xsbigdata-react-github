@@ -118,7 +118,7 @@ export function PortalLayout() {
           >
             <div style={{ width: 4, height: 22, background: '#2e7d32', borderRadius: 4 }} />
             <Typography.Text strong style={{ fontSize: 16 }}>
-              锡山区综合运营服务平台
+              锡山区农业数字化综合运营服务平台
             </Typography.Text>
           </Link>
           <nav style={{ flex: 1, display: 'flex', gap: 4, minWidth: 0 }}>
