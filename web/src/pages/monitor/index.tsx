@@ -368,7 +368,7 @@ function StreamPlayer({ url }: { url: string | null }) {
             fontSize: 16,
           }}
         >
-          浏览器拦截了自动播放,点击播放
+          已阻止自动播放,点击播放视频
         </button>
       )}
     </div>

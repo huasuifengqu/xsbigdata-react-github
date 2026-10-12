@@ -271,7 +271,10 @@ describe('CrudListPage 空态/错误态与权限臂', () => {
   })
 
   it('列表加载失败:整卡降级为错误 Alert', async () => {
-    const api = makeApi({ list: vi.fn(async () => Promise.reject(new Error('服务不可用'))) })
+    // ApiError 透传服务端中文;非 ApiError 会落"列表加载失败"兜底(见 apiErrorMessage 口径)
+    const api = makeApi({
+      list: vi.fn(async () => Promise.reject(new ApiError(500, '服务不可用'))),
+    })
     renderCrud(api)
     expect(await screen.findByText('服务不可用')).toBeTruthy()
     expect(screen.queryByText('泵A')).toBeNull()

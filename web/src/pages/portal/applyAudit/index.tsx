@@ -26,10 +26,10 @@ const STATUS_META: Record<
   string,
   { label: string; color: 'warning' | 'success' | 'error' | 'default' }
 > = {
-  Pending: { label: '审核中', color: 'warning' },
+  Pending: { label: '待审核', color: 'warning' },
   Approved: { label: '已通过', color: 'success' },
   Withdrawn: { label: '已撤回', color: 'default' },
-  Rejected: { label: '已驳回', color: 'error' },
+  Rejected: { label: '未通过', color: 'error' },
 }
 
 const fields = [{ name: 'keyword', label: '关键词', control: 'text' }] as const
@@ -97,9 +97,9 @@ export function PortalApplyAuditPage() {
             name: 'status',
             label: '状态',
             options: [
-              { value: 'Pending', label: '审核中' },
+              { value: 'Pending', label: '待审核' },
               { value: 'Approved', label: '已通过' },
-              { value: 'Rejected', label: '已驳回' },
+              { value: 'Rejected', label: '未通过' },
               { value: 'Withdrawn', label: '已撤回' },
             ],
           },
@@ -144,7 +144,7 @@ export function PortalApplyAuditPage() {
         <ReviewDialog
           title="项目申报审核"
           subject={reviewRow.title}
-          rejectLabel="驳回"
+          rejectLabel="拒绝"
           initialApprove={reviewRow.status !== 'Rejected'}
           saving={review.isPending}
           error={review.error}
@@ -191,7 +191,7 @@ function ApplyDetailDialog({
         <DetailRow label="申报项目" value={row.publicityTitle} />
         <DetailRow label="申报说明" value={row.digest ?? '—'} />
         <DetailRow label="状态" value={STATUS_META[row.status]?.label ?? row.status} />
-        <DetailRow label="驳回原因" value={row.rejectReason ?? '—'} />
+        <DetailRow label="拒绝原因" value={row.rejectReason ?? '—'} />
         <div>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             附件

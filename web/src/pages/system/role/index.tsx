@@ -215,10 +215,16 @@ export function RoleListPage() {
         <ConfirmDialog
           open
           title="删除确认"
-          message={`确认删除角色 ${deleteRow.name}?`}
+          message={`确认删除角色「${deleteRow.name}」?`}
           busy={removeRole.isPending}
-          onClose={() => setDeleteRow(null)}
-          onConfirm={() => void removeRole.mutateAsync(deleteRow.id)}
+          error={removeRole.isError ? apiErrorMessage(removeRole.error) : null}
+          onClose={() => {
+            // 失败残留的错误态随弹窗关闭复位,避免下次打开串显上一条的旧错误
+            removeRole.reset()
+            setDeleteRow(null)
+          }}
+          // mutate(非 mutateAsync):失败交由错误态驱动弹窗内 Alert,不产生逃逸 rejection
+          onConfirm={() => removeRole.mutate(deleteRow.id)}
         />
       )}
 

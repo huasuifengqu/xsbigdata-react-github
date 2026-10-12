@@ -196,7 +196,7 @@ export function TwoFactorDialog({ open, onClose }: { open: boolean; onClose: () 
         <Flex vertical gap={12}>
           <Alert
             type="error"
-            title="两步验证状态装载失败"
+            title="两步验证状态加载失败"
             description={apiErrorMessage(statusQuery.error, '请稍后重试')}
           />
           <Button onClick={() => void statusQuery.refetch()}>重试</Button>

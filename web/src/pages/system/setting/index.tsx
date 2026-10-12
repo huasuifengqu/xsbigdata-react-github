@@ -130,7 +130,7 @@ export function SettingPage() {
 }
 
 /**
- * 卡片 1:外部服务地址(空值 = 删除配置;测试连通 = 先保存再探测)。
+ * 卡片 1:外部服务地址(空值 = 删除配置;测试连接 = 先保存再探测)。
  * 外件拉配置,数据就绪挂表单内件——内件 useState 初始值即回显,无 echo effect。
  */
 function ExternalServiceCard() {
@@ -182,12 +182,16 @@ function ExternalForm({ config }: { config: Partial<ExternalSettings> }) {
   })
 
   const probe = useMutation({
-    mutationFn: async (service: string) => {
-      const result = await adminApi.settings.external.probe(service)
-      if (!result?.reachable) throw new Error('目标服务不可达')
+    // 可达性结论直接落 notice:throw 会被 apiErrorMessage 折算成兜底文案,"目标服务不可达"永远不显示
+    mutationFn: (service: string) => adminApi.settings.external.probe(service),
+    onSuccess: (result) => {
+      if (!result?.reachable) {
+        setNotice({ severity: 'error', text: '目标服务不可达' })
+        return
+      }
+      setNotice({ severity: 'success', text: '连接正常' })
     },
-    onSuccess: () => setNotice({ severity: 'success', text: '连通正常' }),
-    onError: (e) => setNotice({ severity: 'error', text: apiErrorMessage(e, '连通失败') }),
+    onError: (e) => setNotice({ severity: 'error', text: apiErrorMessage(e, '连接失败') }),
   })
 
   const testConnect = async (key: keyof ExternalSettings) => {
@@ -222,7 +226,7 @@ function ExternalForm({ config }: { config: Partial<ExternalSettings> }) {
               disabled={save.isPending || probe.isPending}
               onClick={() => void testConnect(item.key)}
             >
-              测试连通
+              测试连接
             </Button>
           </Can>
         </Flex>

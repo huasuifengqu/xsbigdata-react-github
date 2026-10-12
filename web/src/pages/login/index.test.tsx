@@ -117,7 +117,23 @@ describe('LoginPage 渐进人机验证', () => {
 
     // 首次失败那一次之外不再发新请求,且就地给出同款文案
     expect(mocks.login).toHaveBeenCalledTimes(1)
-    await waitFor(() => expect(screen.getByText('请完成人机验证后再登录')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('请完成人机验证')).toBeTruthy())
+  })
+
+  it('reason=expired 回跳:顶部出现"登录已过期"警示横幅', async () => {
+    mocks.login.mockResolvedValueOnce({ kind: 'done' })
+    await renderWithRouter(<LoginPage />, { path: '/login', route: '/login?reason=expired' })
+
+    expect(await screen.findByText('登录已过期,请重新登录')).toBeTruthy()
+    // 横幅是 warning 语义(会话失效中性提示),不打断登录表单
+    expect(screen.getByText('用户名')).toBeTruthy()
+  })
+
+  it('无 reason 时不出横幅', async () => {
+    mocks.login.mockResolvedValueOnce({ kind: 'done' })
+    await renderPage()
+
+    expect(screen.queryByText('登录已过期,请重新登录')).toBeNull()
   })
 })
 

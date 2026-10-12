@@ -4,6 +4,7 @@ import { AutoScroll } from '@/components/AutoScroll'
 import { Can } from '@/components/Can'
 import { yieldBarOption } from '@/lib/industryCharts'
 import { toast } from '@/stores/toast'
+import { apiErrorMessage } from '@shared/api/http'
 import { screenKeys } from '@shared/api/queries'
 import { formatDateTime } from '@shared/utils/format'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -233,7 +234,7 @@ function ControlDevicesCard({
     onSuccess: () => {
       toast.success('控制命令已提交')
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : '下发失败'),
+    onError: (e) => toast.error(apiErrorMessage(e, '下发失败')),
   })
   return (
     <Panel title="设备远程控制">

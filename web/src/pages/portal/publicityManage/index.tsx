@@ -38,8 +38,9 @@ export function PortalPublicityPage() {
 
   const toggle = useMutation({
     mutationFn: (id: number) => portalAdminApi.publicities.toggle(id),
-    // 成功文案由服务端 message 返回;此处仅刷新
+    // 返回体无服务端 message(null),成功文案按动作二选一(toggleRow 在确认时尚未被清)
     onSuccess: () => {
+      toast.success(toggleRow?.active ? '申报期已结束' : '申报期已恢复')
       setToggleRow(null)
       void queryClient.invalidateQueries({ queryKey: portalAdminKeys.publicities() })
     },
@@ -203,7 +204,7 @@ function PublicityEditDialog({
       return portalAdminApi.publicities.create(body)
     },
     onSuccess: () => {
-      toast.success(row ? '已保存' : '公示已发布')
+      toast.success(row ? '保存成功' : '公示已发布')
       onClose()
     },
   })
@@ -280,7 +281,10 @@ function PublicityForm({
       onSubmit={(e) => {
         e.preventDefault()
         // 空标题/空正文在提交口守卫拦截(Modal footer 按钮读不到内件表单态)
-        if (!form.title || !form.content) return
+        if (!form.title || !form.content) {
+          toast.warning('请填写标题和正文')
+          return
+        }
         onSubmit(form)
       }}
     >

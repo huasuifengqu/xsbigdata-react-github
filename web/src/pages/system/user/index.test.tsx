@@ -139,7 +139,7 @@ describe('用户管理页:列表与编辑', () => {
     await waitFor(() => expect(screen.getByText('操作员一号')).toBeTruthy())
 
     await userEvent.click(screen.getByRole('button', { name: /删\s*除/ }))
-    expect(await screen.findByText('确认删除用户 op01?')).toBeTruthy()
+    expect(await screen.findByText('确认删除用户「op01」?')).toBeTruthy()
     await userEvent.click(
       within(screen.getByRole('dialog')).getByRole('button', { name: /删\s*除/ }),
     )
@@ -159,7 +159,7 @@ describe('用户管理页:列表与编辑', () => {
     expect(await screen.findByText('操作失败,请重试')).toBeTruthy()
     // 弹窗保持打开:确认文案仍在,确认按钮恢复可用可重试
     const dlg = screen.getByRole('dialog')
-    expect(within(dlg).getByText('确认删除用户 op01?')).toBeTruthy()
+    expect(within(dlg).getByText('确认删除用户「op01」?')).toBeTruthy()
     expect(
       (within(dlg).getByRole('button', { name: /删\s*除/ }) as HTMLButtonElement).disabled,
     ).toBe(false)

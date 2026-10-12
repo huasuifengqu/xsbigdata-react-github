@@ -12,7 +12,7 @@ import { AlertEventPage } from './index'
 muteUnhandledRejection()
 
 /**
- * 告警记录页直测:未读行标读状态机、全部已读/手动评估确认与载荷、
+ * 告警记录页直测:未读行标记已读状态机、全部已读/手动评估确认与载荷、
  * SignalR 推送按当前筛选命中的防抖重拉(网络面判定)、权限显隐与错误 toast。
  */
 
@@ -101,33 +101,33 @@ beforeEach(() => {
   mocks.startAlertHub.mockResolvedValue(undefined)
 })
 
-describe('告警记录页:列表与标读', () => {
-  it('未读行出现标读入口且已读行没有;告警类型与阈值列按文案呈现', async () => {
+describe('告警记录页:列表与标记已读', () => {
+  it('未读行出现标记已读入口且已读行没有;告警类型与阈值列按文案呈现', async () => {
     renderPage(<AlertEventPage />, { permissions: ['alertEvent:evaluate'] })
 
     await waitFor(() => expect(screen.getByText('水温计-01')).toBeTruthy())
     expect(screen.getByText('超上限')).toBeTruthy()
     expect(screen.getByText('35 (阈值 30)')).toBeTruthy()
-    expect(screen.getByRole('button', { name: /标\s*读/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /标\s*记\s*已\s*读/ })).toBeTruthy()
     const readRow = screen.getByText('水温计-01').closest('tr')!.parentElement!
-    expect(within(readRow).getAllByRole('button', { name: /标\s*读/ }).length).toBe(1)
+    expect(within(readRow).getAllByRole('button', { name: /标\s*记\s*已\s*读/ }).length).toBe(1)
   })
 
-  it('标读:按行 id 提交并提示已标读', async () => {
+  it('标记已读:按行 id 提交并提示已读', async () => {
     renderPage(<AlertEventPage />, { permissions: ['alertEvent:evaluate'] })
     await waitFor(() => expect(screen.getByText('水温计-01')).toBeTruthy())
 
-    await userEvent.click(screen.getByRole('button', { name: /标\s*读/ }))
+    await userEvent.click(screen.getByRole('button', { name: /标\s*记\s*已\s*读/ }))
     await waitFor(() => expect(mocks.markRead).toHaveBeenCalledWith([31]))
-    await waitFor(() => expect(mocks.success).toHaveBeenCalledWith('已标读'))
+    await waitFor(() => expect(mocks.success).toHaveBeenCalledWith('已读'))
   })
 
-  it('标读失败:错误 toast 提示(不裸抛 Error.message)', async () => {
+  it('标记已读失败:错误 toast 提示(不裸抛 Error.message)', async () => {
     mocks.markRead.mockRejectedValueOnce(new Error('boom'))
     renderPage(<AlertEventPage />, { permissions: ['alertEvent:evaluate'] })
     await waitFor(() => expect(screen.getByText('水温计-01')).toBeTruthy())
 
-    await userEvent.click(screen.getByRole('button', { name: /标\s*读/ }))
+    await userEvent.click(screen.getByRole('button', { name: /标\s*记\s*已\s*读/ }))
     await waitFor(() => expect(mocks.error).toHaveBeenCalledWith('操作失败,请重试'))
   })
 })
@@ -143,7 +143,7 @@ describe('告警记录页:全部已读与手动评估', () => {
       within(screen.getByRole('dialog')).getByRole('button', { name: /确\s*定/ }),
     )
     await waitFor(() => expect(mocks.markAllRead).toHaveBeenCalled())
-    await waitFor(() => expect(mocks.success).toHaveBeenCalledWith('已标读 3 条'))
+    await waitFor(() => expect(mocks.success).toHaveBeenCalledWith('已读 3 条'))
   })
 
   it('手动评估:确认后提交,成功文案携带新增条数', async () => {

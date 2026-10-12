@@ -1,6 +1,7 @@
 import { AUDIT_EVENT_TYPES, adminApi, type AuditRow } from '@/api/admin'
 import { PagedTable } from '@/components/PagedTable'
 import { SearchOutlined } from '@ant-design/icons'
+import { apiErrorMessage } from '@shared/api/http'
 import { auditLogKeys } from '@shared/api/queries'
 import { usePagedQuery } from '@shared/hooks/usePagedQuery'
 import { formatDateTime } from '@shared/utils/format'
@@ -113,13 +114,9 @@ export function AuditListPage() {
       </Flex>
 
       {list.isError ? (
-        // L-t3:instanceof 收窄取代 as Error 断言(与 CrudListPage 加载错误臂同口径)
-        <Alert
-          type="error"
-          title={
-            list.error instanceof Error && list.error.message ? list.error.message : '加载失败'
-          }
-        />
+        // 加载错误臂文案统一经 apiErrorMessage 收口(与 CrudListPage 加载错误臂同口径):
+        // ApiError 透传服务端中文,其余异常落兜底,不直出 error.message 防技术细节泄漏
+        <Alert type="error" title={apiErrorMessage(list.error, '审计日志加载失败')} />
       ) : (
         <PagedTable<AuditRow>
           rows={list.rows}

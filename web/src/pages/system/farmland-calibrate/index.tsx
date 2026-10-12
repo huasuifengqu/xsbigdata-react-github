@@ -58,11 +58,7 @@ export function FarmlandCalibratePage() {
         if (alive) setMapReady(true)
       })
       .catch((e: unknown) => {
-        if (alive)
-          setNotice({
-            severity: 'error',
-            text: e instanceof Error ? e.message : '地图数据加载失败',
-          })
+        if (alive) setNotice({ severity: 'error', text: apiErrorMessage(e, '地图数据加载失败') })
       })
     return () => {
       alive = false

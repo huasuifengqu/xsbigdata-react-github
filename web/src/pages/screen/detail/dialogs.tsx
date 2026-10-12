@@ -104,7 +104,7 @@ export function CameraDialog({ point, onClose }: { point: MapPoint; onClose: () 
                   fontSize: 15,
                 }}
               >
-                浏览器拦截了自动播放,点击播放
+                已阻止自动播放,点击播放视频
               </button>
             )}
           </div>
@@ -137,6 +137,8 @@ export function ValveDialog({
       toast.success('控制命令已提交')
       void queryClient.invalidateQueries({ queryKey: screenKeys.valve(deviceId) })
     },
+    // 对齐 monitor 页同场景:失败在弹窗内呈现错误条 + toast 双反馈
+    onError: (e) => toast.error(apiErrorMessage(e, '指令下发失败')),
   })
   const state: ValveStateInfo | undefined = valve.data ?? undefined
   const canControl = useHasControl()
@@ -210,6 +212,21 @@ export function ValveDialog({
             {apiErrorMessage(valve.error, '阀门状态查询失败')}
           </div>
         )}
+        {cmd.isError && (
+          // 深色错误提示条(指令下发失败,与上方查询失败条同款式)
+          <div
+            style={{
+              marginBottom: 8,
+              padding: '6px 16px',
+              borderRadius: 4,
+              fontSize: 13,
+              backgroundColor: 'rgba(232,104,74,0.15)',
+              color: '#e8684a',
+            }}
+          >
+            {apiErrorMessage(cmd.error, '指令下发失败')}
+          </div>
+        )}
         <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
           {(
             [
@@ -222,7 +239,8 @@ export function ValveDialog({
               key={order}
               type="button"
               disabled={btnDisabled}
-              onClick={() => void cmd.mutateAsync(order)}
+              // mutate(非 mutateAsync):失败交由 onError 的 toast 与弹窗内错误条,不产生逃逸 rejection
+              onClick={() => cmd.mutate(order)}
               style={{
                 ...smallBtnStyle(
                   !!state && order !== 'AC-STOP' && state.onOff === onState,

@@ -257,14 +257,9 @@ export function CrudListPage<R extends { id: number }>({
       )}
 
       {list.isError ? (
-        // L-t3:instanceof 收窄取代 as Error 断言(三处加载错误臂同口径);ApiError 亦
-        // 继承 Error,服务端文案照常透出,无 message 的异常落兜底
-        <Alert
-          type="error"
-          title={
-            list.error instanceof Error && list.error.message ? list.error.message : '加载失败'
-          }
-        />
+        // 加载错误臂文案统一经 apiErrorMessage 收口(三处加载错误臂同口径):
+        // ApiError 透传服务端中文,其余异常落兜底,不直出 error.message 防技术细节泄漏
+        <Alert type="error" title={apiErrorMessage(list.error, '列表加载失败')} />
       ) : (
         <Card size="small">
           <AppTable<R>

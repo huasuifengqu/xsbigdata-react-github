@@ -95,9 +95,13 @@ function TwoFactorStep({
  * 成功后回跳 redirect 或首个可见菜单页。 */
 export function LoginPage() {
   const navigate = useNavigate()
-  // redirect 经 /login 路由的 validateSearch(loginSearchSchema)类型化解析:
-  // 缺失为 undefined(地址栏裸路径),脏值回落 ''由 safeRedirect 白名单拒绝
-  const { redirect } = useSearch({ from: '/login' })
+  // redirect/reason 经 /login 路由的 validateSearch(loginSearchSchema)类型化解析:
+  // redirect 缺失为 undefined(地址栏裸路径),脏值回落 ''由 safeRedirect 白名单拒绝;
+  // reason 仅认 sessionRedirect 401 跳转附带的 'expired',脏值已剥成 undefined
+  const { redirect, reason } = useSearch({ from: '/login' })
+  // 会话失效回跳横幅(#5):顶部警示,首次成功登录/路由变化自然消失,无需清理逻辑
+  const expiredBanner =
+    reason === 'expired' ? <Alert type="warning" title="登录已过期,请重新登录" /> : null
   const { login, twoFactorVerify } = useAuthActions()
   const navItems = useAuthStore((s) => s.navItems)
   const [error, setError] = useState<string | null>(null)
@@ -151,7 +155,7 @@ export function LoginPage() {
     setError(null)
     // 渐进要求的验证未完成时前端先拦(免一次必败请求);真达阈值时后端同文案兜底
     if (altchaRequired && !altchaPayload) {
-      setError('请完成人机验证后再登录')
+      setError('请完成人机验证')
       return
     }
     try {
@@ -205,7 +209,7 @@ export function LoginPage() {
   if (setupRequired) return null
   if (twoFactorTicket)
     return (
-      <LoginShell screens={screens}>
+      <LoginShell screens={screens} banner={expiredBanner}>
         <TwoFactorStep
           busy={verifyBusy}
           error={error}
@@ -216,7 +220,7 @@ export function LoginPage() {
     )
 
   return (
-    <LoginShell screens={screens}>
+    <LoginShell screens={screens} banner={expiredBanner}>
       <form onSubmit={onSubmit} noValidate>
         <Flex vertical gap={16}>
           <div>
@@ -286,12 +290,15 @@ export function LoginPage() {
   )
 }
 
-/** 登录卡片外壳(背景/品牌区/标题在两态间共用):密码步与二步态只替换卡内表单区。 */
+/** 登录卡片外壳(背景/品牌区/标题在两态间共用):密码步与二步态只替换卡内表单区;
+ * banner 为可选顶部提示位(会话失效横幅等),两态共用同位。 */
 function LoginShell({
   screens,
+  banner,
   children,
 }: {
   screens: Record<string, boolean | undefined>
+  banner?: ReactNode
   children: ReactNode
 }) {
   return (
@@ -352,6 +359,7 @@ function LoginShell({
         <Typography.Paragraph type="secondary" style={{ textAlign: 'center', marginBottom: 24 }}>
           综合运营服务管理平台 · 管理端
         </Typography.Paragraph>
+        {banner}
         {children}
       </Card>
     </div>

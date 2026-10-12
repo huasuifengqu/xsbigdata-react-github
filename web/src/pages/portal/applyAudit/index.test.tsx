@@ -9,7 +9,7 @@ import { PortalApplyAuditPage } from './index'
 /**
  * 项目申报审核页(CrudListPage 配置驱动消费页)冒烟:
  * 默认命中待审核、申报人回退展示、详情弹窗附件链接防伪协议过滤、
- * 审核通过与驳回(驳回必填原因)两态载荷。
+ * 审核通过与拒绝(拒绝必填原因)两态载荷。
  */
 
 const mocks = vi.hoisted(() => ({
@@ -59,7 +59,7 @@ beforeEach(() => {
 })
 
 describe('项目申报审核页', () => {
-  it('默认按"审核中"取数,状态列呈现审核中标签', async () => {
+  it('默认按"待审核"取数,状态列呈现待审核标签', async () => {
     renderPage(<PortalApplyAuditPage />, { permissions: ['portalApply:audit'] })
 
     await waitFor(() => expect(screen.getByText('滴灌改造申报')).toBeTruthy())
@@ -67,9 +67,9 @@ describe('项目申报审核页', () => {
       expect.objectContaining({ status: 'Pending' }),
       expect.anything(),
     )
-    // 状态列的"审核中"标签(筛选项回显的同名值不参与此判据)
+    // 状态列的"待审核"标签(筛选项回显的同名值不参与此判据)
     const table = screen.getByRole('table')
-    expect(within(table).getByText('审核中')).toBeTruthy()
+    expect(within(table).getByText('待审核')).toBeTruthy()
   })
 
   it('申报人列:客户名优先,无客户名回退登录名', async () => {
@@ -119,16 +119,16 @@ describe('项目申报审核页', () => {
     expect(mocks.success).toHaveBeenCalledWith('已审核')
   })
 
-  it('驳回:不填原因被就地拦截,填原因后提交带 approve=false', async () => {
+  it('拒绝:不填原因被就地拦截,填原因后提交带 approve=false', async () => {
     renderPage(<PortalApplyAuditPage />, { permissions: ['portalApply:audit'] })
     await waitFor(() => expect(screen.getByText('滴灌改造申报')).toBeTruthy())
 
     await userEvent.click(screen.getByRole('button', { name: /审\s*核/ }))
     await screen.findByText('项目申报审核')
 
-    await userEvent.click(screen.getByText('驳回'))
+    await userEvent.click(screen.getByText('拒绝'))
     await userEvent.click(screen.getByRole('button', { name: /提\s*交/ }))
-    expect(await screen.findByText('驳回必须填写原因')).toBeTruthy()
+    expect(await screen.findByText('拒绝必须填写原因')).toBeTruthy()
     expect(mocks.review).not.toHaveBeenCalled()
 
     const dialog = screen.getByRole('dialog')

@@ -50,7 +50,7 @@ const ALERT_TYPES: Record<string, { label: string; color: 'error' | 'warning' | 
   Fault: { label: '故障', color: 'info' },
 }
 
-/** 告警记录:多维筛选 + 标读/全部已读/手动评估 + SignalR 推送(命中当前筛选则 500ms 防抖重拉)。 */
+/** 告警记录:多维筛选 + 标记已读/全部已读/手动评估 + SignalR 推送(命中当前筛选则 500ms 防抖重拉)。 */
 export function AlertEventPage() {
   const queryClient = useQueryClient()
   const list = usePagedQuery<AlertEventRow, AlertFilters>({
@@ -75,7 +75,7 @@ export function AlertEventPage() {
   const markRead = useMutation({
     mutationFn: (id: number) => devicesApi.alerts.markRead([id]),
     onSuccess: () => {
-      toast.success('已标读')
+      toast.success('已读')
       invalidate()
     },
     // 行内操作无弹窗承接,失败以 toast 反馈(与 evaluate 错误臂同范式)
@@ -84,7 +84,7 @@ export function AlertEventPage() {
   const markAll = useMutation({
     mutationFn: () => devicesApi.alerts.markAllRead(),
     onSuccess: (affected) => {
-      toast.success(`已标读 ${affected ?? 0} 条`)
+      toast.success(`已读 ${affected ?? 0} 条`)
       setMarkAllDlg(false)
       invalidate()
     },
@@ -194,7 +194,7 @@ export function AlertEventPage() {
             // mutate(非 mutateAsync):失败交由 onError 的 toast,不产生逃逸 rejection
             onClick={() => markRead.mutate(row.id)}
           >
-            标读
+            标记已读
           </Button>
         ) : null,
     },

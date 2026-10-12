@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -86,12 +86,12 @@ describe('系统设置页:外部服务地址', () => {
     expect(await screen.findByDisplayValue('http://10.0.0.9:9930')).toBeTruthy()
   })
 
-  it('空地址点测试连通:就地警示且不发任何请求', async () => {
+  it('空地址点测试连接:就地警示且不发任何请求', async () => {
     renderPage(<SettingPage />, { permissions: ['systemSetting:manage'] })
     await screen.findByDisplayValue('http://10.0.0.9:9930')
 
     // "虫情监测平台"地址为空
-    const probeButtons = screen.getAllByRole('button', { name: /测\s*试\s*连\s*通/ })
+    const probeButtons = screen.getAllByRole('button', { name: /测\s*试\s*连\s*接/ })
     await userEvent.click(probeButtons[1]!)
 
     expect(await screen.findByText('请先填写地址并保存')).toBeTruthy()
@@ -99,27 +99,27 @@ describe('系统设置页:外部服务地址', () => {
     expect(mocks.externalProbe).not.toHaveBeenCalled()
   })
 
-  it('测试连通:先保存再探测,探测通过呈现连通正常', async () => {
+  it('测试连接:先保存再探测,探测通过呈现连接正常', async () => {
     renderPage(<SettingPage />, { permissions: ['systemSetting:manage'] })
     await screen.findByDisplayValue('http://10.0.0.9:9930')
 
-    await userEvent.click(screen.getAllByRole('button', { name: /测\s*试\s*连\s*通/ })[0]!)
+    await userEvent.click(screen.getAllByRole('button', { name: /测\s*试\s*连\s*接/ })[0]!)
 
     await waitFor(() => expect(mocks.externalProbe).toHaveBeenCalledWith('bi9930'))
-    await waitFor(() => expect(screen.getByText('连通正常')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('连接正常')).toBeTruthy())
     expect(mocks.externalSave).toHaveBeenCalledWith(
       expect.objectContaining({ bi9930: 'http://10.0.0.9:9930' }),
     )
   })
 
-  it('探测不可达:呈现探测失败文案', async () => {
+  it('探测不可达:直接呈现"目标服务不可达"文案', async () => {
     mocks.externalProbe.mockResolvedValue({ reachable: false })
     renderPage(<SettingPage />, { permissions: ['systemSetting:manage'] })
     await screen.findByDisplayValue('http://10.0.0.9:9930')
 
-    await userEvent.click(screen.getAllByRole('button', { name: /测\s*试\s*连\s*通/ })[0]!)
-    // 普通 Error(非 ApiError)统一折算为兜底文案
-    expect(await screen.findByText('连通失败')).toBeTruthy()
+    await userEvent.click(screen.getAllByRole('button', { name: /测\s*试\s*连\s*接/ })[0]!)
+    // 可达性结论不再走 throw(会被 apiErrorMessage 折算成兜底),直接落 notice 展示
+    expect(await screen.findByText('目标服务不可达')).toBeTruthy()
     expect(mocks.externalProbe).toHaveBeenCalledWith('bi9930')
   })
 
@@ -176,7 +176,11 @@ describe('系统设置页:无人农机平台卡', () => {
     renderPage(<SettingPage />, { permissions: ['systemSetting:manage'] })
     await screen.findByText('无人农机平台')
 
-    await userEvent.click(await screen.findByRole('button', { name: /测\s*试\s*连\s*接/ }))
+    // 口径统一后外部服务地址卡的同名按钮也在页面上,须按卡片收窄查询范围
+    const machineryCard = screen.getByText('无人农机平台').closest('.ant-card') as HTMLElement
+    await userEvent.click(
+      await within(machineryCard).findByRole('button', { name: /测\s*试\s*连\s*接/ }),
+    )
     expect(await screen.findByText('连接正常,已成功获取无人农机平台会话')).toBeTruthy()
     expect(mocks.machineryViewUrl).toHaveBeenCalled()
   })

@@ -181,6 +181,6 @@ describe('项目公示管理页:发布与编辑', () => {
       41,
       expect.objectContaining({ title: '2026 春耕申报(修订)', content: '第一段\n\n\n第二段' }),
     )
-    expect(mocks.success).toHaveBeenCalledWith('已保存')
+    expect(mocks.success).toHaveBeenCalledWith('保存成功')
   })
 })

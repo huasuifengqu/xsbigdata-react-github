@@ -1,3 +1,4 @@
+import { ApiError } from '@shared/api/http'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
@@ -36,17 +37,31 @@ describe('PagedTable', () => {
     expect(screen.getByText('共 12 条')).toBeTruthy()
   })
 
-  it('showError + error → 整体降级为错误 Alert', () => {
+  it('showError + ApiError → 整体降级为错误 Alert(透传服务端文案)', () => {
     render(
       <PagedTable<Row>
         {...base}
         rows={[]}
         columns={COLUMNS}
-        error={{ message: '加载失败,请稍后重试' }}
+        error={new ApiError(500, '加载失败,请稍后重试')}
         showError
       />,
     )
     expect(screen.getByText('加载失败,请稍后重试')).toBeTruthy()
+    expect(screen.queryByText('甲传感')).toBeNull()
+  })
+
+  it('showError + 非 ApiError → 落兜底文案', () => {
+    render(
+      <PagedTable<Row>
+        {...base}
+        rows={[]}
+        columns={COLUMNS}
+        error={{ message: 'boom' }}
+        showError
+      />,
+    )
+    expect(screen.getByText('加载失败')).toBeTruthy()
     expect(screen.queryByText('甲传感')).toBeNull()
   })
 

@@ -178,7 +178,7 @@ describe('角色管理页:新增与删除', () => {
 
     const normalRow = screen.getByText('操作员').closest('tr') as HTMLElement
     await userEvent.click(within(normalRow).getByRole('button', { name: /删\s*除/ }))
-    expect(await screen.findByText('确认删除角色 操作员?')).toBeTruthy()
+    expect(await screen.findByText('确认删除角色「操作员」?')).toBeTruthy()
     await userEvent.click(
       within(screen.getByRole('dialog')).getByRole('button', { name: /删\s*除/ }),
     )

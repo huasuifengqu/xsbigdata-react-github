@@ -174,7 +174,10 @@ function AcceptanceForm({
           setApplyError(true)
           return
         }
-        if (!digest.trim()) return
+        if (!digest.trim()) {
+          toast.warning('请填写验收说明')
+          return
+        }
         onSubmit({ applyId, digest, passed })
       }}
     >

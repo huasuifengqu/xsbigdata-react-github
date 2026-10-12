@@ -1,3 +1,4 @@
+import { apiErrorMessage } from '@shared/api/http'
 import { Alert, Card } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import type { Key, ReactElement } from 'react'
@@ -10,8 +11,9 @@ type PagedTableBase<R extends object> = {
   total: number
   /** 页码变化(业务页码 1 基;antd pagination 同为 1 基,无需换算)。 */
   onPageChange: (page: number, pageSize: number) => void
-  /** 错误对象:传入且非空时整体降级为 Alert(调用方经条件分支控制)。 */
-  error?: { message: string } | null
+  /** 错误对象:传入且非空时整体降级为 Alert;文案经 apiErrorMessage 收口
+   * (ApiError 透传服务端中文,其余异常落兜底),不直出 error.message。 */
+  error?: unknown
   showError?: boolean
   initialPageSize?: number | undefined
   /** 横向滚动总宽(fixed 列必配;透传 antd Table scroll)。 */
@@ -50,7 +52,7 @@ export function PagedTable<R extends object>({
   ...rest
 }: PagedTableBase<R> & { rowKey?: string | ((r: R) => Key) }): ReactElement {
   if (showError && error) {
-    return <Alert type="error" title={error.message || '加载失败'} />
+    return <Alert type="error" title={apiErrorMessage(error, '加载失败')} />
   }
   // R 是泛型:这里无法静态证明 props 满足 AppTable 的哪个重载,行键契约已由本组件
   // 对外的重载把守,向内转发时收窄为单一签名

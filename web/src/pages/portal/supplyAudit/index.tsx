@@ -64,8 +64,8 @@ export function PortalSupplyAuditPage() {
       key: 'status',
       width: 90,
       render: (_, row) => {
-        // 状态徽标文案/色板单点在 @shared/domain/portal(R5-3 双端同源;'info' 折返
-        // default 与本页原本地映射同渲染,Withdrawn 观感零变化)
+        // 状态徽标文案/色板单点在 @shared/domain/portal(R5-3 双端同源,状态词随字典
+        // 统一为「待审核/未通过/已撤回」口径;'info' 折返 default 与本页原渲染一致)
         const meta = SUPPLY_STATUS_META[row.status]
         return (
           <Tag color={meta && meta.color !== 'info' ? meta.color : 'default'}>
@@ -96,7 +96,7 @@ export function PortalSupplyAuditPage() {
               { value: 'PendingReview', label: '待审核' },
               { value: 'Published', label: '已发布' },
               { value: 'Rejected', label: '未通过' },
-              { value: 'Withdrawn', label: '已撤销' },
+              { value: 'Withdrawn', label: '已撤回' },
             ],
           },
         ]}

@@ -5,6 +5,7 @@ import { AppTable } from '@/components/AppTable'
 import { Can } from '@/components/Can'
 import { EntityFormDialog, type FormValues } from '@/components/EntityFormDialog'
 import { PasswordPolicyHint } from '@/components/PasswordPolicyHint'
+import { toast } from '@/stores/toast'
 import { PlusOutlined, SearchOutlined } from '@ant-design/icons'
 import { valibotResolver } from '@hookform/resolvers/valibot'
 import { apiErrorMessage } from '@shared/api/http'
@@ -90,6 +91,7 @@ export function UserListPage() {
       }
     },
     onSuccess: () => {
+      toast.success('保存成功')
       setEditDlg(null)
       invalidate()
     },
@@ -101,6 +103,7 @@ export function UserListPage() {
   const removeUser = useMutation({
     mutationFn: (id: number) => adminApi.users.remove(id),
     onSuccess: () => {
+      toast.success('删除成功')
       setDeleteRow(null)
       invalidate()
     },
@@ -109,7 +112,10 @@ export function UserListPage() {
   const resetPwd = useMutation({
     mutationFn: ({ id, password }: { id: number; password: string }) =>
       adminApi.users.resetPassword(id, password),
-    onSuccess: () => setResetPwdRow(null),
+    onSuccess: () => {
+      toast.success('密码已重置')
+      setResetPwdRow(null)
+    },
   })
 
   const columns: ColumnsType<UserRow> = [
@@ -222,13 +228,9 @@ export function UserListPage() {
       </Flex>
 
       {list.isError ? (
-        // L-t3:instanceof 收窄取代 as Error 断言(与 CrudListPage 加载错误臂同口径)
-        <Alert
-          type="error"
-          title={
-            list.error instanceof Error && list.error.message ? list.error.message : '加载失败'
-          }
-        />
+        // 加载错误臂文案统一经 apiErrorMessage 收口(与 CrudListPage 加载错误臂同口径):
+        // ApiError 透传服务端中文,其余异常落兜底,不直出 error.message 防技术细节泄漏
+        <Alert type="error" title={apiErrorMessage(list.error, '用户清单加载失败')} />
       ) : (
         <Card size="small">
           <AppTable<UserRow>
@@ -286,7 +288,7 @@ export function UserListPage() {
         <ConfirmDialog
           open
           title="删除确认"
-          message={`确认删除用户 ${deleteRow.username}?`}
+          message={`确认删除用户「${deleteRow.username}」?`}
           busy={removeUser.isPending}
           error={removeUser.isError ? apiErrorMessage(removeUser.error) : null}
           onClose={() => {
@@ -452,6 +454,7 @@ function RolesForm({
   const save = useMutation({
     mutationFn: () => adminApi.users.assignRoles(user.id, selected),
     onSuccess: () => {
+      toast.success('保存成功')
       onClose()
       // 分配结果落在用户行的角色标签上,失效用户域缓存让列表即时回拉
       void queryClient.invalidateQueries({ queryKey: userKeys.all })
@@ -496,7 +499,7 @@ function AssignBasesDialog({ user, onClose }: { user: UserRow; onClose: () => vo
           不关联任何基地将无法看到业务数据;变更后该用户刷新页面即生效。
         </Typography.Text>
         {bases.isError || current.isError ? (
-          <Alert type="error" title="数据加载失败" />
+          <Alert type="error" title="基地清单加载失败" />
         ) : ready ? (
           <BasesForm
             key={current.data?.join(',')}
@@ -529,6 +532,7 @@ function BasesForm({
   const save = useMutation({
     mutationFn: () => adminApi.users.assignBases(user.id, selected),
     onSuccess: () => {
+      toast.success('保存成功')
       onClose()
       // 归属结果落在用户行的基地标签上,失效用户域缓存让列表即时回拉
       void queryClient.invalidateQueries({ queryKey: userKeys.all })
