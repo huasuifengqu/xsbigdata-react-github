@@ -136,13 +136,11 @@ describe('错误双口径', () => {
       '数据库约束冲突',
     ],
     ['业务失败取 message', 409, { title: null, message: '设备编号已存在' }, '设备编号已存在'],
-    [
-      '无服务端文案 403 给权限口径',
-      403,
-      undefined,
-      '无权限访问,请联系管理员或使用有相应权限的账号',
-    ],
-    ['无服务端文案其他状态给状态码口径', 503, undefined, '请求失败(503)'],
+    ['无服务端文案 403 给权限口径', 403, undefined, '无权限访问该内容,如有疑问请联系管理员'],
+    ['无服务端文案 5xx 归服务不可用档', 503, undefined, '服务暂时不可用,请稍后重试'],
+    ['无服务端文案 404 给内容不存在档', 404, undefined, '请求的内容不存在'],
+    ['无服务端文案 429 给限流档', 429, undefined, '请求过于频繁,请稍后重试'],
+    ['无服务端文案其余 4xx 保留状态码口径', 409, undefined, '请求失败(409)'],
   ])('%s', async (_name, status, body, expected) => {
     fetchMock.mockResolvedValueOnce(jsonResponse(status, body))
     const err = await http.get('/api/x').catch((e: unknown) => e)

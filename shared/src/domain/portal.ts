@@ -32,7 +32,7 @@ export const SUPPLY_STATUS_META: Record<
   PendingReview: { label: '待审核', color: 'warning' },
   Published: { label: '已发布', color: 'success' },
   Rejected: { label: '未通过', color: 'error' },
-  Withdrawn: { label: '已撤销', color: 'info' },
+  Withdrawn: { label: '已撤回', color: 'info' },
 }
 
 /** 申报状态徽标映射(文案 + 语义色)。 */
@@ -40,8 +40,8 @@ export const APPLY_STATUS_META: Record<
   PortalProjectItemStatus,
   { label: string; color: PortalMetaColor }
 > = {
-  Pending: { label: '审核中', color: 'warning' },
+  Pending: { label: '待审核', color: 'warning' },
   Approved: { label: '已通过', color: 'success' },
   Withdrawn: { label: '已撤回', color: 'info' },
-  Rejected: { label: '已驳回', color: 'error' },
+  Rejected: { label: '未通过', color: 'error' },
 }

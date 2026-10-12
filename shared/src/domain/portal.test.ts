@@ -34,7 +34,7 @@ describe('SUPPLY_STATUS_META', () => {
     expect(SUPPLY_STATUS_META.PendingReview).toEqual({ label: '待审核', color: 'warning' })
     expect(SUPPLY_STATUS_META.Published).toEqual({ label: '已发布', color: 'success' })
     expect(SUPPLY_STATUS_META.Rejected).toEqual({ label: '未通过', color: 'error' })
-    expect(SUPPLY_STATUS_META.Withdrawn).toEqual({ label: '已撤销', color: 'info' })
+    expect(SUPPLY_STATUS_META.Withdrawn).toEqual({ label: '已撤回', color: 'info' })
   })
 })
 
@@ -44,9 +44,9 @@ describe('APPLY_STATUS_META', () => {
   })
 
   it('关键档位文案与语义色钉死', () => {
-    expect(APPLY_STATUS_META.Pending).toEqual({ label: '审核中', color: 'warning' })
+    expect(APPLY_STATUS_META.Pending).toEqual({ label: '待审核', color: 'warning' })
     expect(APPLY_STATUS_META.Approved).toEqual({ label: '已通过', color: 'success' })
     expect(APPLY_STATUS_META.Withdrawn).toEqual({ label: '已撤回', color: 'info' })
-    expect(APPLY_STATUS_META.Rejected).toEqual({ label: '已驳回', color: 'error' })
+    expect(APPLY_STATUS_META.Rejected).toEqual({ label: '未通过', color: 'error' })
   })
 })

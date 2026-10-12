@@ -201,13 +201,22 @@ async function transport(
   const status = res.status
   // R7-2 轻量 403 分支:403 是"这类资源你能不能碰"的权限判定,不再是泛化状态码文案——
   // GET 403 由页面错误态就地呈现,写 403 由调用方 toast,表单输入不丢
+  // 无服务端文案时的状态码分档口径:5xx 是服务端故障,一律"服务暂时不可用"不透状态码;
+  // 404 内容不存在;429 限流提示稍后再试;403 权限口径(中性措辞,双端通用);
+  // 其余 4xx(409 冲突等)语义因端点而异,保留"请求失败(状态码)"原文供排查
   const message: string =
     server ??
     (status === 403
-      ? '无权限访问,请联系管理员或使用有相应权限的账号'
+      ? '无权限访问该内容,如有疑问请联系管理员'
       : status === 0
         ? '网络异常,请检查网络连接后重试'
-        : `请求失败(${status})`)
+        : status >= 500
+          ? '服务暂时不可用,请稍后重试'
+          : status === 404
+            ? '请求的内容不存在'
+            : status === 429
+              ? '请求过于频繁,请稍后重试'
+              : `请求失败(${status})`)
   if (status === 401) options.onSessionExpired()
   throw new ApiError(status, message, serverCode)
 }

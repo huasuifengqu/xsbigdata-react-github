@@ -39,11 +39,11 @@ describe('redirectToLogin', () => {
     return () => vi.unstubAllGlobals()
   })
 
-  it('整页跳 /login 并带编码后的回跳地址', () => {
+  it('整页跳 /login 并带编码后的回跳地址与会话失效原因标记', () => {
     redirectToLogin({ currentPath: '/nyzy/system/user', search: '?tab=1', exemptPrefixes: [] })
     expect(assign).toHaveBeenCalledOnce()
     expect(assign).toHaveBeenCalledWith(
-      `/login?redirect=${encodeURIComponent('/nyzy/system/user?tab=1')}`,
+      `/login?redirect=${encodeURIComponent('/nyzy/system/user?tab=1')}&reason=expired`,
     )
   })
 
@@ -53,8 +53,10 @@ describe('redirectToLogin', () => {
     expect(assign).not.toHaveBeenCalled()
   })
 
-  it('无 search 时不拼接问号', () => {
+  it('无 search 时只拼 redirect 与 reason 两个参数', () => {
     redirectToLogin({ currentPath: '/workbench', exemptPrefixes: [] })
-    expect(assign).toHaveBeenCalledWith(`/login?redirect=${encodeURIComponent('/workbench')}`)
+    expect(assign).toHaveBeenCalledWith(
+      `/login?redirect=${encodeURIComponent('/workbench')}&reason=expired`,
+    )
   })
 })

@@ -37,7 +37,15 @@ export class ErrorBoundary extends Component<Props, State> {
             gap: 16,
           }}
         >
-          <Alert type="error" title={`页面发生异常:${this.state.error.message || '未知错误'}`} />
+          {/* 生产固定中性文案,不透异常细节(信息泄露面收敛);DEV 保留 detail 便于定位 */}
+          <Alert
+            type="error"
+            title={
+              import.meta.env.DEV
+                ? `页面发生异常:${this.state.error.message || '未知错误'}`
+                : '页面出现异常,请刷新重试'
+            }
+          />
           <Button onClick={() => window.location.reload()}>刷新页面</Button>
         </div>
       )

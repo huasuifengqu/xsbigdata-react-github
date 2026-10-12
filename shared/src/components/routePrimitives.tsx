@@ -50,8 +50,12 @@ export function RouteError({ error }: { error?: unknown }) {
           <Spin size="large" />
           <span>系统已更新,正在刷新页面…</span>
         </>
-      ) : (
+      ) : import.meta.env.DEV ? (
+        // 非 chunk 错误生产固定中性文案,不透 error.message(可能含堆栈/URL 细节);
+        // DEV 保留 detail 便于定位
         <>页面加载失败:{message}</>
+      ) : (
+        <>页面加载失败,请刷新重试</>
       )}
     </div>
   )
