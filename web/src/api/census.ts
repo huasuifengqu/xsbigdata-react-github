@@ -50,11 +50,16 @@ export const censusApi = {
       },
       signal?: AbortSignal,
     ) => {
-      let url = `/api/census/entities?page=${q.page}&pageSize=${q.pageSize}&keyword=${encodeURIComponent(q.keyword ?? '')}`
-      if (q.geographyId) url += `&geographyId=${q.geographyId}`
-      if (q.industry) url += `&industry=${encodeURIComponent(q.industry)}`
+      // §2.7 审查修复:查询串 URLSearchParams 收口,geographyId/industry 维持"有值才传"守卫式原语义
+      const sp = new URLSearchParams({
+        page: String(q.page),
+        pageSize: String(q.pageSize),
+        keyword: q.keyword ?? '',
+      })
+      if (q.geographyId) sp.set('geographyId', String(q.geographyId))
+      if (q.industry) sp.set('industry', q.industry)
       return withGuard(
-        http.get<never, PagedResult<EntityRow>>(url, withSignal(signal)),
+        http.get<never, PagedResult<EntityRow>>(`/api/census/entities?${sp}`, withSignal(signal)),
         'census',
         '/api/census/entities',
         'PagedResultOfCensusEntityRow',
@@ -82,17 +87,21 @@ export const censusApi = {
     remove: (id: number) => http.delete<never, null>(`/api/census/variety-surveys/${id}`),
   },
   plants: {
-    list: (q: { page: number; pageSize: number; keyword?: string }, signal?: AbortSignal) =>
-      withGuard(
-        http.get<never, PagedResult<PlantRow>>(
-          `/api/census/plants?page=${q.page}&pageSize=${q.pageSize}&keyword=${encodeURIComponent(q.keyword ?? '')}`,
-          withSignal(signal),
-        ),
+    list: (q: { page: number; pageSize: number; keyword?: string }, signal?: AbortSignal) => {
+      // §2.7 审查修复:同 entities 口径,keyword 维持"始终出现(可为空)"原语义
+      const sp = new URLSearchParams({
+        page: String(q.page),
+        pageSize: String(q.pageSize),
+        keyword: q.keyword ?? '',
+      })
+      return withGuard(
+        http.get<never, PagedResult<PlantRow>>(`/api/census/plants?${sp}`, withSignal(signal)),
         'census',
         '/api/census/plants',
         'PagedResultOfPlantItemRow',
         (g) => g.isCensusPlantsData,
-      ),
+      )
+    },
     // 豁免直通:生成侧无此 schema(后端 /items 端点 ProducesEnvelope<object> 匿名形状),无可核守卫
     items: (signal?: AbortSignal) =>
       http.get<never, { id: number; name: string; categoryId: number | null }[] | null>(

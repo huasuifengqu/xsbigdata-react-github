@@ -8,10 +8,8 @@ import { registerXishanMap } from '@/lib/xishanMap'
 
 import { screenKeys } from '@shared/api/queries'
 
-import { keyActivator } from '@shared/utils/a11y'
-
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 
@@ -101,7 +99,6 @@ function HoverImg({
     <button
       type="button"
       onClick={onClick}
-      onKeyDown={keyActivator(onClick)}
       style={{
         padding: 0,
         border: 'none',
@@ -229,24 +226,21 @@ export function IndustryScreen() {
           }}
         >
           {Object.entries(INDUSTRY_META).map(([code, name]) => (
-            <div
+            // 路由入口用 Link(渲染原生 <a href>):中键/新标签打开/复制链接/焦点环免费,
+            // 键盘激活由原生锚点承载,无需 role/tabIndex/手写键盘激活
+            <Link
               key={code}
-              role="button"
-              tabIndex={0}
+              to="/screen/industry/$type"
+              params={{ type: code }}
+              title={`${name}产业详情`}
               style={{
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
                 gap: 4,
                 cursor: 'pointer',
+                textDecoration: 'none',
               }}
-              title={`${name}产业详情`}
-              onClick={() =>
-                void navigate({ to: '/screen/industry/$type', params: { type: code } })
-              }
-              onKeyDown={keyActivator(() => {
-                void navigate({ to: '/screen/industry/$type', params: { type: code } })
-              })}
             >
               <HoverImg
                 src={INDUSTRY_ICON_SRC[code] ?? ''}
@@ -256,7 +250,7 @@ export function IndustryScreen() {
               <div style={{ fontSize: 'clamp(14px, 1.6vh, 24px)', color: 'rgba(209,250,229,0.9)' }}>
                 {name}
               </div>
-            </div>
+            </Link>
           ))}
         </div>
       </div>

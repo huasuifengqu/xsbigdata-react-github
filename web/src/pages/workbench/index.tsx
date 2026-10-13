@@ -18,7 +18,7 @@ import { baseKeys, plotKeys, wbKeys } from '@shared/api/queries'
 
 import { useQuery } from '@tanstack/react-query'
 
-import { Card, Flex, Grid, Select, Typography, theme } from 'antd'
+import { Card, Flex, Select, Typography, theme } from 'antd'
 
 import { useMemo, useState } from 'react'
 
@@ -30,22 +30,13 @@ import type { ReactNode } from 'react'
  */
 
 export function WorkbenchPage() {
-  // lg 断点三栏(33%/27%/40%),以下纵向堆叠(原 Stack 响应式 direction 等价改写)
-  const screens = Grid.useBreakpoint()
-  const wide = !!screens.lg
   return (
     <Flex vertical gap={12}>
       <MetricCards />
-      <div
-        style={{
-          display: 'flex',
-          flexDirection: wide ? 'row' : 'column',
-          gap: 12,
-          alignItems: 'stretch',
-        }}
-      >
+      {/* 三栏容器:横排/纵堆由 responsive-columns 类按 lg 断点(≥992px)翻转;各栏宽落 workbench-col 类 */}
+      <div className="responsive-columns" style={{ display: 'flex', gap: 12, alignItems: 'stretch' }}>
         {/* 左栏:产业三图 */}
-        <Flex vertical gap={12} style={{ width: wide ? '33%' : '100%', minWidth: 0 }}>
+        <Flex vertical gap={12} className="workbench-col workbench-col--charts">
           <ChartCard title="产业产值排行(万)">
             <OutputRankChart />
           </ChartCard>
@@ -58,7 +49,7 @@ export function WorkbenchPage() {
         </Flex>
 
         {/* 中栏:园区介绍/视频 */}
-        <Flex vertical gap={12} style={{ width: wide ? '27%' : '100%', minWidth: 0 }}>
+        <Flex vertical gap={12} className="workbench-col workbench-col--intro">
           <Card size="small" style={{ flexGrow: 1 }} styles={{ body: { padding: 16 } }}>
             <Typography.Text strong style={{ display: 'block', marginBottom: 4 }}>
               园区介绍
@@ -86,7 +77,7 @@ export function WorkbenchPage() {
         </Flex>
 
         {/* 右栏:实时读数 + 报警月统计 */}
-        <Flex vertical gap={12} style={{ width: wide ? '40%' : '100%', minWidth: 0 }}>
+        <Flex vertical gap={12} className="workbench-col workbench-col--live">
           <Card size="small" styles={{ body: { padding: 16 } }}>
             <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>
               实时监控读数

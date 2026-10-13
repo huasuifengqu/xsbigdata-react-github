@@ -4,7 +4,7 @@ import { etlKeys } from '@shared/api/queries'
 import { usePagedQuery } from '@shared/hooks/usePagedQuery'
 import { formatDateTime } from '@shared/utils/format'
 import { useQuery } from '@tanstack/react-query'
-import { Card, Flex, Input, Select, Table, Tag, Tooltip, Typography } from 'antd'
+import { Card, Flex, Input, Select, Table, Tag, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 
 const RUN_STATUS: Record<string, { label: string; color: 'processing' | 'success' | 'error' }> = {
@@ -102,21 +102,11 @@ export function SyncStatusPage() {
                     </Typography.Text>
                   </div>
                 )}
+                {/* Typography ellipsis 自带单行截断与原生 title 兜底,不再手写溢出三件套 */}
                 {s.lastError && (
-                  <Tooltip title={s.lastError}>
-                    <div
-                      style={{
-                        maxWidth: 290,
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      <Typography.Text type="danger" style={{ fontSize: 12 }}>
-                        {s.lastError}
-                      </Typography.Text>
-                    </div>
-                  </Tooltip>
+                  <Typography.Text type="danger" ellipsis style={{ fontSize: 12, maxWidth: 290 }}>
+                    {s.lastError}
+                  </Typography.Text>
                 )}
               </Card>
             )
@@ -169,20 +159,7 @@ function RunsTable() {
       dataIndex: 'jobKey',
       key: 'jobKey',
       width: 140,
-      render: (_, row) => (
-        <Tooltip title={row.jobKey}>
-          <span
-            style={{
-              display: 'block',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {row.jobKey}
-          </span>
-        </Tooltip>
-      ),
+      ellipsis: true,
     },
     {
       title: '状态',
@@ -241,15 +218,13 @@ function RunsTable() {
       dataIndex: 'error',
       key: 'error',
       width: 160,
+      // 列级 ellipsis 截断;render 元素的 string children 会被 rc-table 提取为原生 title 兜底
+      ellipsis: true,
       render: (_, row) =>
         row.error ? (
-          <Tooltip title={row.error}>
-            <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              <Typography.Text type="danger" style={{ fontSize: 12 }}>
-                {row.error}
-              </Typography.Text>
-            </div>
-          </Tooltip>
+          <Typography.Text type="danger" style={{ fontSize: 12 }}>
+            {row.error}
+          </Typography.Text>
         ) : null,
     },
   ]

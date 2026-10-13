@@ -4,40 +4,39 @@
 // 改这里即改制度,别再考虑在别处开第二份。
 // 用法:npm run check:boundaries;规则语义见各段注释。
 import { readdir, readFile } from 'node:fs/promises'
-import { join, dirname, resolve } from 'node:path'
+import { join, dirname, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const SRC_DIRS = ['shared/src', 'web/src', 'portal/src']
 
-async function walk(dir, out = []) {
+// 目录遍历:fs.readdir 的 recursive 选项(Node 20+)替代手写递归 walk,
+// 返回的 entry 自带 parentPath(完整父目录路径),拼上 name 即文件全路径
+const files = []
+for (const dir of SRC_DIRS) {
   let entries
   try {
-    entries = await readdir(dir, { withFileTypes: true })
+    entries = await readdir(join(ROOT, dir), { withFileTypes: true, recursive: true })
   } catch {
-    return out
+    continue
   }
   for (const entry of entries) {
-    const p = join(dir, entry.name)
-    if (entry.isDirectory()) await walk(p, out)
-    else if (/\.(ts|tsx)$/.test(entry.name)) out.push(p)
+    if (entry.isFile() && /\.(ts|tsx)$/.test(entry.name))
+      files.push(join(entry.parentPath, entry.name))
   }
-  return out
 }
-
-const files = []
-for (const dir of SRC_DIRS) await walk(join(ROOT, dir), files)
+// 收尾统一排序:违规清单的呈现顺序不随平台 readdir 实现漂移(输出是确定性清单)
+files.sort()
 const sources = new Map()
 for (const f of files) sources.set(f, await readFile(f, 'utf8'))
 
-const failures = []
-const push = (file, line, message) =>
-  failures.push(`${file.replace(ROOT + '\\', '').replace(ROOT + '/', '')}:${line}  ${message}`)
-
-/** 仓库内相对路径(正斜杠),与 push() 的展示口径一致 */
+/** 仓库内相对路径:path.relative 兜平台分隔符差异,统一正斜杠展示口径 */
 function relOf(f) {
-  return f.slice(ROOT.length + 1).replace(/\\/g, '/')
+  return relative(ROOT, f).replaceAll('\\', '/')
 }
+
+const failures = []
+const push = (file, line, message) => failures.push(`${relOf(file)}:${line}  ${message}`)
 
 /** 行级逃逸口:`boundaries-exempt: <理由>` 标记的行豁免本守卫——用于「形似但非违规」的合法场景;
  * 每个逃逸口必须带理由,审阅时一眼可查 */

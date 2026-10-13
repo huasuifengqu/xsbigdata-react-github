@@ -145,12 +145,25 @@ export function MySupplyView() {
                     <Typography.Text style={{ fontSize: 16 }}>{s.title}</Typography.Text>
                   </Link>
                 ) : (
-                  <Typography.Text
-                    style={{ flex: 1, minWidth: 0, fontSize: 16, cursor: 'pointer' }}
+                  // 非公开态标题也是详情入口:原生 button 承载(可聚焦、Enter/Space 激活),
+                  // 弱化样式贴近原 Typography.Text 观感,删掉"仅靠鼠标"的手写点击
+                  <button
+                    type="button"
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      padding: 0,
+                      border: 'none',
+                      background: 'none',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      font: 'inherit',
+                      color: 'inherit',
+                    }}
                     onClick={() => void openDetail(s.id)}
                   >
-                    {s.title}
-                  </Typography.Text>
+                    <Typography.Text style={{ fontSize: 16 }}>{s.title}</Typography.Text>
+                  </button>
                 )}
                 <TooltipedStatus status={s.status} reason={s.rejectReason} />
                 <Typography.Text type="secondary" style={{ fontSize: 12, flexShrink: 0 }}>

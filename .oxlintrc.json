@@ -57,7 +57,7 @@
     "no-unused-expressions": "off",
     "jsx-a11y/prefer-tag-over-role": "off",
     // strict 档规则,切换前 recommended 基线未开:hover 预览(onMouseEnter/Leave)挂在大屏 img 上
-    // 属纯视觉通道,点击语义由外层 button+keyActivator 承载(IndustryScreen.HoverImg 实证),先关到零分歧
+    // 属纯视觉通道,点击语义由外层原生锚点承载(IndustryScreen.HoverImg 实证;手写 keyActivator 已随语义元素改造退役),先关到零分歧
     "jsx-a11y/no-noninteractive-element-interactions": "off"
   }
 }

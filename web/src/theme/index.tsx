@@ -8,8 +8,8 @@ import { useThemeStore } from '../stores/theme'
  * 配色基准:农业绿(只覆盖品牌主色,组件形态走 antd 算法):
  * - 亮色主色 #2e7d32(白字对比达标),页面底 #f4f7f3 极浅灰绿;
  * - 暗色主色提亮 #81c784,页面底 #141a16 深灰绿;
- * - 明暗切换走 theme.darkAlgorithm/defaultAlgorithm,与 public/theme-init.js 和
- *   theme store 的 data-theme 属性(键 xs-theme)联动;CSS-in-JS 注入前的样式空窗
+ * - 明暗切换走 theme.darkAlgorithm/defaultAlgorithm,与 theme store 的
+ *   data-theme 属性(键 xs-theme)联动;CSS-in-JS 注入前的样式空窗
  *   由 styles/global.css 按 data-theme 预置 body 底色兜底;
  * - 内层 <AntdApp> 为 message/notification/modal 上下文根:静态方法不消费 React
  *   context(React 19 并发下无法感知主题切换),toast 经

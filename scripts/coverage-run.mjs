@@ -88,15 +88,12 @@ run(process.execPath, sumArgs)
 
 function newestFile(root, name) {
   if (!existsSync(root)) return null
+  // 递归 readdir(Node 20+)替代手写 walk:entry 自带 parentPath,拼上 name 即全路径
   let best = null
-  const walk = (dir) => {
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-      const p = join(dir, e.name)
-      if (e.isDirectory()) walk(p)
-      else if (e.name === name && (best === null || statSync(p).mtimeMs > statSync(best).mtimeMs))
-        best = p
-    }
+  for (const e of readdirSync(root, { withFileTypes: true, recursive: true })) {
+    if (!e.isFile() || e.name !== name) continue
+    const p = join(e.parentPath, e.name)
+    if (best === null || statSync(p).mtimeMs > statSync(best).mtimeMs) best = p
   }
-  walk(root)
   return best
 }

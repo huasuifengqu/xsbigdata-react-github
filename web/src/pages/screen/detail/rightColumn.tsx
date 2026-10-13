@@ -23,6 +23,13 @@ interface EnvRow {
   avg: number | null
 }
 
+// 数值格式化统一走模块级缓存的 Intl.NumberFormat(审查 §3.8 收口散落 toFixed/Math.round):
+// locale 钉 en-US 保证小数点恒为"."与原 toFixed 输出逐字节一致;NaN 双方都输出"NaN",兜底同语义
+/** 固定两位小数(等价原 toFixed(2))。 */
+const FMT_2DP = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+/** 最多两位小数(等价原 Math.round(v*100)/100)。 */
+const FMT_MAX_2DP = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
+
 /**
  * 详情右栏(R3-4 拆解自 IndustryDetailScreen.tsx):粮油支线为环境/水土双表 + 远程控制,
  * 通用支线为实时读数表(行点击选中传感器)+ 品种产量预测 + 远程控制;自取数。
@@ -133,7 +140,9 @@ function ReadingsTable({
                 onClick={() => onSelect({ id: s.id, name: s.name, unit: s.unit })}
               >
                 <td style={tdStyle('#bdeee0')}>{s.name}</td>
-                <td style={tdStyle('#ffd76e')}>{s.latest?.toFixed(2)}</td>
+                <td style={tdStyle('#ffd76e')}>
+                  {s.latest != null ? FMT_2DP.format(s.latest) : null}
+                </td>
                 <td style={tdStyle('#bdeee0')}>{s.unit ?? ''}</td>
                 <td style={tdStyle('#8fd8c6')}>{formatDateTime(s.time)}</td>
               </tr>
@@ -147,7 +156,7 @@ function ReadingsTable({
 }
 
 function EnvTable({ title, rows, loading }: { title: string; rows: EnvRow[]; loading: boolean }) {
-  const num = (v: number | null) => (v != null ? String(Math.round(v * 100) / 100) : '-')
+  const num = (v: number | null) => (v != null ? FMT_MAX_2DP.format(v) : '-')
   return (
     <Panel title={title}>
       <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' }}>

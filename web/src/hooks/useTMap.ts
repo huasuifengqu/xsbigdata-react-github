@@ -23,8 +23,8 @@ export function useTMap(centerBd09: [number, number], zoom = 14) {
   useEffect(() => {
     if (!el) return
     let disposed = false
-    // resize 监听句柄提出来,cleanup 才能移除(否则卸载后仍对已销毁实例调 resize)
-    let onResize: (() => void) | null = null
+    // resize 监听挂 AbortSignal,cleanup 统一 abort 摘除(异步成功路径与卸载免手工配对句柄)
+    const controller = new AbortController()
     void (async () => {
       try {
         const TMap = await loadTMap()
@@ -44,15 +44,14 @@ export function useTMap(centerBd09: [number, number], zoom = 14) {
         }
         mapRef.current = map
         setReady(true)
-        onResize = () => map.resize()
-        window.addEventListener('resize', onResize)
+        window.addEventListener('resize', () => map.resize(), { signal: controller.signal })
       } catch (e) {
         if (!disposed) setError(e instanceof Error ? e.message : '地图加载失败')
       }
     })()
     return () => {
       disposed = true
-      if (onResize) window.removeEventListener('resize', onResize)
+      controller.abort()
       mapRef.current?.destroy()
       mapRef.current = null
     }

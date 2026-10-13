@@ -1,0 +1,23 @@
+/* 大屏浮层弹窗容器(原生 dialog + showModal):
+   dialog 经顶层(top layer)渲染,铺满视口、透明底,内容面板由组件内联样式居中;
+   原遮罩的半透明底迁到 ::backdrop(焦点圈定/Esc 关闭/背景 inert 由浏览器托管)。
+   布局样式挂在 [open] 态:未打开时保持 UA 的 display:none,不参与文档流。 */
+
+.screen-dialog[open] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  overflow: hidden;
+}
+
+.screen-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.72);
+}

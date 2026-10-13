@@ -69,29 +69,36 @@ export function FarmlandCalibratePage() {
   useEffect(() => {
     if (!mapReady) return
     let alive = true
-    const signal = new AbortController().signal
+    // 持有控制器实例,cleanup 时真正 abort 在途请求(alive 标志保留作状态落 DOM 的双保险)
+    const controller = new AbortController()
     void Promise.all([
-      adminApi.industryScreen.farmlandConfig.get(industry, signal),
-      adminApi.industryScreen.mapNodes(industry, signal),
-      adminApi.industryScreen.mapPoints(industry, signal),
-    ]).then(([cfg, nodeList, pointList]) => {
-      if (!alive) return
-      const b = cfg?.bounds
-      if (b && b.length === 4) {
-        setBounds({ swLng: b[0], swLat: b[1], neLng: b[2], neLat: b[3] })
-      }
-      setNodes(nodeList ?? [])
-      setCameras(camerasFromPoints(pointList ?? []))
-      if (cfg?.image) {
-        void probeFarmlandImageSize(cfg.image).then((size) => {
-          if (alive) setImgSize(size)
-        })
-      } else {
-        setImgSize(null)
-      }
-    })
+      adminApi.industryScreen.farmlandConfig.get(industry, controller.signal),
+      adminApi.industryScreen.mapNodes(industry, controller.signal),
+      adminApi.industryScreen.mapPoints(industry, controller.signal),
+    ])
+      .then(([cfg, nodeList, pointList]) => {
+        if (!alive) return
+        const b = cfg?.bounds
+        if (b && b.length === 4) {
+          setBounds({ swLng: b[0], swLat: b[1], neLng: b[2], neLat: b[3] })
+        }
+        setNodes(nodeList ?? [])
+        setCameras(camerasFromPoints(pointList ?? []))
+        if (cfg?.image) {
+          void probeFarmlandImageSize(cfg.image).then((size) => {
+            if (alive) setImgSize(size)
+          })
+        } else {
+          setImgSize(null)
+        }
+      })
+      .catch((e: unknown) => {
+        // cleanup 主动 abort 的取消拒绝就地吸收(StrictMode 双挂载必经),真实错误维持原有可见性
+        if (!controller.signal.aborted) throw e
+      })
     return () => {
       alive = false
+      controller.abort()
     }
   }, [industry, mapReady])
 

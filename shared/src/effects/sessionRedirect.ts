@@ -6,6 +6,8 @@
  * 登录页据此展示"登录已过期,请重新登录"警示横幅(#5 会话失效带提示);主动登出走同一
  * 出口,横幅文案同为"请重新登录"的中性口径,不为登出单开分支(单点不扩散)。
  */
+import { isSameOriginHttpUrl } from '../utils/url'
+
 export function redirectToLogin(opts: {
   currentPath: string
   search?: string
@@ -18,10 +20,12 @@ export function redirectToLogin(opts: {
 }
 
 /** 登录成功回跳地址白名单校验(开放重定向加固,双端单点 R6 复审收编):
- * 仅接受站内绝对路径(以 / 开头且非 //),反斜杠变体(/\evil.com)一并拦截
- * ——部分浏览器会把它归一化为 /。非法返回 null,兜底由调用方定
- * (管理端:首个可见菜单页;门户:首页)。 */
+ * 仅接受站内绝对路径——形态闸先拒非 / 开头形态(含 `\evil.com` 这类解析器只折算成
+ * 站内路径、不产生跨源漂移的变体),归一判定再经 new URL 以当前源为基座比 origin:
+ * 协议相对(//)与 `/\evil.com` 折算出真实目标漂移到他源即拒,判定与浏览器导航
+ * 同一套解析,与 safeAttachmentHref 共用同一 helper(单点收口)。非法返回 null,
+ * 兜底由调用方定(管理端:首个可见菜单页;门户:首页)。 */
 export function safeRedirect(raw: string | null | undefined): string | null {
-  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.includes('\\')) return null
-  return raw
+  if (!raw || !raw.startsWith('/')) return null
+  return isSameOriginHttpUrl(raw, window.location.origin) ? raw : null
 }

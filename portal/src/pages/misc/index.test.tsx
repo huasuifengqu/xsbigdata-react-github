@@ -158,7 +158,7 @@ describe('咨询回复(ExpertMessagesView)', () => {
     const reply = await screen.findByRole('button', { name: /回\s*复/ })
     expect(reply.hasAttribute('disabled')).toBe(true)
 
-    // 选中会话后,会话区只剩答复草稿一个文本域(线程队列项是 div[role=button])
+    // 选中会话后,会话区只剩答复草稿一个文本域(线程队列项是原生 button)
     const draft = screen.getAllByRole('textbox')[0] as HTMLTextAreaElement
     await userEvent.type(draft, '材料齐备后即可提交')
     await userEvent.click(reply)

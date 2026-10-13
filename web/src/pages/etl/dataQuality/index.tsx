@@ -4,14 +4,14 @@ import { PagedTable } from '@/components/PagedTable'
 import { useChart } from '@/hooks/useChart'
 import { dataQualityKeys } from '@shared/api/queries'
 import { usePagedQuery } from '@shared/hooks/usePagedQuery'
-import { keyActivator } from '@shared/utils/a11y'
 import { formatDateTime } from '@shared/utils/format'
 import { useQuery } from '@tanstack/react-query'
-import { Alert, Button, Card, Flex, InputNumber, Tooltip, Typography, theme } from 'antd'
+import { Alert, Button, Card, Flex, InputNumber, Typography, theme } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { useMemo, useState } from 'react'
 
-/** 数据质量:指标卡片点选 + 柱状图 + 明细表(只读;days 与服务端一致钳制 1..90)。 */
+/** 数据质量:指标卡片点选 + 柱状图 + 明细表(只读;days 边界 1..90 由 InputNumber
+ * min/max 接管,越界值另由服务端钳制兜底)。 */
 export function DataQualityPage() {
   const { token } = theme.useToken()
   const [days, setDays] = useState(30)
@@ -50,7 +50,9 @@ export function DataQualityPage() {
           max={90}
           placeholder="统计天数"
           value={daysDraft}
-          onChange={(v) => setDaysDraft(Math.min(90, Math.max(1, Number(v) || 1)))}
+          // 清空(null)兜回默认 1;越界交给 min/max 与 antd 失焦校正,不再手写钳制
+          // (旧 Math.min/max + || 1 会抢改用户输入的 0/空串)
+          onChange={(v) => setDaysDraft(v ?? 1)}
         />
         <Button onClick={() => setDays(daysDraft)}>刷新</Button>
       </Flex>
@@ -63,16 +65,19 @@ export function DataQualityPage() {
             const meta = QUALITY_METRICS[r.metric]
             const active = activeMetric === r.metric
             return (
-              <div
+              // 语义按钮卡片(类负责剥 UA 按钮外观并保留键盘焦点环,见 global.css):
+              // 选中态除边框色外再以 aria-pressed 供读屏感知,键盘可达性由原生 button 承担
+              <button
                 key={r.metric}
-                role="button"
-                tabIndex={0}
+                type="button"
+                className="semantic-card-button"
+                aria-pressed={active}
                 onClick={() => setActiveMetric(r.metric)}
-                onKeyDown={keyActivator(() => setActiveMetric(r.metric))}
                 style={{
                   padding: 12,
                   width: 150,
-                  cursor: 'pointer',
+                  boxSizing: 'border-box',
+                  textAlign: 'left',
                   background: token.colorBgContainer,
                   border: active
                     ? `2px solid ${token.colorPrimary}`
@@ -92,7 +97,7 @@ export function DataQualityPage() {
                 >
                   {r.count}
                 </Typography.Title>
-              </div>
+              </button>
             )
           })}
         </Flex>
@@ -125,20 +130,7 @@ function DetailTable({ metric, days }: { metric: string; days: number }) {
       dataIndex: 'subject',
       key: 'subject',
       width: 160,
-      render: (_, row) => (
-        <Tooltip title={row.subject}>
-          <span
-            style={{
-              display: 'block',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {row.subject}
-          </span>
-        </Tooltip>
-      ),
+      ellipsis: true,
     },
     {
       title: '指标',
@@ -159,21 +151,7 @@ function DetailTable({ metric, days }: { metric: string; days: number }) {
       dataIndex: 'detail',
       key: 'detail',
       width: 240,
-      render: (_, row) =>
-        row.detail ? (
-          <Tooltip title={row.detail}>
-            <span
-              style={{
-                display: 'block',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {row.detail}
-            </span>
-          </Tooltip>
-        ) : null,
+      ellipsis: true,
     },
   ]
 

@@ -167,15 +167,12 @@ function AcceptanceForm({
   return (
     <form
       id="acceptance-form"
-      noValidate
       onSubmit={(e) => {
         e.preventDefault()
+        // 验收说明必填已交原生约束(required);申报单是 antd Select(非原生控件),
+        // 原生约束接管不了,必选校验仍在提交口(applyError 视觉态继续服务该分支)
         if (!applyId) {
           setApplyError(true)
-          return
-        }
-        if (!digest.trim()) {
-          toast.warning('请填写验收说明')
           return
         }
         onSubmit({ applyId, digest, passed })
@@ -222,6 +219,7 @@ function AcceptanceForm({
             maxLength={2000}
             value={digest}
             onChange={(e) => setDigest(e.target.value)}
+            required
             style={{ width: '100%' }}
           />
         </div>

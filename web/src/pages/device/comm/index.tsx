@@ -32,7 +32,7 @@ export function CommPage() {
     { name: 'modelId', label: '型号', control: 'select', required: true, options: modelOptions },
     { name: 'serialNumber', label: '序列号', control: 'text' },
     { name: 'codeAddress', label: '地址码', control: 'text' },
-    { name: 'interval', label: '采集间隔(秒)', control: 'number', precision: 0 },
+    { name: 'interval', label: '采集间隔(秒)', control: 'number', precision: 0, min: 1 },
     { name: 'baseId', label: '所属基地', control: 'select', required: true, options: baseOptions },
     { name: 'sortOrder', label: '排序', control: 'number', precision: 0 },
     { name: 'memo', label: '备注', control: 'textarea' },

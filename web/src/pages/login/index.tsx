@@ -7,7 +7,7 @@ import { AltchaField } from '@shared/components/AltchaField'
 import { safeRedirect } from '@shared/effects/sessionRedirect'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { Alert, Button, Card, Flex, Grid, Input, Typography } from 'antd'
+import { Alert, Button, Card, Flex, Input, Typography } from 'antd'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { authApi } from '../../api/auth'
@@ -72,7 +72,13 @@ function TwoFactorStep({
             aria-label="恢复码"
           />
         ) : (
-          <Input.OTP length={6} value={code} onChange={setCode} aria-label="动态码" />
+          <Input.OTP
+            length={6}
+            value={code}
+            onChange={setCode}
+            autoComplete="one-time-code"
+            aria-label="动态码"
+          />
         )}
         <Button type="primary" htmlType="submit" block loading={busy} disabled={!codeReady}>
           验证并登录
@@ -117,7 +123,6 @@ export function LoginPage() {
   // 与 ALTCHA 三态互斥呈现:二步态下密码表单整体退场
   const [twoFactorTicket, setTwoFactorTicket] = useState<string | null>(null)
   const [verifyBusy, setVerifyBusy] = useState(false)
-  const screens = Grid.useBreakpoint()
 
   // 首次运行探测:bootstrap admin 未设密码时任何登录尝试都无从谈起,转设置页。
   // 探测失败(后端不可达)按无需设置处理,不把后端故障伪装成"需要初始化"
@@ -209,7 +214,7 @@ export function LoginPage() {
   if (setupRequired) return null
   if (twoFactorTicket)
     return (
-      <LoginShell screens={screens} banner={expiredBanner}>
+      <LoginShell banner={expiredBanner}>
         <TwoFactorStep
           busy={verifyBusy}
           error={error}
@@ -220,7 +225,7 @@ export function LoginPage() {
     )
 
   return (
-    <LoginShell screens={screens} banner={expiredBanner}>
+    <LoginShell banner={expiredBanner}>
       <form onSubmit={onSubmit} noValidate>
         <Flex vertical gap={16}>
           <div>
@@ -291,13 +296,12 @@ export function LoginPage() {
 }
 
 /** 登录卡片外壳(背景/品牌区/标题在两态间共用):密码步与二步态只替换卡内表单区;
- * banner 为可选顶部提示位(会话失效横幅等),两态共用同位。 */
+ * banner 为可选顶部提示位(会话失效横幅等),两态共用同位。
+ * 品牌区 md 以下隐藏改由 .login-brand 的 CSS 断点承担(见 global.css),不再走 Grid.useBreakpoint。 */
 function LoginShell({
-  screens,
   banner,
   children,
 }: {
-  screens: Record<string, boolean | undefined>
   banner?: ReactNode
   children: ReactNode
 }) {
@@ -315,8 +319,8 @@ function LoginShell({
         background: 'url(/img/login/BG.avif) center / cover no-repeat',
       }}
     >
-      {/* md 以下隐藏左侧品牌区(原 display 断点等价改写) */}
-      <div style={{ textAlign: 'center', display: screens.md ? 'block' : 'none' }}>
+      {/* md 以下隐藏左侧品牌区(显隐断点由 .login-brand 的 CSS @media 承担) */}
+      <div className="login-brand">
         <img
           src="/img/login/map.avif"
           alt="锡山区地图"

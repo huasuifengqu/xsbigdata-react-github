@@ -8,8 +8,6 @@ import { apiErrorMessage } from '@shared/api/http'
 
 import { portalAdminKeys } from '@shared/api/queries'
 
-import { keyActivator } from '@shared/utils/a11y'
-
 import { formatShortDateTime } from '@shared/utils/format'
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -87,13 +85,17 @@ export function PortalMessagePage() {
               (threads.data ?? []).map((t) => {
                 const displayUnread = active?.userId === t.userId ? 0 : t.unread
                 return (
-                  <div
+                  // 语义按钮条目(类负责剥 UA 按钮外观并保留键盘焦点环,见 global.css):
+                  // 块级布局由 display/width 保持,键盘可达性由原生 button 承担
+                  <button
                     key={t.userId}
-                    role="button"
-                    tabIndex={0}
+                    type="button"
+                    className="semantic-card-button"
                     onClick={() => openThread(t)}
-                    onKeyDown={keyActivator(() => openThread(t))}
                     style={{
+                      display: 'block',
+                      width: '100%',
+                      textAlign: 'left',
                       padding: 8,
                       cursor: 'pointer',
                       border: `1px solid ${token.colorBorderSecondary}`,
@@ -128,7 +130,7 @@ export function PortalMessagePage() {
                     >
                       {t.lastContent}
                     </div>
-                  </div>
+                  </button>
                 )
               })
             )}

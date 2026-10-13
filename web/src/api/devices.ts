@@ -139,9 +139,10 @@ export const devicesApi = {
       (g) => g.isDeviceModelsData,
     ),
     // 豁免直通:生成侧无此 schema(后端 /items 端点 ProducesEnvelope<object> 匿名形状),无可核守卫
+    // §2.7 审查修复:查询串 URLSearchParams 构造(空值仍传空串,原语义不变),category 获得编码
     items: (category?: string, signal?: AbortSignal) =>
       http.get<never, { id: number; name: string }[] | null>(
-        `/api/device-models/items?category=${category ?? ''}`,
+        `/api/device-models/items?${new URLSearchParams({ category: category ?? '' })}`,
         withSignal(signal),
       ),
   },

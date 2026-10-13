@@ -5,7 +5,6 @@ import {
   THEME_KEY,
   applyThemeToDom,
   persistTheme,
-  readThemeFromDom,
   readThemeFromStorage,
 } from './themeStorage'
 
@@ -46,7 +45,7 @@ describe('persistTheme / readThemeFromStorage(读写往返)', () => {
   })
 })
 
-describe('applyThemeToDom / readThemeFromDom(DOM 应用)', () => {
+describe('applyThemeToDom(DOM 应用)', () => {
   it('dark:html 落 data-theme、colorScheme 与底色', () => {
     applyThemeToDom('dark')
     const root = document.documentElement
@@ -62,14 +61,6 @@ describe('applyThemeToDom / readThemeFromDom(DOM 应用)', () => {
     expect(root.hasAttribute('data-theme')).toBe(false)
     expect(root.style.colorScheme).toBe('light')
     expect(root.style.backgroundColor).toBe('')
-  })
-
-  it('readThemeFromDom 读 DOM 属性而非存储(防闪脚本已先落属性)', () => {
-    localStorage.setItem(THEME_KEY, '1')
-    applyThemeToDom('light')
-    expect(readThemeFromDom()).toBe('light')
-    applyThemeToDom('dark')
-    expect(readThemeFromDom()).toBe('dark')
   })
 })
 

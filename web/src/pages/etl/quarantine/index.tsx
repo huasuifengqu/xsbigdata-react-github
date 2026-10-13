@@ -21,7 +21,6 @@ import {
   Select,
   Space,
   Tag,
-  Tooltip,
   Typography,
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
@@ -192,21 +191,7 @@ export function QuarantinePage() {
       dataIndex: 'handleNote',
       key: 'handleNote',
       width: 140,
-      render: (_, row) =>
-        row.handleNote ? (
-          <Tooltip title={row.handleNote}>
-            <span
-              style={{
-                display: 'block',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {row.handleNote}
-            </span>
-          </Tooltip>
-        ) : null,
+      ellipsis: true,
     },
     {
       title: '隔离时间',
@@ -359,7 +344,8 @@ export function QuarantinePage() {
   )
 }
 
-/** 忽略弹窗:处置备注必填(空备注在提交口拦截)。 */
+/** 忽略弹窗:处置备注必填(required+pattern 原生约束在提交前拦截,焦点自动落回输入框;
+ * status/role=alert 视觉态独立服务"纯空格"的即时提示,不依赖提交流程)。 */
 function IgnoreDialog({
   saving,
   onSubmit,
@@ -389,13 +375,8 @@ function IgnoreDialog({
     >
       <form
         id="ignore-form"
-        noValidate
         onSubmit={(e) => {
           e.preventDefault()
-          if (!note.trim()) {
-            toast.warning('备注不能为空')
-            return
-          }
           onSubmit(note.trim())
         }}
       >
@@ -408,6 +389,8 @@ function IgnoreDialog({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               status={note !== '' && !note.trim() ? 'error' : ''}
+              required
+              pattern="\S.*"
               style={{ width: '100%' }}
             />
             {note !== '' && !note.trim() && (

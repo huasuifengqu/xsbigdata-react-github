@@ -1,6 +1,6 @@
 import { portalKeys } from '@shared/api/queries'
 import type { PagedResult } from '@shared/api/types'
-import { formatDate } from '@shared/utils/format'
+import { formatRelativeTime } from '@shared/utils/format'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { Button, Card, Flex, Typography } from 'antd'
@@ -66,6 +66,10 @@ export function HomePage() {
             key={src}
             src={src}
             alt={`轮播图 ${i + 1}`}
+            // 首图是首屏 LCP 候选(React 19 fetchPriority 抬升加载优先级);
+            // 次图 5s 后透明度轮换、须提前就绪,不 lazy(lazy 对视口内元素本就无效果)
+            {...(i === 0 ? { fetchPriority: 'high' as const } : {})}
+            decoding="async"
             style={{
               position: 'absolute',
               inset: 0,
@@ -232,7 +236,7 @@ export function HomePage() {
                   {s.title}
                 </Typography.Text>
                 <Typography.Text type="secondary" style={{ fontSize: 12, flexShrink: 0 }}>
-                  {formatDate(s.createTime)}
+                  {formatRelativeTime(s.createTime)}
                 </Typography.Text>
               </Link>
             ))}
@@ -290,7 +294,7 @@ function ArticleColumn({
                   {a.title}
                 </Typography.Text>
                 <Typography.Text type="secondary" style={{ fontSize: 12, flexShrink: 0 }}>
-                  {formatDate(a.publishedAt)}
+                  {formatRelativeTime(a.publishedAt)}
                 </Typography.Text>
               </Link>
             ))}

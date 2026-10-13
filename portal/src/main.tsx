@@ -15,6 +15,8 @@ import { router } from './routes/route-tree'
 
 import { PortalTheme } from './theme'
 
+import './styles/global.css'
+
 // QueryClient 装配单点在 @shared/api/queryClient,默认配置与管理端同口径
 const queryClient = createXsQueryClient()
 

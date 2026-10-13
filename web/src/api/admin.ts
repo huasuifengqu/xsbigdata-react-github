@@ -70,17 +70,21 @@ export interface MachinerySaveBody {
 
 export const adminApi = {
   users: {
-    list: (q: { page: number; pageSize: number; keyword?: string }, signal?: AbortSignal) =>
-      withGuard(
-        http.get<never, PagedResult<UserRow>>(
-          `/api/users?page=${q.page}&pageSize=${q.pageSize}&keyword=${encodeURIComponent(q.keyword ?? '')}`,
-          withSignal(signal),
-        ),
+    list: (q: { page: number; pageSize: number; keyword?: string }, signal?: AbortSignal) => {
+      // §2.7 审查修复:查询串 URLSearchParams 构造,keyword 维持"始终出现(可为空)"原语义
+      const sp = new URLSearchParams({
+        page: String(q.page),
+        pageSize: String(q.pageSize),
+        keyword: q.keyword ?? '',
+      })
+      return withGuard(
+        http.get<never, PagedResult<UserRow>>(`/api/users?${sp}`, withSignal(signal)),
         'system',
         '/api/users',
         'PagedResultOfUserRow',
         (g) => g.isUsersData,
-      ),
+      )
+    },
     add: (body: UserAddBody, idempotencyKey?: string) =>
       http.post<never, number | null>('/api/users', body, withIdempotencyKey(idempotencyKey)),
     edit: (id: number, body: UserEditBody) => http.put<never, null>(`/api/users/${id}`, body),

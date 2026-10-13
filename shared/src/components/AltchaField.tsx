@@ -50,17 +50,19 @@ export function AltchaField({ challengeUrl, onPayload, auto = 'onload' }: Altcha
     }
   }, [])
 
-  // isReady 前后 hostRef 才有真实元素:监听随就绪态挂/摘
+  // isReady 前后 hostRef 才有真实元素:监听随就绪态挂/摘;AbortController 统一收口,
+  // addEventListener 的 signal 与 cleanup 的 abort() 配对,免手写 removeEventListener
   useEffect(() => {
     const el = hostRef.current
     if (!el || !isReady) return
+    const controller = new AbortController()
     const handler = (ev: Event) => {
       const detail = (ev as CustomEvent<StateChangeDetail>).detail
       onPayloadRef.current(detail?.state === 'verified' ? (detail.payload ?? null) : null)
     }
-    el.addEventListener('statechange', handler)
+    el.addEventListener('statechange', handler, { signal: controller.signal })
     return () => {
-      el.removeEventListener('statechange', handler)
+      controller.abort()
     }
   }, [isReady])
 

@@ -30,10 +30,16 @@ dayjs.locale('zh-cn')
 
 useThemeStore.getState().init()
 
-// 主题跨标签页同步(storage 事件只在"其它标签页"触发)
-window.addEventListener('storage', (e) => {
-  if (e.key === THEME_KEY) useThemeStore.getState().syncFromStorage()
-})
+// 主题跨标签页同步(storage 事件只在"其它标签页"触发);模块级监听挂常驻 controller 的
+// signal,与页面同寿无需摘除,仅统一 addEventListener 的取消口径
+const storageListenerController = new AbortController()
+window.addEventListener(
+  'storage',
+  (e) => {
+    if (e.key === THEME_KEY) useThemeStore.getState().syncFromStorage()
+  },
+  { signal: storageListenerController.signal },
+)
 
 // QueryClient 装配单点在 @shared/api/queryClient(判据重试 + 全局默认同口径);
 // 每调一次得一份全新实例,双 SPA 各持独立池

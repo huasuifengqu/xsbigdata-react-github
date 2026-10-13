@@ -201,7 +201,10 @@ export const routeTree = rootRoute.addChildren([
   registerRoute,
 ])
 
-export const router = createRouter({ routeTree })
+// 路由切换默认启用 View Transitions API(document.startViewTransition 缺失的浏览器与
+// jsdom 由路由内部特性探测自动直切,零兼容分支);减弱动态效果下转场动画在
+// styles/global.css 按 prefers-reduced-motion 关闭
+export const router = createRouter({ routeTree, defaultViewTransition: true })
 
 // 全局类型注册(声明合并):此后全仓 useNavigate/useParams 的字面量类型由此生效。
 // 本文件是门户路由类型的唯一出处(main.tsx 挂本文件的 router 实例)。

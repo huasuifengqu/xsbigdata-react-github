@@ -121,17 +121,20 @@ export const portalAdminApi = {
       http.post<never, null>(`/api/portal-admin/project-applies/${id}/review`, body),
   },
   publicities: {
-    list: (q: { page: number; pageSize: number }, signal?: AbortSignal) =>
-      withGuard(
+    // §2.7 审查修复:查询串 URLSearchParams 构造,与同文件 users/supply 口径对齐
+    list: (q: { page: number; pageSize: number }, signal?: AbortSignal) => {
+      const sp = new URLSearchParams({ page: String(q.page), pageSize: String(q.pageSize) })
+      return withGuard(
         http.get<never, PagedResult<PortalPublicityRow>>(
-          `/api/portal-admin/project-publicities?page=${q.page}&pageSize=${q.pageSize}`,
+          `/api/portal-admin/project-publicities?${sp}`,
           withSignal(signal),
         ),
         'portal-admin',
         '/api/portal-admin/project-publicities',
         'PagedResultOfPortalPublicityRow',
         (g) => g.isPortalAdminProjectPublicitiesData,
-      ),
+      )
+    },
     // 豁免直通:后端 ProducesEnvelope<object> 匿名形状,生成侧无可核守卫(手写 detail 形状承载)
     detail: (id: number, signal?: AbortSignal) =>
       http.get<never, PortalPublicityDetail | null>(
@@ -146,17 +149,20 @@ export const portalAdminApi = {
       http.post<never, null>(`/api/portal-admin/project-publicities/${id}/toggle`),
   },
   acceptances: {
-    list: (q: { page: number; pageSize: number }, signal?: AbortSignal) =>
-      withGuard(
+    // §2.7 审查修复:同 publicities 口径
+    list: (q: { page: number; pageSize: number }, signal?: AbortSignal) => {
+      const sp = new URLSearchParams({ page: String(q.page), pageSize: String(q.pageSize) })
+      return withGuard(
         http.get<never, PagedResult<PortalAcceptanceRow>>(
-          `/api/portal-admin/project-acceptances?page=${q.page}&pageSize=${q.pageSize}`,
+          `/api/portal-admin/project-acceptances?${sp}`,
           withSignal(signal),
         ),
         'portal-admin',
         '/api/portal-admin/project-acceptances',
         'PagedResultOfPortalAcceptanceRow',
         (g) => g.isPortalAdminProjectAcceptancesData,
-      ),
+      )
+    },
     create: (body: { applyId: number; digest: string; passed: boolean }) =>
       http.post<never, number | null>('/api/portal-admin/project-acceptances', body),
   },
@@ -164,7 +170,7 @@ export const portalAdminApi = {
     threads: (unreadOnly: boolean, signal?: AbortSignal) =>
       withGuard(
         http.get<never, PortalThreadRow[] | null>(
-          `/api/portal-admin/messages/threads?unreadOnly=${unreadOnly}`,
+          `/api/portal-admin/messages/threads?${new URLSearchParams({ unreadOnly: String(unreadOnly) })}`,
           withSignal(signal),
         ),
         'portal-admin',

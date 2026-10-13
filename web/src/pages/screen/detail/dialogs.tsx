@@ -6,41 +6,65 @@ import { toast } from '@/stores/toast'
 import { apiErrorMessage } from '@shared/api/http'
 import { screenKeys } from '@shared/api/queries'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, type ReactNode } from 'react'
 
 import { useHlsPlayer } from '../../../hooks/useHlsPlayer'
 import { TEXT_BTN_STYLE, smallBtnStyle } from './styles'
 
+import './dialogs.css'
+
 /**
  * 详情大屏浮层弹窗对(R3-4 拆解自 IndustryDetailScreen.tsx,逐字段搬运):
  * 摄像机播放弹窗(取 map-points 的 value 为拉流地址)+ 阀门三态控制弹窗(5s 轮询)。
- * 挂载层级必须留在三栏容器层(absolute inset:0 依赖屏根的定位上下文)。
+ * 容器为原生 <dialog>+showModal(审查 §2.5):焦点自动圈定、Esc 关闭、背景 inert、
+ * ::backdrop 遮罩全由浏览器/样式单提供,组件不再手写遮罩键盘分支。
  */
+
+/**
+ * 大屏浮层容器:挂载即 showModal,关闭统一走 close 事件回调父级 onClose。
+ * 点击 dialog 自身(遮罩空白,内容区外)即 close,与原"target===currentTarget"语义等价。
+ */
+function ScreenDialog({
+  label,
+  onClose,
+  children,
+}: {
+  label: string
+  onClose: () => void
+  children: ReactNode
+}) {
+  const ref = useRef<HTMLDialogElement | null>(null)
+  useEffect(() => {
+    const dlg = ref.current
+    if (!dlg) return
+    // onClose 为父级内联箭头,身份随渲染变化会重跑本 effect:已打开时不可重复 showModal
+    if (!dlg.open) dlg.showModal()
+    // Esc 触发 cancel → 浏览器默认 close → 统一经 close 事件收口到 onClose
+    const handleClose = () => onClose()
+    // 遮罩空白点击:dialog 铺满视口,命中 dialog 本身即非内容区(点击不会落到 ::backdrop)
+    const handleClick = (e: MouseEvent) => {
+      if (e.target === dlg) dlg.close()
+    }
+    dlg.addEventListener('close', handleClose)
+    dlg.addEventListener('click', handleClick)
+    return () => {
+      dlg.removeEventListener('close', handleClose)
+      dlg.removeEventListener('click', handleClick)
+    }
+  }, [onClose])
+  return (
+    <dialog ref={ref} className="screen-dialog" aria-label={label}>
+      {children}
+    </dialog>
+  )
+}
 
 /** 摄像机播放弹窗。 */
 export function CameraDialog({ point, onClose }: { point: MapPoint; onClose: () => void }) {
   const url = point.value ?? ''
   const { videoRef, error, autoplayBlocked, resume } = useHlsPlayer(url)
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      aria-label="关闭"
-      style={{
-        position: 'absolute',
-        inset: 0,
-        zIndex: 40,
-        backgroundColor: 'rgba(0,0,0,0.72)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape' || e.key === 'Enter') onClose()
-      }}
-    >
+    <ScreenDialog label={`${point.name}播放`} onClose={onClose}>
       <div
         style={{
           width: '62%',
@@ -110,7 +134,7 @@ export function CameraDialog({ point, onClose }: { point: MapPoint; onClose: () 
           </div>
         )}
       </div>
-    </div>
+    </ScreenDialog>
   )
 }
 
@@ -144,26 +168,7 @@ export function ValveDialog({
   const canControl = useHasControl()
   const btnDisabled = !canControl || !!state?.pending || cmd.isPending
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      aria-label="关闭"
-      style={{
-        position: 'absolute',
-        inset: 0,
-        zIndex: 40,
-        backgroundColor: 'rgba(0,0,0,0.72)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape' || e.key === 'Enter') onClose()
-      }}
-    >
+    <ScreenDialog label={title} onClose={onClose}>
       {/* 弹窗面板:底色 rgba(8,35,29,0.98)、边框 #2c6e5c、浅投影 */}
       <div
         style={{
@@ -262,7 +267,7 @@ export function ValveDialog({
           {canControl ? '命令经 Migrator 转发至老采集机执行' : '无控制权限,仅查看'}
         </div>
       </div>
-    </div>
+    </ScreenDialog>
   )
 }
 

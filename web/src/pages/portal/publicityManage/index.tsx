@@ -15,13 +15,16 @@ import type { ColumnsType } from 'antd/es/table'
 import dayjs from 'dayjs'
 import { useState } from 'react'
 
-/** 服务端 contentHtml → 纯文本(编辑回显;<br>→换行、</p>→空行、去其余标签)。 */
+/** 服务端 contentHtml → 纯文本(编辑回显;<br>→换行、</p>→空行;DOMParser 剥标签并
+ * 解码 HTML 实体,script/style 内容整块剔除,不再漏成正文)。 */
 function htmlToPlainText(html: string): string {
-  return html
+  // 先保留换行语义,再交给 DOMParser 剥标签并解码实体
+  const withBreaks = html
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/p>/gi, '\n\n')
-    .replace(/<[^>]+>/g, '')
-    .trim()
+  const doc = new DOMParser().parseFromString(withBreaks, 'text/html')
+  doc.querySelectorAll('script, style').forEach((n) => n.remove())
+  return (doc.body.textContent ?? '').trim()
 }
 
 /** 项目公示管理:发布/编辑 + 申报期结束/恢复(toggle 原子取反)。 */
@@ -277,14 +280,9 @@ function PublicityForm({
   return (
     <form
       id="publicity-form"
-      noValidate
       onSubmit={(e) => {
         e.preventDefault()
-        // 空标题/空正文在提交口守卫拦截(Modal footer 按钮读不到内件表单态)
-        if (!form.title || !form.content) {
-          toast.warning('请填写标题和正文')
-          return
-        }
+        // 标题/正文必填交由原生约束校验(required)在提交前拦截并聚焦首个无效控件
         onSubmit(form)
       }}
     >
@@ -297,6 +295,7 @@ function PublicityForm({
             <Input
               value={form.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
+              required
               style={{ width: '100%' }}
             />
           </div>
@@ -330,6 +329,7 @@ function PublicityForm({
             value={form.content}
             onChange={(e) => setForm({ ...form, content: e.target.value })}
             placeholder="纯文本,空行分段;门户端按段落展示"
+            required
             style={{ width: '100%' }}
           />
         </div>

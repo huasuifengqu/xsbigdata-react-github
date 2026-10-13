@@ -2,6 +2,9 @@ import { screenKeys } from '@shared/api/queries'
 import { useQuery } from '@tanstack/react-query'
 import { screenApi } from '../../api/screen'
 
+// 温度固定一位小数(模块级缓存,等价原 toFixed(1);locale 钉 en-US 保持"."小数点)
+const FMT_1DP = new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+
 /**
  * 大屏天气条:放在各屏内容流首行(非 absolute),
  * 30 分钟自刷新,失败静默(不渲染)。
@@ -53,7 +56,7 @@ export function ScreenWeatherBar() {
           color: 'rgba(209,250,229,0.8)',
         }}
       >
-        {w.city} {w.text} {temperature.toFixed(1)}°C · 湿度{humidity}% · {w.wind}
+        {w.city} {w.text} {FMT_1DP.format(temperature)}°C · 湿度{humidity}% · {w.wind}
       </div>
     </div>
   )

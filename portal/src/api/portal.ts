@@ -193,17 +193,20 @@ export const portalApi = {
         'SupplyListItem',
         (g) => g.isPortalSupplyDemandsByIdData,
       ),
-    myList: (q: { page: number; pageSize: number }, signal?: AbortSignal) =>
-      withGuard(
+    // §2.7 审查修复:查询串 URLSearchParams 构造,与同文件 articles/supply 口径对齐
+    myList: (q: { page: number; pageSize: number }, signal?: AbortSignal) => {
+      const sp = new URLSearchParams({ page: String(q.page), pageSize: String(q.pageSize) })
+      return withGuard(
         http.get<never, PagedResult<MySupplyItem>>(
-          `/api/portal/my/supply-demands?page=${q.page}&pageSize=${q.pageSize}`,
+          `/api/portal/my/supply-demands?${sp}`,
           withSignal(signal),
         ),
         'portal',
         '/api/portal/my/supply-demands',
         'PagedResultOfMySupplyItem',
         (g) => g.isPortalMySupplyDemandsData,
-      ),
+      )
+    },
     myDetail: (id: number, signal?: AbortSignal) =>
       withGuard(
         http.get<never, MySupplyDetail | null>(
@@ -241,17 +244,24 @@ export const portalApi = {
     },
   },
   projects: {
-    list: (q: { page: number; pageSize: number; scope?: 'active' | 'all' }, signal?: AbortSignal) =>
-      withGuard(
+    // §2.7 审查修复:查询串 URLSearchParams 构造,scope 维持"无条件传(缺省 active)"原形状
+    list: (q: { page: number; pageSize: number; scope?: 'active' | 'all' }, signal?: AbortSignal) => {
+      const sp = new URLSearchParams({
+        page: String(q.page),
+        pageSize: String(q.pageSize),
+        scope: q.scope ?? 'active',
+      })
+      return withGuard(
         http.get<never, PagedResult<PublicityListItem>>(
-          `/api/portal/projects?page=${q.page}&pageSize=${q.pageSize}&scope=${q.scope ?? 'active'}`,
+          `/api/portal/projects?${sp}`,
           withSignal(signal),
         ),
         'portal',
         '/api/portal/projects',
         'PagedResultOfPublicityListItem',
         (g) => g.isPortalProjectsData,
-      ),
+      )
+    },
     detail: (id: number, signal?: AbortSignal) =>
       withGuard(
         http.get<never, PublicityDetail | null>(`/api/portal/projects/${id}`, withSignal(signal)),
@@ -260,17 +270,20 @@ export const portalApi = {
         'PublicityDetailItem',
         (g) => g.isPortalProjectsByIdData,
       ),
-    myApplies: (q: { page: number; pageSize: number }, signal?: AbortSignal) =>
-      withGuard(
+    // §2.7 审查修复:同 myList 口径
+    myApplies: (q: { page: number; pageSize: number }, signal?: AbortSignal) => {
+      const sp = new URLSearchParams({ page: String(q.page), pageSize: String(q.pageSize) })
+      return withGuard(
         http.get<never, PagedResult<MyApplyItem>>(
-          `/api/portal/my/projects/applies?page=${q.page}&pageSize=${q.pageSize}`,
+          `/api/portal/my/projects/applies?${sp}`,
           withSignal(signal),
         ),
         'portal',
         '/api/portal/my/projects/applies',
         'PagedResultOfMyApplyItem',
         (g) => g.isPortalMyProjectsAppliesData,
-      ),
+      )
+    },
     submit: (
       body: {
         publicityId: number

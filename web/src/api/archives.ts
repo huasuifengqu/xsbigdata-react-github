@@ -42,17 +42,21 @@ export type PlotSaveBody = {
 
 export const archivesApi = {
   bases: {
-    list: (q: { page: number; pageSize: number; keyword?: string }, signal?: AbortSignal) =>
-      withGuard(
-        http.get<never, PagedResult<BaseRow>>(
-          `/api/bases?page=${q.page}&pageSize=${q.pageSize}&keyword=${encodeURIComponent(q.keyword ?? '')}`,
-          withSignal(signal),
-        ),
+    list: (q: { page: number; pageSize: number; keyword?: string }, signal?: AbortSignal) => {
+      // §2.7 审查修复:查询串 URLSearchParams 构造,keyword 维持"始终出现(可为空)"原语义
+      const sp = new URLSearchParams({
+        page: String(q.page),
+        pageSize: String(q.pageSize),
+        keyword: q.keyword ?? '',
+      })
+      return withGuard(
+        http.get<never, PagedResult<BaseRow>>(`/api/bases?${sp}`, withSignal(signal)),
         'archives',
         '/api/bases',
         'PagedResultOfBaseRow',
         (g) => g.isBasesData,
-      ),
+      )
+    },
     // 豁免直通:生成侧无此 schema(后端 /items 端点 ProducesEnvelope<object> 匿名形状),无可核守卫
     items: (signal?: AbortSignal) =>
       http.get<never, { id: number; name: string }[] | null>(
@@ -70,10 +74,15 @@ export const archivesApi = {
       q: { page: number; pageSize: number; keyword?: string; baseId?: number | null },
       signal?: AbortSignal,
     ) => {
-      let url = `/api/plots?page=${q.page}&pageSize=${q.pageSize}&keyword=${encodeURIComponent(q.keyword ?? '')}`
-      if (q.baseId) url += `&baseId=${q.baseId}`
+      // §2.7 审查修复:查询串 URLSearchParams 收口,baseId 维持"有值才传"守卫式原语义
+      const sp = new URLSearchParams({
+        page: String(q.page),
+        pageSize: String(q.pageSize),
+        keyword: q.keyword ?? '',
+      })
+      if (q.baseId) sp.set('baseId', String(q.baseId))
       return withGuard(
-        http.get<never, PagedResult<PlotRow>>(url, withSignal(signal)),
+        http.get<never, PagedResult<PlotRow>>(`/api/plots?${sp}`, withSignal(signal)),
         'archives',
         '/api/plots',
         'PagedResultOfPlotRow',

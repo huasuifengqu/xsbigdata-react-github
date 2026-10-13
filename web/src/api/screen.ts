@@ -139,39 +139,47 @@ export const screenApi = {
       http.get<never, IndustryArea[] | null>('/api/statistics/industry-areas', withSignal(signal)),
     annualTrends: (industry: string, signal?: AbortSignal) =>
       http.get<never, TrendRow[] | null>(
-        `/api/statistics/annual-trends?industry=${encodeURIComponent(industry)}`,
+        `/api/statistics/annual-trends?${new URLSearchParams({ industry })}`,
         withSignal(signal),
       ),
     screenOverview: (signal?: AbortSignal) =>
       http.get<never, ScreenOverview | null>('/api/statistics/screen-overview', withSignal(signal)),
   },
   industryScreen: {
-    deviceStatus: (industry?: string, signal?: AbortSignal) =>
-      withGuard(
+    // §2.7 审查修复:可选 industry 三处(device-status/alarm-monthly/control-devices)改
+    // URLSearchParams 守卫式,空值时不出现查询串的原形状不变(同 mapNodes 的 sp.size 口径)
+    deviceStatus: (industry?: string, signal?: AbortSignal) => {
+      const sp = new URLSearchParams()
+      if (industry) sp.set('industry', industry)
+      return withGuard(
         http.get<never, DeviceStatus | null>(
-          `/api/industry-screen/device-status${industry ? `?industry=${encodeURIComponent(industry)}` : ''}`,
+          `/api/industry-screen/device-status${sp.size ? `?${sp}` : ''}`,
           withSignal(signal),
         ),
         'screen',
         '/api/industry-screen/device-status',
         'DeviceStatusRow',
         (g) => g.isIndustryScreenDeviceStatusData,
-      ),
-    alarmMonthly: (industry?: string, signal?: AbortSignal) =>
-      withGuard(
+      )
+    },
+    alarmMonthly: (industry?: string, signal?: AbortSignal) => {
+      const sp = new URLSearchParams()
+      if (industry) sp.set('industry', industry)
+      return withGuard(
         http.get<never, MonthCount[] | null>(
-          `/api/industry-screen/alarm-monthly${industry ? `?industry=${encodeURIComponent(industry)}` : ''}`,
+          `/api/industry-screen/alarm-monthly${sp.size ? `?${sp}` : ''}`,
           withSignal(signal),
         ),
         'screen',
         '/api/industry-screen/alarm-monthly',
         'MonthCountRow[]',
         (g) => g.isIndustryScreenAlarmMonthlyData,
-      ),
+      )
+    },
     varietyOccupation: (industry: string, signal?: AbortSignal) =>
       withGuard(
         http.get<never, NameValue[] | null>(
-          `/api/industry-screen/variety-occupation?industry=${encodeURIComponent(industry)}`,
+          `/api/industry-screen/variety-occupation?${new URLSearchParams({ industry })}`,
           withSignal(signal),
         ),
         'screen',
@@ -201,17 +209,20 @@ export const screenApi = {
         'SensorStatRow[]',
         (g) => g.isIndustryScreenSoilMonthlyData,
       ),
-    controlDevices: (industry?: string, signal?: AbortSignal) =>
-      withGuard(
+    controlDevices: (industry?: string, signal?: AbortSignal) => {
+      const sp = new URLSearchParams()
+      if (industry) sp.set('industry', industry)
+      return withGuard(
         http.get<never, ControlDevice[] | null>(
-          `/api/industry-screen/control-devices${industry ? `?industry=${encodeURIComponent(industry)}` : ''}`,
+          `/api/industry-screen/control-devices${sp.size ? `?${sp}` : ''}`,
           withSignal(signal),
         ),
         'screen',
         '/api/industry-screen/control-devices',
         'ControlDeviceRow[]',
         (g) => g.isIndustryScreenControlDevicesData,
-      ),
+      )
+    },
     mapNodes: (
       q: { industry?: string; baseId?: number; maxAgeHours?: number } = {},
       signal?: AbortSignal,
@@ -234,7 +245,7 @@ export const screenApi = {
     mapPoints: (industry: string, signal?: AbortSignal) =>
       withGuard(
         http.get<never, MapPoint[] | null>(
-          `/api/industry-screen/map-points?industry=${encodeURIComponent(industry)}`,
+          `/api/industry-screen/map-points?${new URLSearchParams({ industry })}`,
           withSignal(signal),
         ),
         'screen',
@@ -245,7 +256,7 @@ export const screenApi = {
     // 豁免直通:后端 ProducesEnvelope<object> 匿名形状,生成侧无可核守卫(手写 FarmlandConfig 承载)
     farmlandConfig: (industry: string, signal?: AbortSignal) =>
       http.get<never, FarmlandConfig | null>(
-        `/api/industry-screen/farmland-config?industry=${encodeURIComponent(industry)}`,
+        `/api/industry-screen/farmland-config?${new URLSearchParams({ industry })}`,
         withSignal(signal),
       ),
     sensorHistory: (sensorId: number, signal?: AbortSignal) =>

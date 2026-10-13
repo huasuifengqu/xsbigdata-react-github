@@ -4,7 +4,7 @@
  * (zustand),本模块只承接它调用的 IO 写入与读取,自身零状态、零依赖。
  */
 
-/** 主题持久化键(cookie 与 localStorage 同键;public/theme-init.js 防闪脚本同键)。 */
+/** 主题持久化键(cookie 与 localStorage 同键)。 */
 export const THEME_KEY = 'xs-theme'
 
 export type ThemeMode = 'light' | 'dark'
@@ -23,7 +23,7 @@ export function applyThemeToDom(mode: ThemeMode): void {
   }
 }
 
-/** 双写持久化:cookie 供服务端/防闪脚本读,localStorage 供跨标签 storage 事件与 JS 读。
+/** 双写持久化:cookie 供服务端读,localStorage 供跨标签 storage 事件与 JS 初值读取。
  * HTTPS 下补 Secure(HTTP 内网部署不能强制,否则主题 cookie 写不进去)。 */
 export function persistTheme(mode: ThemeMode): void {
   const flag = mode === 'dark' ? '1' : ''
@@ -38,14 +38,8 @@ export function persistTheme(mode: ThemeMode): void {
   }
 }
 
-/** 初值:防闪脚本已按持久化值设置好 data-theme,这里读 DOM 而非再读存储。
- * 模块加载期可能运行在无 DOM 环境(vitest 单测)——缺省亮色。 */
-export function readThemeFromDom(): ThemeMode {
-  if (typeof document === 'undefined') return 'light'
-  return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light'
-}
-
-/** 跨标签同步读(storage 事件只在"其它标签页"触发后调用)。 */
+/** 初值/跨标签同步读(storage 事件只在"其它标签页"触发后调用;
+ * 防闪脚本移除后应用初值也走这里,无 localStorage 环境缺省亮色)。 */
 export function readThemeFromStorage(): ThemeMode {
   try {
     return typeof localStorage !== 'undefined' && localStorage.getItem(THEME_KEY) ? 'dark' : 'light'

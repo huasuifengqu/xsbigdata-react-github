@@ -1,9 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
-import { keyActivator } from './a11y'
 import { busyModalClose } from './dialogClose'
 
-/** busy 关闭守卫三键(mask/Esc/右上角)与键盘等价激活(jsx-a11y 配套)。 */
+/** busy 关闭守卫三键(mask/Esc/右上角);键盘等价激活 util(keyActivator)已随
+ * 原生语义元素改造退役(2026-10-13 WebAPI 审查 §3.3)。 */
 describe('busyModalClose', () => {
   it('busy 时三关闭通道全锁', () => {
     expect(busyModalClose(true)).toEqual({
@@ -19,25 +19,5 @@ describe('busyModalClose', () => {
       keyboard: true,
       closable: true,
     })
-  })
-})
-
-describe('keyActivator', () => {
-  const makeEvent = (key: string) => ({ key, preventDefault: vi.fn() })
-
-  it('Enter/Space 触发激活并阻止默认行为', () => {
-    for (const key of ['Enter', ' ']) {
-      const activate = vi.fn()
-      const event = makeEvent(key)
-      keyActivator(activate)(event as Parameters<ReturnType<typeof keyActivator>>[0])
-      expect(activate).toHaveBeenCalledOnce()
-      expect(event.preventDefault).toHaveBeenCalledOnce()
-    }
-  })
-
-  it('其他键不触发', () => {
-    const activate = vi.fn()
-    keyActivator(activate)(makeEvent('Escape') as Parameters<ReturnType<typeof keyActivator>>[0])
-    expect(activate).not.toHaveBeenCalled()
   })
 })

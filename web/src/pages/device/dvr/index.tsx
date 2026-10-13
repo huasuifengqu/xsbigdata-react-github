@@ -31,8 +31,8 @@ export function DvrPage() {
     { name: 'modelId', label: '型号', control: 'select', required: true, options: modelOptions },
     { name: 'domainIp', label: 'IP/域名', control: 'text' },
     { name: 'username', label: '登录名', control: 'text' },
-    { name: 'channelCount', label: '通道数', control: 'number', precision: 0 },
-    { name: 'rtspPort', label: 'RTSP 端口', control: 'number', precision: 0 },
+    { name: 'channelCount', label: '通道数', control: 'number', precision: 0, min: 1, max: 64 },
+    { name: 'rtspPort', label: 'RTSP 端口', control: 'number', precision: 0, min: 1, max: 65535 },
     { name: 'baseId', label: '所属基地', control: 'select', required: true, options: baseOptions },
   ] as const
 

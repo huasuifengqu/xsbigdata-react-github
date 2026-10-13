@@ -1,7 +1,6 @@
 import { apiErrorMessage } from '@shared/api/http'
 import { portalKeys } from '@shared/api/queries'
-import { keyActivator } from '@shared/utils/a11y'
-import { formatShortDateTime } from '@shared/utils/format'
+import { formatRelativeTime } from '@shared/utils/format'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { Alert, Badge, Button, Card, Flex, Input, Skeleton, Space, Tag, Typography } from 'antd'
@@ -93,6 +92,9 @@ export function MyMessagesView() {
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder="输入留言内容(每天最多 20 条)"
+          // 移动端键盘回车键语义提示:留言发送走 Ctrl+Enter / 发送按钮,回车仍是换行,
+          // 故用 "enter" 而非 "send"(诚实提示,防移动用户误按回车期待发送)
+          enterKeyHint="enter"
           onKeyDown={(e) => {
             if (!e.ctrlKey || e.key !== 'Enter' || !draft.trim()) return
             if (send.isPending) return
@@ -155,8 +157,9 @@ function MessageList({
         const mine = m.sender === 'User'
         return (
           <Flex key={m.id} vertical align={mine ? 'flex-end' : 'flex-start'}>
+            {/* 消息时间用相对时间(刚刚/5分钟前/…),超 7 天的旧消息由分档自动回落日期定式 */}
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              {mine ? selfLabel : (m.senderName ?? '客服')} · {formatShortDateTime(m.createTime)}
+              {mine ? selfLabel : (m.senderName ?? '客服')} · {formatRelativeTime(m.createTime)}
             </Typography.Text>
             <div
               style={{
@@ -232,19 +235,21 @@ export function ExpertMessagesView() {
         ) : (
           <Flex vertical gap={4}>
             {(threads.data ?? []).map((t) => (
-              <div
+              // 语义元素收口:原生 button 自带 role/tabIndex/Enter-Space 激活,免手写键盘等价
+              <button
                 key={t.userId}
-                role="button"
-                tabIndex={0}
+                type="button"
                 style={{
+                  width: '100%',
                   padding: 8,
                   cursor: 'pointer',
                   border: '1px solid #f0f0f0',
                   borderRadius: 4,
-                  background: activeUser === t.userId ? '#f5f5f5' : undefined,
+                  textAlign: 'left',
+                  background: activeUser === t.userId ? '#f5f5f5' : '#fff',
+                  font: 'inherit',
                 }}
                 onClick={() => setActiveUser(t.userId)}
-                onKeyDown={keyActivator(() => setActiveUser(t.userId))}
               >
                 <Flex align="center" gap={8}>
                   <Typography.Text
@@ -272,7 +277,7 @@ export function ExpertMessagesView() {
                 >
                   {t.lastContent}
                 </Typography.Text>
-              </div>
+              </button>
             ))}
             {(threads.data ?? []).length === 0 && (
               <Typography.Text type="secondary">暂无咨询</Typography.Text>

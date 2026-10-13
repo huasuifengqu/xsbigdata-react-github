@@ -18,6 +18,16 @@ export const setupTicketExpired = (setupAt: number, now: number): boolean =>
 /** 恢复码一次性展示:明文只在绑定成功的响应里存在,离开本视图即不可再看——
  * 展示态强调"现在保存",服务端只留摘要,没有"稍后再看"这回事。 */
 function RecoveryCodesView({ codes, onDone }: { codes: string[]; onDone: () => void }) {
+  // 一键复制全部恢复码:生产端为 https 安全上下文,clipboard API 可用;
+  // 失败形态(开发端 http 等)回退提示手动抄写,不阻断流程
+  const copyAll = async () => {
+    try {
+      await navigator.clipboard.writeText(codes.join('\n'))
+      toast.success('已复制全部恢复码,请粘贴到安全的地方保存')
+    } catch {
+      toast.warning('复制失败,请手动抄写保存')
+    }
+  }
   return (
     <Flex vertical gap={12}>
       <Alert
@@ -44,9 +54,12 @@ function RecoveryCodesView({ codes, onDone }: { codes: string[]; onDone: () => v
           </Typography.Text>
         ))}
       </div>
-      <Button type="primary" onClick={onDone}>
-        我已保存,完成绑定
-      </Button>
+      <Flex gap={8}>
+        <Button onClick={() => void copyAll()}>复制全部</Button>
+        <Button type="primary" onClick={onDone}>
+          我已保存,完成绑定
+        </Button>
+      </Flex>
     </Flex>
   )
 }
@@ -294,7 +307,13 @@ export function TwoFactorDialog({ open, onClose }: { open: boolean; onClose: () 
                   style={{ width: '100%' }}
                 />
                 <Typography.Text>请输入认证器中当前显示的 6 位动态码完成绑定:</Typography.Text>
-                <Input.OTP length={6} value={code} onChange={setCode} aria-label="动态码" />
+                <Input.OTP
+                  length={6}
+                  value={code}
+                  onChange={setCode}
+                  autoComplete="one-time-code"
+                  aria-label="动态码"
+                />
                 {confirmError && <Typography.Text type="danger">{confirmError}</Typography.Text>}
                 <Flex gap={8}>
                   <Button

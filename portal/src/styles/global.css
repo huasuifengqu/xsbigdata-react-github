@@ -1,0 +1,10 @@
+/* 门户全局样式:路由装配 defaultViewTransition(routes/route-tree.tsx)后,
+   系统开启「减弱动态效果」(prefers-reduced-motion: reduce)时关闭 View Transitions
+   转场动画组,只保留瞬时切换(与管理端同款降级口径) */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
+  }
+}

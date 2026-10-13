@@ -1,5 +1,4 @@
 import { portalKeys } from '@shared/api/queries'
-import { keyActivator } from '@shared/utils/a11y'
 import { formatDate } from '@shared/utils/format'
 import { safeAttachmentHref } from '@shared/utils/url'
 import { useQuery } from '@tanstack/react-query'
@@ -53,7 +52,6 @@ export function SupplyDetailView({ id }: { id: string }) {
               key={src}
               type="button"
               onClick={() => setPreview(src)}
-              onKeyDown={keyActivator(() => setPreview(src))}
               style={{
                 padding: 0,
                 border: 'none',
@@ -62,8 +60,11 @@ export function SupplyDetailView({ id }: { id: string }) {
                 display: 'inline-flex',
               }}
             >
+              {/* 图集缩略图非首屏资源:懒加载 + 异步解码 */}
               <img
                 src={src}
+                loading="lazy"
+                decoding="async"
                 style={{
                   height: 120,
                   width: 180,
@@ -90,7 +91,6 @@ export function SupplyDetailView({ id }: { id: string }) {
           <button
             type="button"
             onClick={() => setPreview(null)}
-            onKeyDown={keyActivator(() => setPreview(null))}
             style={{
               padding: 0,
               border: 'none',
@@ -99,7 +99,8 @@ export function SupplyDetailView({ id }: { id: string }) {
               display: 'inline-flex',
             }}
           >
-            <img src={preview} style={{ maxWidth: '100%' }} alt="图片预览" />
+            {/* 点击即看的大图不 lazy(须即时呈现),仅异步解码让出主线程 */}
+            <img src={preview} decoding="async" style={{ maxWidth: '100%' }} alt="图片预览" />
           </button>
         </Modal>
       )}

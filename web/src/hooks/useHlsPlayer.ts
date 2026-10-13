@@ -6,12 +6,14 @@ function validateUrl(url: string): string | null {
   const trimmed = url.trim()
   if (!trimmed) return '该摄像机未配置拉流地址,请在摄像机管理中补充'
   if (trimmed.startsWith('rtsp')) return 'NVR 直连流(rtsp)需海康控件环境,暂不支持网页播放'
-  if (!trimmed.includes('.m3u8')) return '仅支持 HLS(m3u8)拉流地址'
+  // §3.6 审查修复:HLS 判据改看 pathname 的扩展名(原 includes('.m3u8') 会把查询串/
+  // 锚点里出现的 ".m3u8" 也放行);URL 只解析一次,扩展名判据与协议白名单复用同一实例
   // 审查修复 L-s1:协议白名单只放行 http/https(对齐 lib/tmap.ts 的协议校验口径),
   // 防 javascript:/data: 等异常 scheme 经摄像机配置进 video src;相对路径/裸串一并拒绝
   try {
-    const protocol = new URL(trimmed).protocol
-    if (protocol !== 'http:' && protocol !== 'https:') {
+    const parsed = new URL(trimmed)
+    if (!parsed.pathname.toLowerCase().endsWith('.m3u8')) return '仅支持 HLS(m3u8)拉流地址'
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       return '拉流地址仅支持 http/https 协议,请检查摄像机配置'
     }
   } catch {

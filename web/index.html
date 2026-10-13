@@ -4,10 +4,13 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- 声明明暗双支持:浏览器在 theme-init.js 执行前的极短窗口也按正确底色绘制,防白闪 -->
-    <meta name="color-scheme" content="light dark" />
+    <!-- 主题底色随系统明暗(与 global.css 的 body 底色同源),移动端浏览器状态栏跟随配色 -->
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f7f3" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141a16" />
+    <!-- 腾讯地图 SDK 经动态 script 从 map.qq.com 加载(lib/tmap.ts),提前建连省 DNS/TCP 握手;
+         经典脚本非模块,不加 crossorigin -->
+    <link rel="preconnect" href="https://map.qq.com" />
     <title>锡山区农业数字化综合运营服务管理平台</title>
-    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

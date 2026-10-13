@@ -116,6 +116,18 @@ describe('TwoFactorDialog', () => {
     // 恢复码一次性:10 组 + 警示在场
     expect(await screen.findByText('请立即保存恢复码')).toBeTruthy()
     expect(screen.getAllByText(/AAAA-BBBB-CCCC-DD0\d/)).toHaveLength(10)
+
+    // 复制全部:十组以换行拼接写入剪贴板(生产 https 安全上下文;jsdom 无 clipboard 以桩替)
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    fireEvent.click(screen.getByRole('button', { name: '复制全部' }))
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        Array.from({ length: 10 }, (_, i) => `AAAA-BBBB-CCCC-DD0${i}`).join('\n'),
+      ),
+    )
+    delete (navigator as { clipboard?: unknown }).clipboard
+
     fireEvent.click(screen.getByRole('button', { name: '我已保存,完成绑定' }))
     expect(onClose).toHaveBeenCalled()
   })

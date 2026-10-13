@@ -427,7 +427,13 @@ export const routeTree = rootRoute.addChildren([
 
 // M-P3:hover/focus 等意图信号即预载目标路由 chunk(页面全部 lazy 分包),
 // 点进菜单前已完成加载,转场零等待;不选 'render'(挂载才载会闪白)/'viewport'(过度预载)
-export const router = createRouter({ routeTree, defaultPreload: 'intent' })
+// defaultViewTransition:SPA 内导航经浏览器 startViewTransition 包裹,默认 cross-fade 渐变
+// (样式见 global.css 的 reduced-motion 关停口);不支持的浏览器自动跳过,零风险
+export const router = createRouter({
+  routeTree,
+  defaultPreload: 'intent',
+  defaultViewTransition: true,
+})
 
 // 全局类型注册(声明合并):接线日后本文件是路由字面量类型的唯一出处
 declare module '@tanstack/react-router' {

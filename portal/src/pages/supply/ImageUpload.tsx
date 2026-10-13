@@ -20,6 +20,9 @@ export function ImageUpload({
           <div key={url} style={{ position: 'relative', width: 110, height: 82 }}>
             <img
               src={safeAttachmentHref(url) ?? undefined}
+              // 上传预览缩略图非首屏资源:懒加载 + 异步解码,不挤占首屏带宽与主线程
+              loading="lazy"
+              decoding="async"
               style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 8 }}
               alt="已上传图片"
             />

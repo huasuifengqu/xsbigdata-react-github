@@ -1,6 +1,7 @@
 /* 全局基础样式(antd 运行时注入样式前的静态兜底层):
    - body 底色按 html[data-theme] 预置(明 #f4f7f3 / 暗 #141a16),填 CSS-in-JS
-     首次注入前的空窗;html 底色与 colorScheme 由 public/theme-init.js 同步设置(防白闪);
+     首次注入前的空窗;html 底色与 colorScheme 由 applyThemeToDom 在应用引导时设置
+     (防闪脚本 2026-10-13 移除,首帧接受亮色空窗);
    - 组件主题色仍由 ConfigProvider token 下发(theme/index.tsx),此处不做组件样式。 */
 body {
   margin: 0;
@@ -18,4 +19,95 @@ html[data-theme='dark'] body {
 
 .screen-return-img:hover {
   transform: scale(1.1);
+}
+
+/* 语义按钮卡片(数据质量指标选择/留言会话条目,由 div 扮演按钮改为真 button):
+   剥离 UA 按钮默认外观但保留原生键盘焦点环,具体外观由组件 inline style 下发 */
+.semantic-card-button {
+  appearance: none;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* 登录页左侧品牌区:md 以下隐藏(antd md 断点 768px,
+   原 Grid.useBreakpoint().md 的 display 切换等价改写为纯 CSS 断点) */
+.login-brand {
+  text-align: center;
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .login-brand {
+    display: block;
+  }
+}
+
+/* ===== 响应式三栏(§3.5 断点逻辑转 CSS):
+   以 antd 默认 lg 断点(≥992px)为准——以下纵向堆叠、以上横排;
+   gap/对齐等非断点样式仍留在组件内联,这里只承载断点差异。 */
+.responsive-columns {
+  flex-direction: column;
+}
+
+@media (min-width: 992px) {
+  .responsive-columns {
+    flex-direction: row;
+  }
+}
+
+/* 监控中心左栏(视频监控+设备远程控制)固定宽 */
+.monitor-side {
+  width: 300px;
+  flex-shrink: 0;
+}
+
+/* 大屏右上全屏按钮(ScreenLayout,与返回按钮同款悬停放大):
+   基础形态在类内承载(含 pointer-events: auto 复原外层 none 容器),图标色/字号由组件内联下发 */
+.screen-fullscreen-btn {
+  display: inline-flex;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 0.15s;
+}
+
+.screen-fullscreen-btn:hover {
+  transform: scale(1.1);
+}
+
+/* ===== 路由转场(View Transitions,TanStack createRouter defaultViewTransition):
+   浏览器默认 cross-fade,不自定义花哨动画;系统"减少动态效果"偏好下关停转场动画
+   (口径同 AutoScroll.css);不支持的浏览器自动跳过转场,零风险 */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}
+
+/* 工作台三栏:lg 以下满宽,以上 33%/27%/40%(min-width:0 防内容撑破栏宽) */
+.workbench-col {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (min-width: 992px) {
+  .workbench-col--charts {
+    width: 33%;
+  }
+
+  .workbench-col--intro {
+    width: 27%;
+  }
+
+  .workbench-col--live {
+    width: 40%;
+  }
 }

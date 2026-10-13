@@ -135,6 +135,9 @@ export function LoginPage() {
                 render={({ field }) => (
                   <Input
                     {...field}
+                    autoComplete="username"
+                    // 移动端键盘回车键提示:登录名是首字段,回车即进下一步(提交表单)
+                    enterKeyHint="go"
                     maxLength={64}
                     status={formState.errors.loginName ? 'error' : ''}
                   />
@@ -156,7 +159,13 @@ export function LoginPage() {
                 name="password"
                 control={control}
                 render={({ field }) => (
-                  <Input.Password {...field} status={formState.errors.password ? 'error' : ''} />
+                  <Input.Password
+                    {...field}
+                    autoComplete="current-password"
+                    // 密码是末字段,回车即提交:键盘给出「完成」提示引导直接收束登录
+                    enterKeyHint="done"
+                    status={formState.errors.password ? 'error' : ''}
+                  />
                 )}
               />
               {formState.errors.password && (

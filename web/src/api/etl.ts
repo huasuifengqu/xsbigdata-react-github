@@ -64,17 +64,25 @@ export const etlApi = {
   runs: (
     q: { page: number; pageSize: number; jobKey?: string; status?: string },
     signal?: AbortSignal,
-  ) =>
-    withGuard(
+  ) => {
+    // §2.7 审查修复:查询串 URLSearchParams 构造,jobKey/status 维持"无条件传(可空串)"原形状
+    const sp = new URLSearchParams({
+      page: String(q.page),
+      pageSize: String(q.pageSize),
+      jobKey: q.jobKey ?? '',
+      status: q.status ?? '',
+    })
+    return withGuard(
       http.get<never, PagedResult<SyncRunRow>>(
-        `/api/etl-governance/sync-runs?page=${q.page}&pageSize=${q.pageSize}&jobKey=${encodeURIComponent(q.jobKey ?? '')}&status=${q.status ?? ''}`,
+        `/api/etl-governance/sync-runs?${sp}`,
         withSignal(signal),
       ),
       'etl',
       '/api/etl-governance/sync-runs',
       'PagedResultOfSyncRunRow',
       (g) => g.isEtlGovernanceSyncRunsData,
-    ),
+    )
+  },
   quarantine: {
     list: (
       q: {

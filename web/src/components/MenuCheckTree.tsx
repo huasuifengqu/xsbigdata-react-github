@@ -1,6 +1,6 @@
 import type { MenuCheckNode } from '@/lib/menuTree'
 
-import { Checkbox, Typography } from 'antd'
+import { Checkbox } from 'antd'
 
 import { useMemo } from 'react'
 
@@ -64,18 +64,15 @@ function CheckNodeRow({
       <div
         style={{ display: 'flex', alignItems: 'center', paddingLeft: depth * 24, paddingBlock: 2 }}
       >
+        {/* 文案内嵌为 Checkbox children:antd 以原生 label 关联,点文案即勾选,不再手写点击翻转 */}
         <Checkbox
           checked={state.checked}
           indeterminate={state.half}
           onChange={(e) => onToggle(node, e.target.checked)}
-          style={{ paddingBlock: 1, marginInlineEnd: 8 }}
-        />
-        <Typography.Text
-          style={{ cursor: 'pointer' }}
-          onClick={() => onToggle(node, !state.checked)}
+          style={{ paddingBlock: 1 }}
         >
           {node.label}
-        </Typography.Text>
+        </Checkbox>
       </div>
       {node.children?.map((child) => (
         <CheckNodeRow

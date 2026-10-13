@@ -153,7 +153,12 @@ describe('隔离数据页:忽略与重放', () => {
     const dialog = await screen.findByRole('dialog')
     await userEvent.click(within(dialog).getByRole('button', { name: /确\s*认\s*忽\s*略/ }))
 
-    await waitFor(() => expect(mocks.warning).toHaveBeenCalledWith('备注不能为空'))
+    // 原生约束校验接管:输入框声明 required+pattern,浏览器拦截空值提交并聚焦,
+    // 手写 toast 分支已删(2026-10-13 WebAPI 审查 §2.3),ignore 不应被调用
+    const noteInput = within(dialog).getByRole('textbox')
+    expect(noteInput.hasAttribute('required')).toBe(true)
+    expect(noteInput.getAttribute('pattern')).toBe('\\S.*')
+    expect(mocks.warning).not.toHaveBeenCalled()
     expect(mocks.ignore).not.toHaveBeenCalled()
 
     await userEvent.type(within(dialog).getByRole('textbox'), '传感器已拆除')
