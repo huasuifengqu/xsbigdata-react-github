@@ -12,8 +12,8 @@
 
   <ItemGroup>
     <!-- 与 API 侧 EF 版本对齐,消除 MSB3277 版本统一警告 -->
-    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.12" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.12" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.13" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.13" />
     <!-- 审查 M-6:Host 启动冒烟测试(真实构建完整 Host,防 C-1 类"能编译不能启动"回归再漏网) -->
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.12" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.10.1" />
