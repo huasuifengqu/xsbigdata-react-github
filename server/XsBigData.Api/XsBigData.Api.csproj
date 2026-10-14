@@ -42,7 +42,7 @@
     <!-- 构建期契约生成的 MSBuild 侧(GenerateOpenApiDocuments 目标与进程拉起逻辑)。
          运行期文档管线只靠上面的 Microsoft.AspNetCore.OpenApi;本包 PrivateAssets=all,
          不进发布产物。构建期生成必须配契约模式开关 XS_CONTRACT_GEN=1(防呆见下方 Target) -->
-    <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" Version="10.0.12">
+    <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" Version="10.0.13">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
