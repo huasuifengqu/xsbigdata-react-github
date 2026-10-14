@@ -38,7 +38,7 @@
     <PackageReference Include="Isopoh.Cryptography.Argon2" Version="2.0.0" />
     <!-- 审查 D-14 复核:10.0.3 不存在(各包独立发版),10.0.1 即该包最新;不同包补丁号不同属正常 -->
     <PackageReference Include="EFCore.NamingConventions" Version="10.0.1" />
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.12" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.13" />
     <!-- 构建期契约生成的 MSBuild 侧(GenerateOpenApiDocuments 目标与进程拉起逻辑)。
          运行期文档管线只靠上面的 Microsoft.AspNetCore.OpenApi;本包 PrivateAssets=all,
          不进发布产物。构建期生成必须配契约模式开关 XS_CONTRACT_GEN=1(防呆见下方 Target) -->
