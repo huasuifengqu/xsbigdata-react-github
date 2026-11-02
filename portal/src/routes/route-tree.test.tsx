@@ -7,7 +7,7 @@ import { routeTree } from './route-tree'
 
 /**
  * 路由树路径清单常驻快照(批次 1c 起旧 createBrowserRouter 树退役,1a 的两树对账职责由
- * 本快照接棒):18 条落点路径硬编码钉住,漏装/多装/参数改名当场红。
+ * 本快照接棒):19 条落点路径硬编码钉住,漏装/多装/参数改名当场红。
  * 404 不占路径条目(rootRoute.notFoundComponent 承载,不落 splat 路径),由专项断言
  * 钉住组件引用与"全树无 splat 段"。
  */
@@ -53,6 +53,7 @@ const EXPECTED_PATHS = [
   '/my-messages',
   '/expert-messages',
   '/me',
+  '/open-source-licenses',
   '/login',
   '/register',
 ]
@@ -65,7 +66,7 @@ describe('路由树路径清单快照', () => {
     expect(flat.length).toBe(pathSet.size)
   })
 
-  it('路径清单快照(18 条):漏装/多装/参数改名当场红', () => {
+  it('路径清单快照(19 条):漏装/多装/参数改名当场红', () => {
     expect(pathSet).toEqual(new Set(EXPECTED_PATHS))
   })
 

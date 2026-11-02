@@ -4,7 +4,7 @@ import { NotFoundPage } from './lazy-pages'
 import { routeTree } from './route-tree'
 
 /**
- * 路由树路径清单快照:渲染落点 39 条排序后钉死,多装/漏装/改路径/重复装配都当场红。
+ * 路由树路径清单快照:渲染落点 40 条排序后钉死,多装/漏装/改路径/重复装配都当场红。
  * 批次 1b 起 web 全量挂本树,旧 createBrowserRouter 树已随接线日退役——此前
  * "双树路径集合对账"的常驻价值由这份快照承担,它是路由空间(URL 一字不改)的
  * 对账基准。pathless 节点(守卫组/布局壳,只有 id 没有 path)不产 URL,根节点
@@ -30,8 +30,8 @@ function tanStackPaths(node: TanStackNode): string[] {
 const routeSet = new Set(tanStackPaths(routeTree as unknown as TanStackNode))
 
 describe('TanStack 路由树路径清单快照', () => {
-  it('渲染落点恰为 39 条(集合去重后),重复装配在此现形', () => {
-    expect(routeSet.size).toBe(39)
+  it('渲染落点恰为 40 条(集合去重后),重复装配在此现形', () => {
+    expect(routeSet.size).toBe(40)
   })
 
   it('清单排序后钉死:多装/漏装/改路径都当场红', () => {
@@ -69,6 +69,7 @@ describe('TanStack 路由树路径清单快照', () => {
       '/nyzy/system/role',
       '/nyzy/system/setting',
       '/nyzy/system/user',
+      '/open-source-licenses',
       '/screen',
       '/screen/device',
       '/screen/industry',

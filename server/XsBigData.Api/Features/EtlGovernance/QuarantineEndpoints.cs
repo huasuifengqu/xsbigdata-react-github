@@ -344,7 +344,8 @@ public static class QuarantineEndpoints
             // DDL 无参数,改走 ExecuteSqlRawAsync 纯文本执行;日期由本服务生成,无注入面
             // (FormattableString 版会对整句做参数化解析,与 DDL 语法不兼容)
             // 审查 N-20:FormattableString.Invariant 单次构建
-            var createSql = FormattableString.Invariant($"CREATE TABLE IF NOT EXISTS {Contracts.PartitionNaming.Month("sensor_readings", cursor)} PARTITION OF sensor_readings FOR VALUES FROM ({cursor:yyyy-MM-dd}) TO ({next:yyyy-MM-dd})");
+            // 边界日期必须带单引号(同 PartitionMaintenanceService:未引值会被 PG 当整数运算,42804)
+            var createSql = FormattableString.Invariant($"CREATE TABLE IF NOT EXISTS {Contracts.PartitionNaming.Month("sensor_readings", cursor)} PARTITION OF sensor_readings FOR VALUES FROM ('{cursor:yyyy-MM-dd}') TO ('{next:yyyy-MM-dd}')");
             await db.Database.ExecuteSqlRawAsync(createSql, ct);
             cursor = next;
         }

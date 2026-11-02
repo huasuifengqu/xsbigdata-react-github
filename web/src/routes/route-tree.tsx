@@ -34,6 +34,7 @@ import {
   LoginPage,
   MonitorPage,
   NotFoundPage,
+  OpenSourceLicensesPage,
   PlotListPage,
   PortalAcceptancePage,
   PortalApplyAuditPage,
@@ -321,6 +322,12 @@ const notFoundRoute = createRoute({
   path: '/404',
   component: NotFoundPage,
 })
+// 开源组件声明(页脚入口):登录即可访问,不挂页面权限码(合规声明对所有员工可见)
+const openSourceLicensesRoute = createRoute({
+  getParentRoute: () => mainLayoutRoute,
+  path: '/open-source-licenses',
+  component: OpenSourceLicensesPage,
+})
 
 // 大屏域:与 MainLayout 平级(无管理端骨架),独立深色主题 + ScreenLayout 壳;
 // 置于鉴权守卫组内以保证整页直链时先完成登录态探测,RequirePermission 才可信
@@ -411,6 +418,7 @@ export const routeTree = rootRoute.addChildren([
       portalPublicityGate.addChildren([portalPublicityRoute]),
       portalAcceptanceGate.addChildren([portalAcceptanceRoute]),
       portalMessagesGate.addChildren([portalMessagesRoute]),
+      openSourceLicensesRoute,
       notFoundRoute,
     ]),
     screenDomainGate.addChildren([

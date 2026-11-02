@@ -15,6 +15,7 @@ import type {
   PortalStateResponse,
   PublicityDetailItem,
   PublicityListItem,
+  SiteInfo,
   SupplyListItem,
 } from '@shared/api/contracts/guards/portal.guards'
 import { withSignal } from '@shared/api/http'
@@ -67,6 +68,7 @@ export type {
   PortalProfile,
   PortalSessionUser,
   PublicityListItem,
+  SiteInfo,
   SupplyListItem,
 }
 export type PortalState = PortalStateResponse
@@ -85,6 +87,15 @@ export interface SupplyPublishBody {
 
 export const portalApi = {
   content: {
+    /** 站点合规信息(ICP/公安备案号):匿名可达,页脚与登录页消费;空串 = 该项未备案,前端不渲染。 */
+    siteInfo: (signal?: AbortSignal) =>
+      withGuard(
+        http.get<never, SiteInfo | null>('/api/portal/site-info', withSignal(signal)),
+        'portal',
+        '/api/portal/site-info',
+        'SiteInfo',
+        (g) => g.isPortalSiteInfoData,
+      ),
     categories: (signal?: AbortSignal) =>
       withGuard(
         http.get<never, CategoryItem[] | null>('/api/portal/categories', withSignal(signal)),

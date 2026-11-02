@@ -9,21 +9,11 @@ import {
   SafetyOutlined,
   SunOutlined,
 } from '@ant-design/icons'
-import { alertEventKeys } from '@shared/api/queries'
-import { useQueryClient } from '@tanstack/react-query'
+import { alertEventKeys, portalKeys } from '@shared/api/queries'
+import { SiteFooter } from '@shared/components/SiteFooter'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Outlet, useNavigate } from '@tanstack/react-router'
-import {
-  Avatar,
-  Badge,
-  Button,
-  Dropdown,
-  Flex,
-  Layout,
-  Tag,
-  Tooltip,
-  Typography,
-  theme as antdTheme,
-} from 'antd'
+import { Avatar, Badge, Button, Dropdown, Flex, Layout, Tag, Tooltip, Typography } from 'antd'
 import type { MenuProps } from 'antd'
 
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
@@ -36,6 +26,7 @@ import {
   startAlertHub,
   stopAlertHub,
 } from '../api/signalr'
+import { siteApi } from '../api/site'
 import { MenuList } from '../components/MenuList'
 import { useAuthActions } from '../hooks/useAuthActions'
 import { useAuthStore } from '../stores/auth'
@@ -123,11 +114,17 @@ function AlertBell() {
   )
 }
 
-/** 管理端主布局:绿色品牌 Header(标题/基地切换/铃铛/主题/用户)+ 浅色 Sider(菜单树)+ 内容 Outlet。
+/** 管理端主布局:微软蓝 Header(与绿色 logo 区分,2026-11-02 需求;标题/基地切换/铃铛/主题/用户)+ 浅色 Sider(菜单树)+ 内容 Outlet。
  * 桌面窄窗口经 Sider breakpoint 自动折叠(管理端桌面专用,无移动版布局)。 */
 export function MainLayout() {
-  const { token } = antdTheme.useToken()
   const me = useAuthStore((s) => s.me)
+  // 合规页脚数据(ICP/公安备案号):公开端点,失败静默,不阻断主流程
+  const siteInfo = useQuery({
+    queryKey: portalKeys.siteInfo(),
+    queryFn: ({ signal }) => siteApi.info(signal),
+    staleTime: 30 * 60 * 1000,
+    retry: false,
+  })
   const navItems = useAuthStore((s) => s.navItems)
   const businessBlocked = useAuthStore((s) => s.businessBlocked)
   const { switchBase } = useAuthActions()
@@ -198,7 +195,8 @@ export function MainLayout() {
           height: HEADER_HEIGHT,
           padding: 0,
           paddingInline: 16,
-          background: token.colorPrimary,
+          // 顶栏固定微软蓝(#0078D4):原 token.colorPrimary 与 logo 的品牌绿同色,层次丢失
+          background: '#0078D4',
           display: 'flex',
           alignItems: 'center',
           gap: 12,
@@ -293,6 +291,11 @@ export function MainLayout() {
 
         <Layout.Content style={{ padding: 24, minWidth: 0 }}>
           <Outlet />
+          <SiteFooter
+            icpNumber={siteInfo.data?.icpNumber}
+            policeNumber={siteInfo.data?.policeNumber}
+            licensesHref="/open-source-licenses"
+          />
         </Layout.Content>
       </Layout>
 

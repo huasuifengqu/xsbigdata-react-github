@@ -48,3 +48,6 @@ export const ProfileView = lazy(() =>
   import('../pages/misc').then((m) => ({ default: m.ProfileView })),
 )
 export const NotFound = lazy(() => import('../pages/misc').then((m) => ({ default: m.NotFound })))
+export const OpenSourceLicensesPage = lazy(() =>
+  import('../pages/legal').then((m) => ({ default: m.OpenSourceLicensesPage })),
+)

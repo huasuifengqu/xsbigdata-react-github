@@ -72,6 +72,9 @@ export type PublicityDetailItem = Narrowed<Schemas['PublicityDetailItem']>
 /** PublicityListItem（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type PublicityListItem = Narrowed<Schemas['PublicityListItem']>
 
+/** SiteInfo（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type SiteInfo = Narrowed<Schemas['SiteInfo']>
+
 /** SupplyListItem（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type SupplyListItem = Narrowed<Schemas['SupplyListItem']>
 
@@ -323,6 +326,15 @@ export function isPublicityListItem(v: unknown): v is Narrowed<Schemas['Publicit
   )
 }
 
+export function isSiteInfo(v: unknown): v is Narrowed<Schemas['SiteInfo']> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  return (
+    typeof o.icpNumber === 'string' &&
+    typeof o.policeNumber === 'string'
+  )
+}
+
 export function isSupplyListItem(v: unknown): v is Narrowed<Schemas['SupplyListItem']> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
   const o = v as Record<string, unknown>
@@ -414,6 +426,11 @@ export function isPortalProjectsData(v: unknown): v is PagedResultOfPublicityLis
 /** GET /api/portal/projects/{id} 的 data 载荷守卫 */
 export function isPortalProjectsByIdData(v: unknown): v is PublicityDetailItem {
   return isPublicityDetailItem(v)
+}
+
+/** GET /api/portal/site-info 的 data 载荷守卫 */
+export function isPortalSiteInfoData(v: unknown): v is SiteInfo {
+  return isSiteInfo(v)
 }
 
 /** GET /api/portal/statistics/summary 的 data 载荷守卫 */

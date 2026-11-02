@@ -10,7 +10,8 @@
   "scripts": {
     "dev:web": "npm run dev --workspace web",
     "dev:portal": "npm run dev --workspace portal",
-    "build": "npm run build --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present && npm run notices",
+    "notices": "node scripts/gen-notices.mjs",
     "lint": "oxlint",
     "test": "npm run test --workspaces --if-present && npm run test:shared",
     "test:shared": "vitest run --root shared",

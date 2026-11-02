@@ -2,11 +2,16 @@ import { valibotResolver } from '@hookform/resolvers/valibot'
 
 import { apiErrorMessage } from '@shared/api/http'
 
+import { portalKeys } from '@shared/api/queries'
+
 import { AltchaField } from '@shared/components/AltchaField'
+import { SiteFooter } from '@shared/components/SiteFooter'
 
 import { safeRedirect } from '@shared/effects/sessionRedirect'
 
 import { portalLoginSchema, type PortalLoginForm } from '@shared/schema/portal'
+
+import { useQuery } from '@tanstack/react-query'
 
 import { Link, useLocation, useNavigate, useSearch } from '@tanstack/react-router'
 
@@ -15,6 +20,8 @@ import { Alert, Button, Card, Flex, Input, Typography } from 'antd'
 import { useState } from 'react'
 
 import { Controller, useForm } from 'react-hook-form'
+
+import { portalApi } from '../../api/portal'
 
 import { usePortalAuthActions } from '../../hooks/usePortalAuthActions'
 
@@ -32,6 +39,13 @@ export function LoginPage() {
   const registered = (location.state as { registered?: boolean } | null)?.registered === true
   const { login } = usePortalAuthActions()
   const [error, setError] = useState<string | null>(null)
+  // 合规页脚(ICP/公安备案号):登录页是门户唯一的匿名落点,备案声明必须在此可见
+  const siteInfo = useQuery({
+    queryKey: portalKeys.siteInfo(),
+    queryFn: ({ signal }) => portalApi.content.siteInfo(signal),
+    staleTime: 30 * 60 * 1000,
+    retry: false,
+  })
   // ALTCHA 人机验证(2026-10-04 替代图形验证码,强制):常驻控件自动求解,失败后重挂换新挑战
   const [altchaPayload, setAltchaPayload] = useState<string | null>(null)
   const [altchaEpoch, setAltchaEpoch] = useState(0)
@@ -71,6 +85,7 @@ export function LoginPage() {
         gap: 48,
         flexWrap: 'wrap',
         padding: 16,
+        position: 'relative',
         background: 'url(/img/login/BG.avif) center / cover no-repeat #0b2530',
       }}
     >
@@ -199,6 +214,14 @@ export function LoginPage() {
           </Flex>
         </form>
       </Card>
+      <div style={{ position: 'absolute', bottom: 4, left: 0, right: 0 }}>
+        <SiteFooter
+          icpNumber={siteInfo.data?.icpNumber}
+          policeNumber={siteInfo.data?.policeNumber}
+          licensesHref="/open-source-licenses"
+          tone="dark"
+        />
+      </div>
     </div>
   )
 }

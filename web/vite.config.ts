@@ -51,6 +51,9 @@ export default defineConfig(({ mode }) => {
       target: 'es2024',
       // vendor-antd 单块(antd+rc+icons+dayjs 同组)gzip 约 310KB,上限随之放宽
       chunkSizeWarningLimit: 1000,
+      // 开源组件声明的前端数据源(2026-11-02):同 portal,产物 dist/licenses.json 供
+      // scripts/gen-notices.mjs 合并成声明数据(前端+后端一份口径)
+      license: { fileName: 'licenses.json' },
       rollupOptions: {
         output: {
           // 拆稳定 vendor(Vite 8 键名为 codeSplitting,旧名 advancedChunks 已弃用):

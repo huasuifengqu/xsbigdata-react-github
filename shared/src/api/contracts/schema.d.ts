@@ -704,6 +704,12 @@ export interface components {
             readonly message: null | string;
             readonly code?: null | string;
         };
+        readonly ApiResponseOfSiteInfo: {
+            readonly success: boolean;
+            readonly data: null | components["schemas"]["SiteInfo"];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
         readonly ApiResponseOfStatisticsEntitiesDistribution: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["StatisticsEntitiesDistribution"];
@@ -2685,6 +2691,10 @@ export interface components {
         };
         readonly SetupStateResponse: {
             readonly required: boolean;
+        };
+        readonly SiteInfo: {
+            readonly icpNumber: string;
+            readonly policeNumber: string;
         };
         readonly StatisticsAnnualTrendRow: {
             /** Format: int32 */

@@ -115,3 +115,6 @@ export const PowerScreen = lazy(() =>
 export const DeviceInfoScreen = lazy(() =>
   import('../pages/screen/DeviceInfoScreen').then((m) => ({ default: m.DeviceInfoScreen })),
 )
+export const OpenSourceLicensesPage = lazy(() =>
+  import('../pages/legal').then((m) => ({ default: m.OpenSourceLicensesPage })),
+)

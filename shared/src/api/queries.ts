@@ -24,6 +24,8 @@ export const portalKeys = {
    * (/api/portal/auth/password-policy vs /api/auth/password-policy),键语义不混用。 */
   passwordPolicy: () => [...portalKeys.all, 'password-policy'] as const,
   categories: () => [...portalKeys.all, 'categories'] as const,
+  /** 站点合规信息(ICP/公安备案号):公开端点,登录页/门户页脚两端同键。 */
+  siteInfo: () => [...portalKeys.all, 'site-info'] as const,
   stats: () => [...portalKeys.all, 'stats'] as const,
   /** 文章列表族(slug = 频道):pageSize 入键——首页精选(8 条)与栏目列表(15 条)同页码不同页大,少该维度会缓存互染。 */
   articles: {

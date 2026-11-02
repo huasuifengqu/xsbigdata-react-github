@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using XsBigData.Api.Domain.Portal;
 using XsBigData.Api.Infrastructure;
@@ -18,6 +19,16 @@ public static class PortalEndpoints
 {
     public static IEndpointRouteBuilder MapPortalEndpoints(this IEndpointRouteBuilder app)
     {
+        // 合规声明(ICP/公安备案号,2026-11-02 补):门户登录页/页脚在未登录态也要读,
+        // 故独立于下面的门户登录闸;两项各自为空时前端不渲染对应链接,无"缺值即报错"语义
+        app.MapGet("/api/portal/site-info", (IConfiguration config) =>
+                Results.Ok(ApiResponse<SiteInfo>.Ok(new SiteInfo(
+                    config["Site:IcpNumber"]?.Trim() ?? "",
+                    config["Site:PoliceNumber"]?.Trim() ?? ""))))
+            // 显式匿名:登录页/页脚在未登录态读取,同时满足 S1 默认拒绝的授权元数据扫描
+            .AllowAnonymous()
+            .ProducesEnvelope<SiteInfo>();
+
         var group = app.MapGroup("/api/portal")
             .RequireAuthorization(PortalAuth.UserPolicy)
             .RequireRateLimiting(PortalRateLimiter.PolicyName);
@@ -31,6 +42,9 @@ public static class PortalEndpoints
             .ProducesEnvelope<IReadOnlyDictionary<string, int>>();
         return app;
     }
+
+    /// <summary>公开站点信息(ICP 备案号与公安备案号):登录页/门户页脚消费,纯配置读。</summary>
+    public sealed record SiteInfo(string IcpNumber, string PoliceNumber);
 
     /// <summary>栏目(顶栏动态菜单与列表页一处来源;只出可见栏目,按排序)。</summary>
     /// <summary>审查 X-8(2026-09-09):补 SortOrder——门户端声明并依赖该字段排序,缺失时 NaN 比较器未定义行为。</summary>

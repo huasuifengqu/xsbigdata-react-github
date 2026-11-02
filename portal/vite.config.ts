@@ -44,6 +44,9 @@ export default defineConfig(({ mode }) => {
       // 产物语法统一 ES2024(与各 tsconfig target/lib 同档;tsconfig 漂移时 tsc 先红)
       target: 'es2024',
       chunkSizeWarningLimit: 650,
+      // 开源组件声明的前端数据源(2026-11-02):按真实 bundle 模块图收集依赖与许可证全文,
+      // scripts/gen-notices.mjs 读 dist/licenses.json 后合并后端 NuGet 清单,产出声明页数据
+      license: { fileName: 'licenses.json' },
       rollupOptions: {
         output: {
           codeSplitting: {

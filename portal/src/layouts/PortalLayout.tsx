@@ -1,4 +1,5 @@
 import { portalKeys } from '@shared/api/queries'
+import { SiteFooter } from '@shared/components/SiteFooter'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router'
 import { Badge, Button, Dropdown, Flex, Typography } from 'antd'
@@ -36,6 +37,13 @@ export function PortalLayout() {
   const categories = useQuery({
     queryKey: portalKeys.categories(),
     queryFn: ({ signal }) => portalApi.content.categories(signal),
+  })
+  // 合规页脚数据(ICP/公安备案号):公开端点,失败静默(页脚只是声明位,不阻断主流程)
+  const siteInfo = useQuery({
+    queryKey: portalKeys.siteInfo(),
+    queryFn: ({ signal }) => portalApi.content.siteInfo(signal),
+    staleTime: 30 * 60 * 1000,
+    retry: false,
   })
 
   // 未读角标轻量刷新(路由变化或登录态变化时拉一次 state 接口)
@@ -198,6 +206,11 @@ export function PortalLayout() {
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
           版权:无锡锡山区台湾农民创业园 · 技术支持:中国移动江苏无锡分公司
         </Typography.Text>
+        <SiteFooter
+          icpNumber={siteInfo.data?.icpNumber}
+          policeNumber={siteInfo.data?.policeNumber}
+          licensesHref="/open-source-licenses"
+        />
       </footer>
     </div>
   )

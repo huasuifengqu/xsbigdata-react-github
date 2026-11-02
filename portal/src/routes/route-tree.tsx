@@ -13,6 +13,7 @@ import {
   MyProjectView,
   MySupplyView,
   NotFound,
+  OpenSourceLicensesPage,
   ProfileView,
   ProjectListView,
   RegisterPage,
@@ -157,7 +158,6 @@ const profileRoute = createRoute({
   path: 'me',
   component: ProfileView,
 })
-
 // ── 公开页:脱离守卫组直挂 root(与现树同层级,不受 RequirePortalAuth 拦截),
 // 已登录访问由 publicPage 闭包引回首页
 const loginRoute = createRoute({
@@ -171,6 +171,14 @@ const registerRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/register',
   component: publicPage(RegisterPage),
+  errorComponent: RouteError,
+})
+// 开源组件声明:与 /login 同级无条件可达——读声明不应先要会话(合规声明页的既有口径);
+// 登录页脚与门户页脚都指向这里,故不可放进 RequirePortalAuth 守卫组
+const openSourceLicensesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/open-source-licenses',
+  component: OpenSourceLicensesPage,
   errorComponent: RouteError,
 })
 
@@ -199,6 +207,7 @@ export const routeTree = rootRoute.addChildren([
   ]),
   loginRoute,
   registerRoute,
+  openSourceLicensesRoute,
 ])
 
 // 路由切换默认启用 View Transitions API(document.startViewTransition 缺失的浏览器与

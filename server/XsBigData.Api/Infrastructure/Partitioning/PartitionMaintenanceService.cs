@@ -114,7 +114,9 @@ public sealed class PartitionMaintenanceService(
 
             // 拼接前已过表名白名单、分区名/日期由本服务生成,无注入面
             // 审查 N-20(2026-09-09):FormattableString.Invariant 单次构建(原 4 次 Concat 3 个中间串)
-            var createSql = FormattableString.Invariant($"CREATE TABLE {partitionName} PARTITION OF {table.TableName} FOR VALUES FROM ({start:yyyy-MM-dd}) TO ({start.AddMonths(1):yyyy-MM-dd})");
+            // 边界日期必须带单引号:未引值的 2026-12-01 会被 PG 当作整数运算(2026-12-01=2013),
+            // 分区列是 timestamp 时报 42804,未来分区恒建不出(冷启动实证 2026-11-02)
+            var createSql = FormattableString.Invariant($"CREATE TABLE {partitionName} PARTITION OF {table.TableName} FOR VALUES FROM ('{start:yyyy-MM-dd}') TO ('{start.AddMonths(1):yyyy-MM-dd}')");
             try
             {
                 await db.Database.ExecuteSqlRawAsync(createSql, ct);
