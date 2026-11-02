@@ -19,9 +19,7 @@ import { useState } from 'react'
  * 解码 HTML 实体,script/style 内容整块剔除,不再漏成正文)。 */
 function htmlToPlainText(html: string): string {
   // 先保留换行语义,再交给 DOMParser 剥标签并解码实体
-  const withBreaks = html
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/p>/gi, '\n\n')
+  const withBreaks = html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n\n')
   const doc = new DOMParser().parseFromString(withBreaks, 'text/html')
   doc.querySelectorAll('script, style').forEach((n) => n.remove())
   return (doc.body.textContent ?? '').trim()

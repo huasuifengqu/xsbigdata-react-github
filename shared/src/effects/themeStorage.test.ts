@@ -1,12 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import {
-  THEME_KEY,
-  applyThemeToDom,
-  persistTheme,
-  readThemeFromStorage,
-} from './themeStorage'
+import { THEME_KEY, applyThemeToDom, persistTheme, readThemeFromStorage } from './themeStorage'
 
 /**
  * 主题持久化副作用(R2-4)判据:cookie+localStorage 双写与清理、DOM 属性应用、

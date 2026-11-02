@@ -245,7 +245,10 @@ export const portalApi = {
   },
   projects: {
     // §2.7 审查修复:查询串 URLSearchParams 构造,scope 维持"无条件传(缺省 active)"原形状
-    list: (q: { page: number; pageSize: number; scope?: 'active' | 'all' }, signal?: AbortSignal) => {
+    list: (
+      q: { page: number; pageSize: number; scope?: 'active' | 'all' },
+      signal?: AbortSignal,
+    ) => {
       const sp = new URLSearchParams({
         page: String(q.page),
         pageSize: String(q.pageSize),

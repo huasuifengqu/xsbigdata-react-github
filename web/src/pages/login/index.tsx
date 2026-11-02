@@ -298,13 +298,7 @@ export function LoginPage() {
 /** 登录卡片外壳(背景/品牌区/标题在两态间共用):密码步与二步态只替换卡内表单区;
  * banner 为可选顶部提示位(会话失效横幅等),两态共用同位。
  * 品牌区 md 以下隐藏改由 .login-brand 的 CSS 断点承担(见 global.css),不再走 Grid.useBreakpoint。 */
-function LoginShell({
-  banner,
-  children,
-}: {
-  banner?: ReactNode
-  children: ReactNode
-}) {
+function LoginShell({ banner, children }: { banner?: ReactNode; children: ReactNode }) {
   return (
     <div
       style={{

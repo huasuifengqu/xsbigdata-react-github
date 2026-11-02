@@ -34,7 +34,10 @@ export function WorkbenchPage() {
     <Flex vertical gap={12}>
       <MetricCards />
       {/* 三栏容器:横排/纵堆由 responsive-columns 类按 lg 断点(≥992px)翻转;各栏宽落 workbench-col 类 */}
-      <div className="responsive-columns" style={{ display: 'flex', gap: 12, alignItems: 'stretch' }}>
+      <div
+        className="responsive-columns"
+        style={{ display: 'flex', gap: 12, alignItems: 'stretch' }}
+      >
         {/* 左栏:产业三图 */}
         <Flex vertical gap={12} className="workbench-col workbench-col--charts">
           <ChartCard title="产业产值排行(万)">

@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import {
-  formatDate,
-  formatDateTime,
-  formatRelativeTime,
-  formatShortDateTime,
-} from './format'
+import { formatDate, formatDateTime, formatRelativeTime, formatShortDateTime } from './format'
 
 /** 展示格式化:空值占位、非法串占位、合法串按档输出(原生 Date/Intl 解析口径)。 */
 describe('展示格式化', () => {

@@ -30,7 +30,7 @@
     <Compile Include="..\..\..\xsbigdata-migrator\Contracts\**\*.cs" LinkBase="Contracts" />
     <!-- 测试项目可见 internal(产业字典纯函数等,不做大规模公开化重构) -->
     <InternalsVisibleTo Include="XsBigData.Api.Tests" />
-    <PackageReference Include="HtmlSanitizer" Version="9.2.1039" />
+    <PackageReference Include="HtmlSanitizer" Version="10.0.1120" />
     <!-- 审查 N-9:禁用宿主本地时间直读(见仓库根 BannedSymbols.txt 与 .editorconfig) -->
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" PrivateAssets="all" />
     <!-- 口令哈希 Argon2id 实现(密码方案批次 1,自旧口令哈希库迁移):内存困难型 KDF,
@@ -38,22 +38,23 @@
     <PackageReference Include="Isopoh.Cryptography.Argon2" Version="2.0.0" />
     <!-- 审查 D-14 复核:10.0.3 不存在(各包独立发版),10.0.1 即该包最新;不同包补丁号不同属正常 -->
     <PackageReference Include="EFCore.NamingConventions" Version="10.0.1" />
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.12" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.14" />
     <!-- 构建期契约生成的 MSBuild 侧(GenerateOpenApiDocuments 目标与进程拉起逻辑)。
          运行期文档管线只靠上面的 Microsoft.AspNetCore.OpenApi;本包 PrivateAssets=all,
          不进发布产物。构建期生成必须配契约模式开关 XS_CONTRACT_GEN=1(防呆见下方 Target) -->
-    <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" Version="10.0.12">
+    <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" Version="10.0.14">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.12">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.14">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="10.10.0" />
+    <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="10.11.0" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
-    <!-- ALTCHA 工作量证明验证(2026-10-04 迁移):官方 altcha-lib-dotnet,仅 v2 PoW 协议,
-         canonical JSON/PBKDF2 派生验证由库承担;替代原 SkiaSharp 图形验证码(题底出图整链路移除) -->
+    <!-- ALTCHA 工作量证明验证(2026-10-04 迁移,2026-11-02 服务端切纯 .NET):挑战铸造/
+         验签/PBKDF2 派生由 Infrastructure/Security/AltchaPow 承担;本包仅保留 AltchaJson
+         线序列化口径,前端仍是官方 altcha-widget。按既定约束暂不删除依赖,观察期后再评估 -->
     <PackageReference Include="Altcha" Version="1.1.0" />
     <!-- 两步验证 TOTP(RFC 6238)原语:生成/校验/窗口容忍,官方最新且即唯一实现 -->
     <PackageReference Include="Otp.NET" Version="1.4.1" />

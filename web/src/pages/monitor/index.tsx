@@ -89,7 +89,10 @@ export function MonitorPage() {
         </Typography.Text>
       </Typography.Title>
       {/* 三栏容器:横排/纵堆由 responsive-columns 类按 lg 断点(≥992px)翻转(样式即 CSS) */}
-      <div className="responsive-columns" style={{ display: 'flex', gap: 16, alignItems: 'stretch' }}>
+      <div
+        className="responsive-columns"
+        style={{ display: 'flex', gap: 16, alignItems: 'stretch' }}
+      >
         {/* 左栏:视频 + 控制(固定宽落 monitor-side 类) */}
         <Flex vertical gap={16} className="monitor-side">
           <Card
@@ -362,16 +365,12 @@ function StreamPlayer({ url }: { url: string | null }) {
     const video = videoRef.current
     if (!video || !isPipSupported) return
     const controller = new AbortController()
-    video.addEventListener(
-      'enterpictureinpicture',
-      () => setIsPipActive(true),
-      { signal: controller.signal },
-    )
-    video.addEventListener(
-      'leavepictureinpicture',
-      () => setIsPipActive(false),
-      { signal: controller.signal },
-    )
+    video.addEventListener('enterpictureinpicture', () => setIsPipActive(true), {
+      signal: controller.signal,
+    })
+    video.addEventListener('leavepictureinpicture', () => setIsPipActive(false), {
+      signal: controller.signal,
+    })
     return () => controller.abort()
   }, [videoRef, isPipSupported])
 

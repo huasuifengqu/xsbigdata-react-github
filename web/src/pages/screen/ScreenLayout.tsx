@@ -1,6 +1,6 @@
-import { FullscreenExitOutlined, FullscreenOutlined } from '@ant-design/icons'
-
 import { useWakeLock } from '@/hooks/useWakeLock'
+
+import { FullscreenExitOutlined, FullscreenOutlined } from '@ant-design/icons'
 
 import { Outlet, useRouter } from '@tanstack/react-router'
 import { ConfigProvider, theme as antdTheme } from 'antd'

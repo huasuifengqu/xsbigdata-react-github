@@ -53,7 +53,9 @@ export function AutoScroll({
     <div ref={viewportRef} style={{ overflow: 'hidden', ...style }}>
       <div
         ref={contentRef}
-        className={rolling ? 'auto-scroll-content auto-scroll-content--rolling' : 'auto-scroll-content'}
+        className={
+          rolling ? 'auto-scroll-content auto-scroll-content--rolling' : 'auto-scroll-content'
+        }
       >
         {/* 双份内容各自包一层并给稳定 key:避免 children 内部元素跨两份重复 key/重复 id */}
         <div key="copy-a">{children}</div>

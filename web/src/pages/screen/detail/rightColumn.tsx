@@ -26,7 +26,10 @@ interface EnvRow {
 // 数值格式化统一走模块级缓存的 Intl.NumberFormat(审查 §3.8 收口散落 toFixed/Math.round):
 // locale 钉 en-US 保证小数点恒为"."与原 toFixed 输出逐字节一致;NaN 双方都输出"NaN",兜底同语义
 /** 固定两位小数(等价原 toFixed(2))。 */
-const FMT_2DP = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const FMT_2DP = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
 /** 最多两位小数(等价原 Math.round(v*100)/100)。 */
 const FMT_MAX_2DP = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
 

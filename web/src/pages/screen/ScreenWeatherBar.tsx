@@ -3,7 +3,10 @@ import { useQuery } from '@tanstack/react-query'
 import { screenApi } from '../../api/screen'
 
 // 温度固定一位小数(模块级缓存,等价原 toFixed(1);locale 钉 en-US 保持"."小数点)
-const FMT_1DP = new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+const FMT_1DP = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+})
 
 /**
  * 大屏天气条:放在各屏内容流首行(非 absolute),

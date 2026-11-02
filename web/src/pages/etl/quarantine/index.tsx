@@ -332,7 +332,7 @@ export function QuarantinePage() {
         <ConfirmDialog
           open
           title="重放"
-          message='将把本人认领的「未映射设备」读数合并进传感器读数表(同键已存在会跳过,不重复插入)。继续?'
+          message="将把本人认领的「未映射设备」读数合并进传感器读数表(同键已存在会跳过,不重复插入)。继续?"
           confirmText="继续重放"
           confirmColor="warning"
           busy={replay.isPending}
