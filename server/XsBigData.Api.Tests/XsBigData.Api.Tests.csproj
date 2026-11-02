@@ -11,6 +11,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- ALTCHA 官方库仅测试期使用:反序列化线格式 + 本地解 PoW + VerifySolution 兼容性对照;
+         生产端已切纯 .NET 实现,不引用本包(避免 BouncyCastle 进入生产依赖图) -->
+    <PackageReference Include="Altcha" Version="1.1.0" />
     <!-- 与 API 侧 EF 版本对齐,消除 MSB3277 版本统一警告 -->
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.14" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.14" />

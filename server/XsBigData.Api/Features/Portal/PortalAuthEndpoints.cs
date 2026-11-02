@@ -1,7 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Security.Claims;
-using Altcha;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -106,7 +105,7 @@ public static class PortalAuthEndpoints
 
     /// <summary>ALTCHA 挑战签发:裸 JSON(信封外),altcha-widget 直连解析,前端契约不采集本端点。</summary>
     private static IResult CaptchaAsync(AltchaGuard altcha) =>
-        Results.Json(altcha.Issue(), AltchaJson.SerializerOptions);
+        Results.Json(altcha.Issue(), AltchaGuard.WireSerializerOptions);
 
     /// <summary>策略文案下发(门户,密码方案批次 3):与管理端同源共用
     /// <see cref="PasswordPolicyDescription"/>——契约单 schema 单守卫。</summary>

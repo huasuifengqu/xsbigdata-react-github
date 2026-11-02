@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 using XsBigData.Api.Infrastructure.Security;
 
 namespace XsBigData.Api.Infrastructure;
@@ -38,6 +39,10 @@ public sealed class AltchaGuard
     /// 条目多活几分钟只是让重放拒绝更早发生,无正确性影响。</summary>
     private static readonly TimeSpan RetainAfterTtl = TimeSpan.FromMinutes(15);
 
+    /// <summary>挑战线序列化口径(camelCase,与官方 AltchaJson 输出一致);Batch 6 起不再依赖官方包,
+    /// 由本类自带 options,前端官方 widget 的线格式保持不变。</summary>
+    public static readonly JsonSerializerOptions WireSerializerOptions = new(JsonSerializerDefaults.Web);
+
     private readonly AltchaPow pow;
 
     public AltchaGuard(string hmacSecret) => pow = new AltchaPow(hmacSecret);
@@ -54,7 +59,7 @@ public sealed class AltchaGuard
 
     /// <summary>
     /// 签发新挑战(无状态:不落任何服务端存储,验证靠 HMAC 复算)。
-    /// 序列化须用官方 AltchaJson.SerializerOptions(与 JS canonical 形态对齐)。
+    /// 序列化须用 <see cref="WireSerializerOptions"/>(camelCase,与 JS canonical 形态对齐)。
     /// </summary>
     public AltchaPow.Challenge Issue() =>
         pow.CreateChallenge(Cost, CounterMin, CounterMax, DateTimeOffset.UtcNow + ChallengeTtl);

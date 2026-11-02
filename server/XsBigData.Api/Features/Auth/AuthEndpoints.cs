@@ -3,7 +3,6 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
-using Altcha;
 using XsBigData.Api.Domain.Identity;
 using XsBigData.Api.Features.Settings;
 using XsBigData.Api.Infrastructure;
@@ -231,7 +230,7 @@ public static class AuthEndpoints
 
     /// <summary>ALTCHA 挑战签发:裸 JSON(信封外),altcha-widget 直连解析,前端契约不采集本端点。</summary>
     private static IResult CaptchaAsync(AltchaGuard altcha) =>
-        Results.Json(altcha.Issue(), AltchaJson.SerializerOptions);
+        Results.Json(altcha.Issue(), AltchaGuard.WireSerializerOptions);
 
     private static async Task<IResult> SetupStateAsync(
         HttpContext http, XsBigDataDbContext db, ILoggerFactory loggerFactory, CancellationToken ct)

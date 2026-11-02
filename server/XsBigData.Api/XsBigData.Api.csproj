@@ -52,10 +52,10 @@
     </PackageReference>
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="10.11.0" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
-    <!-- ALTCHA 工作量证明验证(2026-10-04 迁移,2026-11-02 服务端切纯 .NET):挑战铸造/
-         验签/PBKDF2 派生由 Infrastructure/Security/AltchaPow 承担;本包仅保留 AltchaJson
-         线序列化口径,前端仍是官方 altcha-widget。按既定约束暂不删除依赖,观察期后再评估 -->
-    <PackageReference Include="Altcha" Version="1.1.0" />
+    <!-- ALTCHA 工作量证明验证(2026-11-02 服务端切纯 .NET):挑战铸造/验签/PBKDF2 派生全由
+         Infrastructure/Security/AltchaPow 承担,线序列化用 AltchaGuard.WireSerializerOptions;
+         生产端已无 Altcha/BouncyCastle 依赖。官方库仅留在测试工程做线格式兼容性对照,
+         前端仍是官方 altcha-widget -->
     <!-- 两步验证 TOTP(RFC 6238)原语:生成/校验/窗口容忍,官方最新且即唯一实现 -->
     <PackageReference Include="Otp.NET" Version="1.4.1" />
   </ItemGroup>
