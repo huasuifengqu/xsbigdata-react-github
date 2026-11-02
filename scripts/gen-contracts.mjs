@@ -97,6 +97,16 @@ function domainOfPath(path) {
  * 是导出器通用形状，不是端点语义）。清单按实况维护：新增可空载荷端点时先在此登记再改消费侧 */
 const NULLABLE_DATA_ENDPOINTS = new Set([])
 
+/** 不透明 data 的端点白名单：载荷是上游第三方 JSON 的透传（data 导出成空模式
+ * `JsonElement`，没有任何形状约束），守卫只能恒真。其余域内 JSON 端点解析出空模式一律
+ * 当场失败——那是"匿名 object 载荷"回流的信号，类型层只会得到 unknown、服务端改字段零红灯。
+ * 清单按实况维护：新增透传端点先在此登记；端点补出真实形状后删除条目（生成期会核对）。 */
+const OPAQUE_DATA_ENDPOINTS = new Set([
+  '/api/device-info/realtime/{deviceId}',
+  '/api/device-info/history/{deviceId}',
+  '/api/device-info/warnings/{deviceId}',
+])
+
 /**
  * 属性在场宽容的白名单：文档把这些属性列为 required（后端 record 逐键构造，null 恒序列化），
  * 但页面用例依赖"键可缺省"的历史口径（页面测试不可动）：HomeSummary 的分支式 fixture
@@ -304,6 +314,13 @@ export function analyze(doc) {
       if (!domain) continue
       const data = envelopeDataSchema(path, method, op.responses, schemas)
       if (!data) continue // 文件流端点：上面的解包已确认它声明的是非 JSON 媒体类型
+      // JSON 响应必须有形状：data 解析成空模式（未知 shape 的匿名载荷）只允许登记在
+      // OPAQUE_DATA_ENDPOINTS 的第三方透传端点上，其余一律拦下——否则这条端点整段
+      // 活在契约单源之外，后端改字段前端零红灯
+      if (isOpaqueData(data, schemas) && !OPAQUE_DATA_ENDPOINTS.has(path))
+        fail(
+          `GET/POST/PUT/DELETE ${path} 的 data 载荷没有任何形状约束（空模式/JsonElement 透传）——JSON 响应必须有 schema，确属第三方透传端点时登记 OPAQUE_DATA_ENDPOINTS 白名单`,
+        )
       for (const name of closureOf(data, schemas)) {
         const t = typeDomainsBySchema.get(name) ?? new Set()
         t.add(domain)
@@ -339,6 +356,22 @@ export function analyze(doc) {
         })
       }
     }
+  }
+
+  // 白名单防腐：端点仍在文档里、data 却已解析出形状（或不再是 JSON 信封）时，条目失去
+  // 存在理由，当场报错等人删除——否则白名单会攒成一份"看着合理的合法豁免清单"
+  for (const path of OPAQUE_DATA_ENDPOINTS) {
+    const pathItem = doc.paths[path]
+    if (!pathItem) continue // 端点已删：条目由人工清理，不在生成期判死
+    const stillOpaque = Object.entries(pathItem).some(([method, op]) => {
+      if (!['get', 'post', 'put', 'delete'].includes(method)) return false
+      const data = envelopeDataSchema(path, method, op.responses, schemas)
+      return !!data && isOpaqueData(data, schemas)
+    })
+    if (!stillOpaque)
+      fail(
+        `OPAQUE_DATA_ENDPOINTS 登记的 ${path} 端点 data 已解析出形状（或不再是 JSON 信封）——白名单条目失去存在理由，请人工核对后删除`,
+      )
   }
 
   /** schema 落位：守卫域唯一 → 该域；类型域唯一 → 该域；多域共享 → common；
@@ -497,6 +530,17 @@ const isEmptySchema = (s) =>
   !s.anyOf &&
   !s.allOf &&
   !refName(s)
+
+/** data 载荷解析到空模式（含经 $ref 指向空 schema 的档，如 STJ 导出的 JsonElement `{}`）：
+ * 值域是任意 JSON，没有可核形状。环引用按已访问集合截断，防相互引用的空模式死循环 */
+function isOpaqueData(node, schemas, seen = new Set()) {
+  if (!node || typeof node !== 'object') return false
+  if (isEmptySchema(node)) return true
+  const name = refName(node)
+  if (!name || seen.has(name)) return false
+  seen.add(name)
+  return isOpaqueData(schemas[name], schemas, seen)
+}
 
 /** 码点序比较，即 Array.prototype.sort 无参时的判据。产物里的次序一律用它而不用 localeCompare：
  * 后者走 ICU 区域规则，`-`/`/` 与大小写的相对次序会随宿主 ICU 版本变，而排序对象全是 ASCII

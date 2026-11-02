@@ -50,7 +50,7 @@ interface CollectPoint {
   label: string
   title: string
   name: string
-  deviceId: number
+  deviceId: string
   lng: number
   lat: number
 }
@@ -202,7 +202,7 @@ function DeviceInfoMap({
         geometries,
       })
       marker.on('click', (evt: unknown) => {
-        const geometry = (evt as { geometry?: { properties?: { deviceId?: number } } }).geometry
+        const geometry = (evt as { geometry?: { properties?: { deviceId?: string } } }).geometry
         const deviceId = geometry?.properties?.deviceId
         const point = points.find((p) => p.deviceId === deviceId)
         if (point) {
@@ -257,7 +257,7 @@ function convert(bd: [number, number]): [number, number] {
   return bd09ToGcj02(bd[0], bd[1])
 }
 
-function DeviceStatusDonuts({ deviceId }: { deviceId: number }) {
+function DeviceStatusDonuts({ deviceId }: { deviceId: string }) {
   const status = useQuery({
     queryKey: screenKeys.deviceInfo.status(deviceId),
     queryFn: ({ signal }) => screenApi.deviceInfo.status(deviceId, signal),
@@ -305,7 +305,7 @@ function DeviceStatusDonuts({ deviceId }: { deviceId: number }) {
   return <ChartBox option={option} />
 }
 
-function HistoryChartPanel({ deviceId }: { deviceId: number }) {
+function HistoryChartPanel({ deviceId }: { deviceId: string }) {
   const history = useQuery({
     queryKey: screenKeys.deviceInfo.history(deviceId),
     queryFn: ({ signal }) => screenApi.deviceInfo.history(deviceId, signal),
@@ -358,7 +358,7 @@ function HistoryChartPanel({ deviceId }: { deviceId: number }) {
   )
 }
 
-function WarningsBarPanel({ deviceId }: { deviceId: number }) {
+function WarningsBarPanel({ deviceId }: { deviceId: string }) {
   const warnings = useQuery({
     queryKey: screenKeys.deviceInfo.warnings(deviceId),
     queryFn: ({ signal }) => screenApi.deviceInfo.warnings(deviceId, signal),
@@ -402,7 +402,7 @@ function WarningsBarPanel({ deviceId }: { deviceId: number }) {
   )
 }
 
-function RealtimePanel({ deviceId }: { deviceId: number; onSelectName: (name: string) => void }) {
+function RealtimePanel({ deviceId }: { deviceId: string; onSelectName: (name: string) => void }) {
   const realtime = useQuery({
     queryKey: screenKeys.deviceInfo.realtime(deviceId),
     queryFn: ({ signal }) => screenApi.deviceInfo.realtime(deviceId, signal),

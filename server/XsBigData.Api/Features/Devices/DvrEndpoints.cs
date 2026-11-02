@@ -127,11 +127,11 @@ public static class DvrEndpoints
 
             var items = await query
                 .OrderBy(d => d.SortOrder).ThenBy(d => d.Id)
-                .Select(d => new { d.Id, d.Name, d.BaseId })
+                .Select(d => new DvrItemRow(d.Id, d.Name, d.BaseId))
                 .ToListAsync(ct);
-            return Results.Ok(ApiResponse<object>.Ok(items));
+            return Results.Ok(ApiResponse<IReadOnlyList<DvrItemRow>>.Ok(items));
         }).RequirePermission(AppPermissions.CameraList)
-        .ProducesEnvelope<object>()
+        .ProducesEnvelope<IReadOnlyList<DvrItemRow>>()
         .WithDataScopeEnforced();
     }
 
@@ -140,6 +140,9 @@ public static class DvrEndpoints
         string.IsNullOrEmpty(plain)
             ? null
             : provider.CreateProtector(ProtectorPurpose).Protect(plain);
+
+    /// <summary>录像机下拉项(GET /api/dvrs/items)。</summary>
+    public sealed record DvrItemRow(int Id, string Name, int BaseId);
 
     public sealed record DvrRow(
         int Id, string Name, int ModelId, string? ModelName, string? DomainIp, string? SignalType,

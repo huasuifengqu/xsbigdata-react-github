@@ -32,7 +32,7 @@ public static class ValveControlEndpoints
             .ProducesEnvelope<ValveRow>()
             .WithDataScopeEnforced();
         group.MapPost("/valve-command", ValveCommandAsync).RequirePermission(AppPermissions.ControllerControl)
-            .ProducesEnvelope<object>()
+            .ProducesEnvelope<ValveCommandResult>()
             .WithDataScopeEnforced();
 
         return app;
@@ -151,7 +151,7 @@ public static class ValveControlEndpoints
             ct);
         await transaction.CommitAsync(ct);
 
-        return Results.Ok(ApiResponse<object>.Ok(new { log.Id }));
+        return Results.Ok(ApiResponse<ValveCommandResult>.Ok(new ValveCommandResult(log.Id)));
     }
 
     /// <summary>阀门命令中文名称（审计日志展示）。</summary>
@@ -165,6 +165,9 @@ public static class ValveControlEndpoints
 
     /// <summary>阀门命令下发请求。</summary>
     public sealed record ValveCommandRequest(int DeviceId, string ActOrder);
+
+    /// <summary>阀门命令下发结果(POST /api/industry-screen/valve-command)。</summary>
+    public sealed record ValveCommandResult(long Id);
 
     /// <summary>节点控制器行(带当前开关态与在途命令标记)。</summary>
     public sealed record ValveRow(int Id, string Name, bool OnOff, bool Pending, string? TravelOperation);

@@ -38,6 +38,9 @@ export type PortalApplyRow = Narrowed<Schemas['PortalApplyRow']>
 /** PortalMessageRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type PortalMessageRow = Narrowed<Schemas['PortalMessageRow']>
 
+/** PortalPublicityDetail（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type PortalPublicityDetail = Narrowed<Schemas['PortalPublicityDetail']>
+
 /** PortalPublicityRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type PortalPublicityRow = Narrowed<Schemas['PortalPublicityRow']>
 
@@ -170,6 +173,24 @@ export function isPortalMessageRow(v: unknown): v is Narrowed<Schemas['PortalMes
   )
 }
 
+export function isPortalPublicityDetail(v: unknown): v is Narrowed<Schemas['PortalPublicityDetail']> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  return (
+    typeof o.id === 'number' &&
+    typeof o.title === 'string' &&
+    (o.author === null || typeof o.author === 'string') &&
+    (o.digest === null || typeof o.digest === 'string') &&
+    typeof o.contentHtml === 'string' &&
+    (o.coverImage === null || typeof o.coverImage === 'string') &&
+    (o.sourceUrl === null || typeof o.sourceUrl === 'string') &&
+    typeof o.active === 'boolean' &&
+    (o.startDate === null || typeof o.startDate === 'string') &&
+    (o.endDate === null || typeof o.endDate === 'string') &&
+    typeof o.createTime === 'string'
+  )
+}
+
 export function isPortalPublicityRow(v: unknown): v is Narrowed<Schemas['PortalPublicityRow']> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
   const o = v as Record<string, unknown>
@@ -226,6 +247,11 @@ export function isPortalAdminProjectAppliesData(v: unknown): v is PagedResultOfP
 /** GET /api/portal-admin/project-publicities 的 data 载荷守卫 */
 export function isPortalAdminProjectPublicitiesData(v: unknown): v is PagedResultOfPortalPublicityRow {
   return isPagedResultOfPortalPublicityRow(v)
+}
+
+/** GET /api/portal-admin/project-publicities/{id} 的 data 载荷守卫 */
+export function isPortalAdminProjectPublicitiesByIdData(v: unknown): v is PortalPublicityDetail {
+  return isPortalPublicityDetail(v)
 }
 
 /** GET /api/portal-admin/supply-demands 的 data 载荷守卫 */

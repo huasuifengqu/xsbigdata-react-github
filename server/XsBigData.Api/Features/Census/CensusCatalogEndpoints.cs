@@ -34,7 +34,7 @@ public static class CensusCatalogEndpoints
             .ProducesEnvelope<PagedResult<PlantItemRow>>();
         // 品种下拉被普查品种/统计页共用,用 OR 复合策略
         plant.MapGet("/items", PlantItemsAsync).RequireAuthorization(AppPermissions.DropdownPolicies.CensusCatalogs)
-            .ProducesEnvelope<object>();
+            .ProducesEnvelope<IReadOnlyList<PlantItemOptionRow>>();
         plant.MapPost("/", PlantSaveAsync).RequirePermission(AppPermissions.CensusCatalogAdd)
             .ProducesEnvelope();
         plant.MapDelete("/{id:int}", PlantDeleteAsync).RequirePermission(AppPermissions.CensusCatalogDelete)
@@ -239,10 +239,13 @@ public static class CensusCatalogEndpoints
         }
 
         var items = await query.OrderBy(p => p.SortOrder).ThenBy(p => p.Id)
-            .Select(p => new { p.Id, p.Name, p.CategoryId })
+            .Select(p => new PlantItemOptionRow(p.Id, p.Name, p.CategoryId))
             .ToListAsync(ct);
-        return Results.Ok(ApiResponse<object>.Ok(items));
+        return Results.Ok(ApiResponse<IReadOnlyList<PlantItemOptionRow>>.Ok(items));
     }
+
+    /// <summary>品种下拉项(GET /api/census/plants/items)。</summary>
+    public sealed record PlantItemOptionRow(int Id, string Name, int? CategoryId);
 
     private static async Task<IResult> PlantSaveAsync(PlantItemSaveRequest req, XsBigDataDbContext db, HttpContext http, AuditService audit, CancellationToken ct)
     {

@@ -33,41 +33,40 @@ public static class NonglianwangEndpoints
     {
         var group = app.MapGroup("/api/device-info").WithTags("设备信息大屏");
         group.MapGet("/collect-points", GetCollectPointsAsync).RequirePermission(AppPermissions.ScreenView)
-            .ProducesEnvelope<JsonElement>();
+            .ProducesEnvelope<IReadOnlyList<DeviceInfoCollectArea>>();
         group.MapGet("/realtime/{deviceId}", GetRealtimeAsync).RequirePermission(AppPermissions.ScreenView)
             .ProducesEnvelope<JsonElement>();
         group.MapGet("/status/{deviceId}", GetStatusAsync).RequirePermission(AppPermissions.ScreenView)
-            .ProducesEnvelope<object>();
+            .ProducesEnvelope<DeviceInfoStatusCount>();
         group.MapGet("/history/{deviceId}", GetHistoryAsync).RequirePermission(AppPermissions.ScreenView)
             .ProducesEnvelope<JsonElement>();
         group.MapGet("/warnings/{deviceId}", GetWarningsAsync).RequirePermission(AppPermissions.ScreenView)
             .ProducesEnvelope<JsonElement>();
         group.MapGet("/config", GetConfigAsync).RequirePermission(AppPermissions.SystemSettingManage)
-            .ProducesEnvelope<object>();
+            .ProducesEnvelope<DeviceInfoConfig>();
         group.MapPut("/config", SaveConfigAsync).RequirePermission(AppPermissions.SystemSettingManage)
-            .ProducesEnvelope<object>();
+            .ProducesEnvelope<DeviceInfoConfigSaveResult>();
         return app;
     }
 
     /// <summary>采集点静态清单(坐标为 BD-09,前端上腾讯地图前自行转 GCJ-02)。
     /// 审查 XS-PERF-13:约 4KB 内嵌 JSON 提为 static readonly 预解析,不再每请求重复反序列化。</summary>
-    private static readonly JsonElement CollectPoints = JsonSerializer.Deserialize<JsonElement>(CollectPointsJson);
+    private static readonly IReadOnlyList<DeviceInfoCollectArea> CollectPoints = JsonSerializer.Deserialize<List<DeviceInfoCollectArea>>(
+        CollectPointsJson, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
 
     private static IResult GetCollectPointsAsync()
     {
-        return Results.Ok(ApiResponse<JsonElement>.Ok(CollectPoints));
+        return Results.Ok(ApiResponse<IReadOnlyList<DeviceInfoCollectArea>>.Ok(CollectPoints));
     }
 
     /// <summary>读取平台配置(密码不回显)。</summary>
     private static async Task<IResult> GetConfigAsync(XsBigDataDbContext db, CancellationToken ct)
     {
         var rows = await SettingEndpoints.ReadSettingsAsync(db, new[] { UrlKey, UsernameKey, PasswordKey }, ct);
-        return Results.Ok(ApiResponse<object>.Ok(new
-        {
-            baseUrl = rows.GetValueOrDefault(UrlKey),
-            username = rows.GetValueOrDefault(UsernameKey),
-            hasPassword = rows.GetValueOrDefault(PasswordKey) is not null,
-        }));
+        return Results.Ok(ApiResponse<DeviceInfoConfig>.Ok(new DeviceInfoConfig(
+            rows.GetValueOrDefault(UrlKey),
+            rows.GetValueOrDefault(UsernameKey),
+            rows.GetValueOrDefault(PasswordKey) is not null)));
     }
 
     /// <summary>保存平台配置(密码留空 = 不修改)。</summary>
@@ -124,7 +123,7 @@ public static class NonglianwangEndpoints
         await db.SaveChangesAsync(ct);
 
         NonglianwangTokenService.ResetCache();
-        return Results.Ok(ApiResponse<object>.Ok(new { baseUrl }));
+        return Results.Ok(ApiResponse<DeviceInfoConfigSaveResult>.Ok(new DeviceInfoConfigSaveResult(baseUrl)));
     }
 
     /// <summary>平台请求端点级限时(审查 L-7):共享 HttpClient 默认超时近百秒,上游挂起会拖住大屏请求。</summary>
@@ -207,11 +206,9 @@ public static class NonglianwangEndpoints
             await Task.WhenAll(sensingTask, ctrlTask);
             var sensing = await sensingTask;
             var ctrl = await ctrlTask;
-            return Results.Ok(ApiResponse<object>.Ok(new
-            {
-                sensing = CountOnline(sensing),
-                ctrl = CountOnline(ctrl),
-            }));
+            return Results.Ok(ApiResponse<DeviceInfoStatusCount>.Ok(new DeviceInfoStatusCount(
+                CountOnline(sensing),
+                CountOnline(ctrl))));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -225,7 +222,7 @@ public static class NonglianwangEndpoints
     }
 
     /// <summary>老版在线口径:!Disabled 为在线。</summary>
-    private static object CountOnline(JsonElement list)
+    private static DeviceInfoOnlineCount CountOnline(JsonElement list)
     {
         var total = list.GetArrayLength();
         var online = 0;
@@ -236,7 +233,8 @@ public static class NonglianwangEndpoints
                 online++;
             }
         }
-        return new { online, offline = total - online };
+
+        return new DeviceInfoOnlineCount(online, total - online);
     }
 
     /// <summary>历史数据(原始 ColumnNames/Rows 结构,前端按 SurveyName 取序列)。</summary>
@@ -367,6 +365,24 @@ public static class NonglianwangEndpoints
             return null;
         }
     }
+
+    /// <summary>采集点分区(GET /api/device-info/collect-points)。</summary>
+    public sealed record DeviceInfoCollectArea(string Title, IReadOnlyList<DeviceInfoCollectPoint> Data);
+
+    /// <summary>采集点(deviceId 为平台字符串编号,非本地主键)。</summary>
+    public sealed record DeviceInfoCollectPoint(string DeviceId, string Name, double Lon, double Lat);
+
+    /// <summary>设备在线计数(GET /api/device-info/status/{deviceId})。</summary>
+    public sealed record DeviceInfoStatusCount(DeviceInfoOnlineCount Sensing, DeviceInfoOnlineCount Ctrl);
+
+    /// <summary>单类设备在线/离线数。</summary>
+    public sealed record DeviceInfoOnlineCount(int Online, int Offline);
+
+    /// <summary>平台配置(GET /api/device-info/config;密码不回显)。</summary>
+    public sealed record DeviceInfoConfig(string? BaseUrl, string? Username, bool HasPassword);
+
+    /// <summary>平台配置保存结果(PUT /api/device-info/config)。</summary>
+    public sealed record DeviceInfoConfigSaveResult(string? BaseUrl);
 
     public sealed record NonglianwangConfigRequest(string? BaseUrl, string? Username, string? Password);
 }

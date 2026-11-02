@@ -112,10 +112,10 @@ export const screenKeys = {
   /** 设备信息大屏族(状态/实时/历史/告警按 deviceId 变体,整族失效打 deviceInfo.all)。 */
   deviceInfo: {
     all: ['screen', 'device-info'] as const,
-    status: (deviceId: number) => ['screen', 'device-info', 'status', deviceId] as const,
-    realtime: (deviceId: number) => ['screen', 'device-info', 'realtime', deviceId] as const,
-    history: (deviceId: number) => ['screen', 'device-info', 'history', deviceId] as const,
-    warnings: (deviceId: number) => ['screen', 'device-info', 'warnings', deviceId] as const,
+    status: (deviceId: string) => ['screen', 'device-info', 'status', deviceId] as const,
+    realtime: (deviceId: string) => ['screen', 'device-info', 'realtime', deviceId] as const,
+    history: (deviceId: string) => ['screen', 'device-info', 'history', deviceId] as const,
+    warnings: (deviceId: string) => ['screen', 'device-info', 'warnings', deviceId] as const,
   },
 }
 

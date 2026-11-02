@@ -18,7 +18,7 @@ public static class CensusEntityEndpoints
         group.MapGet("/", ListAsync).RequirePermission(AppPermissions.CensusEntityList)
             .ProducesEnvelope<PagedResult<CensusEntityRow>>();
         group.MapGet("/items", ItemsAsync).RequirePermission(AppPermissions.CensusEntityList)
-            .ProducesEnvelope<object>();
+            .ProducesEnvelope<IReadOnlyList<CensusEntityItemRow>>();
         group.MapPost("/", AddAsync).RequirePermission(AppPermissions.CensusEntityAdd)
             .ProducesEnvelope<int>();
         group.MapPut("/{id:int}", EditAsync).RequirePermission(AppPermissions.CensusEntityEdit)
@@ -123,10 +123,14 @@ public static class CensusEntityEndpoints
 
         var items = await query
             .OrderBy(e => e.SortOrder).ThenBy(e => e.Id)
-            .Select(e => new { e.Id, e.Name, e.GeographyId, e.Industry, e.Lat, e.Lon })
+            .Select(e => new CensusEntityItemRow(e.Id, e.Name, e.GeographyId, e.Industry, e.Lat, e.Lon))
             .ToListAsync(ct);
-        return Results.Ok(ApiResponse<object>.Ok(items));
+        return Results.Ok(ApiResponse<IReadOnlyList<CensusEntityItemRow>>.Ok(items));
     }
+
+    /// <summary>经营主体下拉项(GET /api/census/entities/items)。</summary>
+    public sealed record CensusEntityItemRow(
+        int Id, string Name, int? GeographyId, string? Industry, string? Lat, string? Lon);
 
     private static async Task<IResult> AddAsync(
         CensusEntitySaveRequest req, XsBigDataDbContext db, HttpContext http, AuditService audit, CancellationToken ct)

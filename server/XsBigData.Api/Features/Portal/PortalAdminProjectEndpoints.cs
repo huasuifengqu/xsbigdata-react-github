@@ -27,7 +27,7 @@ public static class PortalAdminProjectEndpoints
         publicities.MapGet("/", ListPublicitiesAsync)
             .ProducesEnvelope<PagedResult<PortalPublicityRow>>();
         publicities.MapGet("/{id:int}", GetPublicityAsync)
-            .ProducesEnvelope<object>();
+            .ProducesEnvelope<PortalPublicityDetail>();
         publicities.MapPost("/", CreatePublicityAsync)
             .ProducesEnvelope<int>();
         publicities.MapPut("/{id:int}", UpdatePublicityAsync)
@@ -191,12 +191,19 @@ public static class PortalAdminProjectEndpoints
             .Where(p => p.Id == id)
             // 审查 X-7(2026-09-09):补 CreateTime——前端 PortalPublicityDetail 声明 createTime 必填,
             // 详情投影独缺该字段致运行时 undefined、类型在骗人
-            .Select(p => new { p.Id, p.Title, p.Author, p.Digest, p.ContentHtml, p.CoverImage, p.SourceUrl, p.Active, p.StartDate, p.EndDate, p.CreateTime })
+            .Select(p => new PortalPublicityDetail(
+                p.Id, p.Title, p.Author, p.Digest, p.ContentHtml, p.CoverImage, p.SourceUrl,
+                p.Active, p.StartDate, p.EndDate, p.CreateTime))
             .FirstOrDefaultAsync(ct);
         return item is null
             ? Results.Json(ApiResult.Fail("公示不存在"), statusCode: StatusCodes.Status404NotFound)
-            : Results.Ok(ApiResponse<object>.Ok(item));
+            : Results.Ok(ApiResponse<PortalPublicityDetail>.Ok(item));
     }
+
+    /// <summary>公示详情(GET /api/portal-admin/project-publicities/{id})。</summary>
+    public sealed record PortalPublicityDetail(
+        int Id, string Title, string? Author, string? Digest, string ContentHtml, string? CoverImage,
+        string? SourceUrl, bool Active, DateTime? StartDate, DateTime? EndDate, DateTime CreateTime);
 
     private static async Task<IResult> CreatePublicityAsync(
         PortalPublicitySaveRequest req, HttpContext http, XsBigDataDbContext db, AuditService audit, CancellationToken ct)

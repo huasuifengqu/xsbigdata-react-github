@@ -95,6 +95,42 @@ export interface components {
             readonly message: null | string;
             readonly code?: null | string;
         };
+        readonly ApiResponseOfDeviceInfoConfig: {
+            readonly success: boolean;
+            readonly data: null | components["schemas"]["DeviceInfoConfig"];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfDeviceInfoConfigSaveResult: {
+            readonly success: boolean;
+            readonly data: null | components["schemas"]["DeviceInfoConfigSaveResult"];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfDeviceInfoStatusCount: {
+            readonly success: boolean;
+            readonly data: null | components["schemas"]["DeviceInfoStatusCount"];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfDeviceScreenDeviceDetail: {
+            readonly success: boolean;
+            readonly data: null | components["schemas"]["DeviceScreenDeviceDetail"];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfDeviceScreenOverview: {
+            readonly success: boolean;
+            readonly data: null | components["schemas"]["DeviceScreenOverview"];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfDeviceScreenReadings: {
+            readonly success: boolean;
+            readonly data: null | components["schemas"]["DeviceScreenReadings"];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
         readonly ApiResponseOfDeviceStatusRow: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["DeviceStatusRow"];
@@ -104,6 +140,18 @@ export interface components {
         readonly ApiResponseOfExternalSettings: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["ExternalSettings"];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfFarmlandConfigSaveResult: {
+            readonly success: boolean;
+            readonly data: null | components["schemas"]["FarmlandConfigSaveResult"];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfFarmlandConfigView: {
+            readonly success: boolean;
+            readonly data: null | components["schemas"]["FarmlandConfigView"];
             readonly message: null | string;
             readonly code?: null | string;
         };
@@ -122,6 +170,12 @@ export interface components {
             readonly message: null | string;
             readonly code?: null | string;
         };
+        readonly ApiResponseOfIReadOnlyListOfBaseItemRow: {
+            readonly success: boolean;
+            readonly data: null | readonly components["schemas"]["BaseItemRow"][];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
         readonly ApiResponseOfIReadOnlyListOfCategoryItem: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["CategoryItem"][];
@@ -134,15 +188,63 @@ export interface components {
             readonly message: null | string;
             readonly code?: null | string;
         };
+        readonly ApiResponseOfIReadOnlyListOfCensusEntityItemRow: {
+            readonly success: boolean;
+            readonly data: null | readonly components["schemas"]["CensusEntityItemRow"][];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
         readonly ApiResponseOfIReadOnlyListOfClassRow: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["ClassRow"][];
             readonly message: null | string;
             readonly code?: null | string;
         };
+        readonly ApiResponseOfIReadOnlyListOfCommItemRow: {
+            readonly success: boolean;
+            readonly data: null | readonly components["schemas"]["CommItemRow"][];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
         readonly ApiResponseOfIReadOnlyListOfControlDeviceRow: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["ControlDeviceRow"][];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfIReadOnlyListOfDeviceClassItemRow: {
+            readonly success: boolean;
+            readonly data: null | readonly components["schemas"]["DeviceClassItemRow"][];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfIReadOnlyListOfDeviceInfoCollectArea: {
+            readonly success: boolean;
+            readonly data: null | readonly components["schemas"]["DeviceInfoCollectArea"][];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfIReadOnlyListOfDeviceModelItemRow: {
+            readonly success: boolean;
+            readonly data: null | readonly components["schemas"]["DeviceModelItemRow"][];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfIReadOnlyListOfDeviceScreenDeviceRow: {
+            readonly success: boolean;
+            readonly data: null | readonly components["schemas"]["DeviceScreenDeviceRow"][];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfIReadOnlyListOfDeviceScreenMonthlyStatRow: {
+            readonly success: boolean;
+            readonly data: null | readonly components["schemas"]["DeviceScreenMonthlyStatRow"][];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfIReadOnlyListOfDvrItemRow: {
+            readonly success: boolean;
+            readonly data: null | readonly components["schemas"]["DvrItemRow"][];
             readonly message: null | string;
             readonly code?: null | string;
         };
@@ -200,6 +302,18 @@ export interface components {
             readonly message: null | string;
             readonly code?: null | string;
         };
+        readonly ApiResponseOfIReadOnlyListOfPlantItemOptionRow: {
+            readonly success: boolean;
+            readonly data: null | readonly components["schemas"]["PlantItemOptionRow"][];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfIReadOnlyListOfPlotItemRow: {
+            readonly success: boolean;
+            readonly data: null | readonly components["schemas"]["PlotItemRow"][];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
         readonly ApiResponseOfIReadOnlyListOfPortalMessageRow: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["PortalMessageRow"][];
@@ -239,6 +353,36 @@ export interface components {
         readonly ApiResponseOfIReadOnlyListOfSensorStatRow: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["SensorStatRow"][];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfIReadOnlyListOfStatisticsAnnualTrendRow: {
+            readonly success: boolean;
+            readonly data: null | readonly components["schemas"]["StatisticsAnnualTrendRow"][];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfIReadOnlyListOfStatisticsEntityCountRow: {
+            readonly success: boolean;
+            readonly data: null | readonly components["schemas"]["StatisticsEntityCountRow"][];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfIReadOnlyListOfStatisticsIndustryAreaRow: {
+            readonly success: boolean;
+            readonly data: null | readonly components["schemas"]["StatisticsIndustryAreaRow"][];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfIReadOnlyListOfStatisticsLandProportionRow: {
+            readonly success: boolean;
+            readonly data: null | readonly components["schemas"]["StatisticsLandProportionRow"][];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfIReadOnlyListOfStatisticsOutputRankingRow: {
+            readonly success: boolean;
+            readonly data: null | readonly components["schemas"]["StatisticsOutputRankingRow"][];
             readonly message: null | string;
             readonly code?: null | string;
         };
@@ -299,12 +443,6 @@ export interface components {
         readonly ApiResponseOfMySupplyDetail: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["MySupplyDetail"];
-            readonly message: null | string;
-            readonly code?: null | string;
-        };
-        readonly ApiResponseOfObject: {
-            readonly success: boolean;
-            readonly data: unknown;
             readonly message: null | string;
             readonly code?: null | string;
         };
@@ -524,6 +662,12 @@ export interface components {
             readonly message: null | string;
             readonly code?: null | string;
         };
+        readonly ApiResponseOfPortalPublicityDetail: {
+            readonly success: boolean;
+            readonly data: null | components["schemas"]["PortalPublicityDetail"];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
         readonly ApiResponseOfPortalSessionUser: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["PortalSessionUser"];
@@ -560,6 +704,24 @@ export interface components {
             readonly message: null | string;
             readonly code?: null | string;
         };
+        readonly ApiResponseOfStatisticsEntitiesDistribution: {
+            readonly success: boolean;
+            readonly data: null | components["schemas"]["StatisticsEntitiesDistribution"];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfStatisticsLatestYear: {
+            readonly success: boolean;
+            readonly data: null | components["schemas"]["StatisticsLatestYear"];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfStatisticsScreenOverview: {
+            readonly success: boolean;
+            readonly data: null | components["schemas"]["StatisticsScreenOverview"];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
         readonly ApiResponseOfSupplyListItem: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["SupplyListItem"];
@@ -581,6 +743,12 @@ export interface components {
         readonly ApiResponseOfTwoFactorStatusResult: {
             readonly success: boolean;
             readonly data: null | components["schemas"]["TwoFactorStatusResult"];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
+        readonly ApiResponseOfValveCommandResult: {
+            readonly success: boolean;
+            readonly data: null | components["schemas"]["ValveCommandResult"];
             readonly message: null | string;
             readonly code?: null | string;
         };
@@ -640,6 +808,11 @@ export interface components {
             readonly clientIp: null | string;
             /** Format: date-time */
             readonly createTime: string;
+        };
+        readonly BaseItemRow: {
+            /** Format: int32 */
+            readonly id: number | string;
+            readonly name: string;
         };
         readonly BaseRow: {
             /** Format: int32 */
@@ -752,6 +925,16 @@ export interface components {
             readonly sortOrder: number | string;
             readonly memo?: null | string;
         };
+        readonly CensusEntityItemRow: {
+            /** Format: int32 */
+            readonly id: number | string;
+            readonly name: string;
+            /** Format: int32 */
+            readonly geographyId: null | number | string;
+            readonly industry: null | string;
+            readonly lat: null | string;
+            readonly lon: null | string;
+        };
         readonly CensusEntityRow: {
             /** Format: int32 */
             readonly id: number | string;
@@ -848,6 +1031,13 @@ export interface components {
              */
             readonly sortOrder: number | string;
             readonly memo?: null | string;
+        };
+        readonly CommItemRow: {
+            /** Format: int32 */
+            readonly id: number | string;
+            readonly name: string;
+            /** Format: int32 */
+            readonly baseId: number | string;
         };
         readonly CommRow: {
             /** Format: int32 */
@@ -966,8 +1156,139 @@ export interface components {
         };
         /** @enum {unknown} */
         readonly DeviceCategory: "Sensor" | "Controller" | "Comm" | "Dvr" | "Camera";
+        readonly DeviceClassItemRow: {
+            /** Format: int32 */
+            readonly id: number | string;
+            readonly name: string;
+            readonly dataUnit: null | string;
+        };
+        readonly DeviceInfoCollectArea: {
+            readonly title: string;
+            readonly data: readonly components["schemas"]["DeviceInfoCollectPoint"][];
+        };
+        readonly DeviceInfoCollectPoint: {
+            readonly deviceId: string;
+            readonly name: string;
+            /** Format: double */
+            readonly lon: number | string;
+            /** Format: double */
+            readonly lat: number | string;
+        };
+        readonly DeviceInfoConfig: {
+            readonly baseUrl: null | string;
+            readonly username: null | string;
+            readonly hasPassword: boolean;
+        };
+        readonly DeviceInfoConfigSaveResult: {
+            readonly baseUrl: null | string;
+        };
+        readonly DeviceInfoOnlineCount: {
+            /** Format: int32 */
+            readonly online: number | string;
+            /** Format: int32 */
+            readonly offline: number | string;
+        };
+        readonly DeviceInfoStatusCount: {
+            readonly sensing: components["schemas"]["DeviceInfoOnlineCount"];
+            readonly ctrl: components["schemas"]["DeviceInfoOnlineCount"];
+        };
+        readonly DeviceModelItemRow: {
+            /** Format: int32 */
+            readonly id: number | string;
+            readonly name: string;
+        };
         /** @enum {unknown} */
         readonly DeviceOnlineState: "Online" | "Alarm" | "Offline";
+        readonly DeviceScreenClassCount: {
+            readonly name: null | string;
+            /** Format: int32 */
+            readonly count: number | string;
+        };
+        readonly DeviceScreenDeviceDetail: {
+            /** Format: int32 */
+            readonly id: number | string;
+            readonly code: string;
+            readonly name: string;
+            readonly className: null | string;
+            readonly unit: null | string;
+            /** Format: double */
+            readonly upLimit: null | number | string;
+            /** Format: double */
+            readonly downLimit: null | number | string;
+            /** Format: int32 */
+            readonly onlineState: number | string;
+            readonly enabled: boolean;
+            readonly plotName: null | string;
+            readonly baseName: null | string;
+            /** Format: double */
+            readonly lng: null | number | string;
+            /** Format: double */
+            readonly lat: null | number | string;
+            /** Format: int32 */
+            readonly total: number | string;
+            readonly sampled: boolean;
+            readonly points: components["schemas"]["JsonElement"];
+        };
+        readonly DeviceScreenDeviceRow: {
+            /** Format: int32 */
+            readonly id: number | string;
+            readonly code: string;
+            readonly name: string;
+            readonly className: null | string;
+            readonly unit: null | string;
+            /** Format: int32 */
+            readonly onlineState: number | string;
+            readonly enabled: boolean;
+            readonly plotName: null | string;
+            readonly baseName: null | string;
+            /** Format: double */
+            readonly lng: null | number | string;
+            /** Format: double */
+            readonly lat: null | number | string;
+            /** Format: double */
+            readonly latestValue: number | string;
+            /** Format: date-time */
+            readonly latestTime: string;
+        };
+        readonly DeviceScreenMonthlyStatRow: {
+            /** Format: int32 */
+            readonly sensorId: number | string;
+            readonly name: null | string;
+            readonly code: null | string;
+            readonly unit: null | string;
+            /** Format: double */
+            readonly avg: number | string;
+            /** Format: double */
+            readonly max: number | string;
+            /** Format: double */
+            readonly min: number | string;
+            /** Format: int32 */
+            readonly samples: number | string;
+        };
+        readonly DeviceScreenOverview: {
+            /** Format: int32 */
+            readonly total: number | string;
+            /** Format: int32 */
+            readonly online: number | string;
+            /** Format: int32 */
+            readonly offline: number | string;
+            /** Format: int32 */
+            readonly alarm: number | string;
+            /** Format: int32 */
+            readonly disabled: number | string;
+            /** Format: int32 */
+            readonly noCoordinate: number | string;
+            /** Format: date-time */
+            readonly latestDataTime: null | string;
+            readonly syncHint: null | string;
+            readonly byClass: readonly components["schemas"]["DeviceScreenClassCount"][];
+        };
+        readonly DeviceScreenReadings: {
+            /** Format: int32 */
+            readonly total: number | string;
+            readonly sampled: boolean;
+            readonly points: components["schemas"]["JsonElement"];
+        };
         readonly DeviceStatusRow: {
             /** Format: int32 */
             readonly sensorOnline: number | string;
@@ -977,6 +1298,13 @@ export interface components {
             readonly controllerOnline: number | string;
             /** Format: int32 */
             readonly controllerOffline: number | string;
+        };
+        readonly DvrItemRow: {
+            /** Format: int32 */
+            readonly id: number | string;
+            readonly name: string;
+            /** Format: int32 */
+            readonly baseId: number | string;
         };
         readonly DvrRow: {
             /** Format: int32 */
@@ -1087,6 +1415,15 @@ export interface components {
         readonly FarmlandBoundsSaveRequest: {
             readonly industry: string;
             readonly bounds: readonly (number | string)[];
+        };
+        readonly FarmlandConfigSaveResult: {
+            readonly industry: string;
+            readonly bounds: readonly (number | string)[];
+        };
+        readonly FarmlandConfigView: {
+            readonly image: null | string;
+            readonly bounds: null | readonly (number | string)[];
+            readonly blocks: null | string;
         };
         readonly GeographyNode: {
             /** Format: int32 */
@@ -1764,6 +2101,13 @@ export interface components {
         readonly PasswordRandomSuggestion: {
             readonly password: string;
         };
+        readonly PlantItemOptionRow: {
+            /** Format: int32 */
+            readonly id: number | string;
+            readonly name: string;
+            /** Format: int32 */
+            readonly categoryId: null | number | string;
+        };
         readonly PlantItemRow: {
             /** Format: int32 */
             readonly id: number | string;
@@ -1805,6 +2149,13 @@ export interface components {
              */
             readonly sortOrder: number | string;
             readonly memo?: null | string;
+        };
+        readonly PlotItemRow: {
+            /** Format: int32 */
+            readonly id: number | string;
+            readonly name: string;
+            /** Format: int32 */
+            readonly baseId: number | string;
         };
         readonly PlotRow: {
             /** Format: int32 */
@@ -1968,6 +2319,23 @@ export interface components {
         };
         /** @enum {unknown} */
         readonly PortalProjectItemStatus: "Pending" | "Approved" | "Withdrawn" | "Rejected";
+        readonly PortalPublicityDetail: {
+            /** Format: int32 */
+            readonly id: number | string;
+            readonly title: string;
+            readonly author: null | string;
+            readonly digest: null | string;
+            readonly contentHtml: string;
+            readonly coverImage: null | string;
+            readonly sourceUrl: null | string;
+            readonly active: boolean;
+            /** Format: date-time */
+            readonly startDate: null | string;
+            /** Format: date-time */
+            readonly endDate: null | string;
+            /** Format: date-time */
+            readonly createTime: string;
+        };
         readonly PortalPublicityRow: {
             /** Format: int32 */
             readonly id: number | string;
@@ -2318,6 +2686,72 @@ export interface components {
         readonly SetupStateResponse: {
             readonly required: boolean;
         };
+        readonly StatisticsAnnualTrendRow: {
+            /** Format: int32 */
+            readonly year: number | string;
+            /** Format: int64 */
+            readonly outputValue: number | string;
+            /** Format: int64 */
+            readonly yield: number | string;
+        };
+        readonly StatisticsEntitiesDistribution: {
+            readonly byIndustry: readonly components["schemas"]["StatisticsIndustryCountRow"][];
+            readonly byGeography: readonly components["schemas"]["StatisticsGeographyIndustryCountRow"][];
+        };
+        readonly StatisticsEntityCountRow: {
+            readonly entityType: string;
+            /** Format: int32 */
+            readonly count: number | string;
+        };
+        readonly StatisticsGeographyIndustryCountRow: {
+            /** Format: int32 */
+            readonly geographyId: number | string;
+            readonly name: string;
+            readonly industry: string;
+            /** Format: int32 */
+            readonly count: number | string;
+        };
+        readonly StatisticsIndustryAreaRow: {
+            readonly industry: string;
+            /** Format: int64 */
+            readonly area: number | string;
+        };
+        readonly StatisticsIndustryCountRow: {
+            readonly industry: string;
+            /** Format: int32 */
+            readonly count: number | string;
+        };
+        readonly StatisticsLandProportionRow: {
+            readonly town: string;
+            /** Format: int64 */
+            readonly area: number | string;
+        };
+        readonly StatisticsLatestYear: {
+            /** Format: int32 */
+            readonly year: null | number | string;
+            readonly items: readonly components["schemas"]["StatisticsLatestYearItemRow"][];
+        };
+        readonly StatisticsLatestYearItemRow: {
+            readonly industry: string;
+            /** Format: int64 */
+            readonly area: number | string;
+            /** Format: int64 */
+            readonly yield: number | string;
+            /** Format: int64 */
+            readonly outputValue: number | string;
+        };
+        readonly StatisticsOutputRankingRow: {
+            readonly industry: string;
+            /** Format: int64 */
+            readonly outputValue: number | string;
+        };
+        readonly StatisticsScreenOverview: {
+            readonly landProportions: readonly components["schemas"]["StatisticsLandProportionRow"][];
+            readonly industryAreas: readonly components["schemas"]["StatisticsIndustryAreaRow"][];
+            readonly outputRankings: readonly components["schemas"]["StatisticsOutputRankingRow"][];
+            readonly entitiesDistribution: components["schemas"]["StatisticsEntitiesDistribution"];
+            readonly entitiesStats: readonly components["schemas"]["StatisticsEntityCountRow"][];
+        };
         readonly SupplyListItem: {
             /** Format: int32 */
             readonly id: number | string;
@@ -2408,6 +2842,10 @@ export interface components {
             /** Format: int32 */
             readonly deviceId: number | string;
             readonly actOrder: string;
+        };
+        readonly ValveCommandResult: {
+            /** Format: int64 */
+            readonly id: number | string;
         };
         readonly ValveRow: {
             /** Format: int32 */

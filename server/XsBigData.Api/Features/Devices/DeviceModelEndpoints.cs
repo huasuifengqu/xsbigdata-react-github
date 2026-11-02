@@ -136,12 +136,15 @@ public static class DeviceModelEndpoints
 
             var items = await query
                 .OrderBy(m => m.SortOrder).ThenBy(m => m.Id)
-                .Select(m => new { m.Id, m.Name })
+                .Select(m => new DeviceModelItemRow(m.Id, m.Name))
                 .ToListAsync(ct);
-            return Results.Ok(ApiResponse<object>.Ok(items));
+            return Results.Ok(ApiResponse<IReadOnlyList<DeviceModelItemRow>>.Ok(items));
         }).RequirePermission(AppPermissions.DeviceModelList)
-        .ProducesEnvelope<object>();
+        .ProducesEnvelope<IReadOnlyList<DeviceModelItemRow>>();
     }
+
+    /// <summary>设备型号下拉项(GET /api/device-models/items)。</summary>
+    public sealed record DeviceModelItemRow(int Id, string Name);
 
     public sealed record ModelRow(
         int Id, string Name, DeviceCategory Category, int? ClassId, string? ClassName,

@@ -1,5 +1,15 @@
-import type { MachineryConfig, MachineryViewUrl } from '@shared/api/contracts/guards/devices.guards'
-import type { MapNodeRow, MapPointRow } from '@shared/api/contracts/guards/screen.guards'
+import type {
+  DeviceInfoCollectArea,
+  DeviceInfoConfig,
+  MachineryConfig,
+  MachineryViewUrl,
+} from '@shared/api/contracts/guards/devices.guards'
+import type {
+  FarmlandConfigSaveResult,
+  FarmlandConfigView,
+  MapNodeRow,
+  MapPointRow,
+} from '@shared/api/contracts/guards/screen.guards'
 import type {
   AuditRow,
   ExternalSettings,
@@ -18,7 +28,7 @@ import { http } from '../app/http'
 /**
  * 系统管理域 API(用户/角色/菜单授权/审计日志/系统设置/贴图标定)。
  * 行类型全部来自生成契约(R1-4 行类型退役),别名保历史名;
- * FarmlandConfig 保留手写:生成侧无此 schema(farmland-config 端点文档返回匿名 Object 形状)。
+ * FarmlandConfig 由生成契约 FarmlandConfigView 派生:bounds 收窄为四元组(页面/贴图换算按元组消费)。
  * GET 读路径载荷经 withGuard 过对应域生成守卫(跨域端点各归其域,装载见 @shared/api/schemas-loader);
  * 写路径生成器只发读闭包守卫,直通豁免。
  */
@@ -34,11 +44,20 @@ export type {
 /** 第三方平台凭据(machinery/device-info 共用)= 生成契约 MachineryConfig,别名保历史名。 */
 export type PlatformConfig = MachineryConfig
 
-/** 贴图标定配置(GET /api/industry-screen/farmland-config)。生成侧无此 schema(后端该响应是匿名形状)。 */
-export interface FarmlandConfig {
-  image: string | null
+/** 贴图标定配置(GET /api/industry-screen/farmland-config)= 生成契约 FarmlandConfigView;
+ * bounds 在契约里是可变长数值数组,消费侧按四元组语义派生为元组(长度校验在 toFarmlandConfig)。 */
+export type FarmlandConfig = Omit<FarmlandConfigView, 'bounds'> & {
   bounds: [number, number, number, number] | null
-  blocks: string | null
+}
+
+/** 生成契约 → 页面口径:仅长度恰为 4 的 bounds 视为有效四元组,其余按未配置(null)。 */
+export function toFarmlandConfig(view: FarmlandConfigView | null): FarmlandConfig | null {
+  if (!view) return null
+  const b = view.bounds
+  return {
+    ...view,
+    bounds: b && b.length === 4 ? [b[0]!, b[1]!, b[2]!, b[3]!] : null,
+  }
 }
 
 /** 贴图标定锚点:通讯节点(GET /api/industry-screen/map-nodes)= 生成契约 MapNodeRow。 */
@@ -255,30 +274,46 @@ export const adminApi = {
   },
   deviceInfo: {
     config: {
-      // 豁免直通:后端 ProducesEnvelope<object> 匿名形状,生成侧无可核守卫
       get: (signal?: AbortSignal) =>
-        http.get<never, PlatformConfig | null>('/api/device-info/config', withSignal(signal)),
+        withGuard(
+          http.get<never, DeviceInfoConfig | null>('/api/device-info/config', withSignal(signal)),
+          'devices',
+          '/api/device-info/config',
+          'DeviceInfoConfig',
+          (g) => g.isDeviceInfoConfigData,
+        ),
       save: (body: MachinerySaveBody) => http.put<never, null>('/api/device-info/config', body),
       collectPoints: (signal?: AbortSignal) =>
         withGuard(
-          http.get<never, unknown>('/api/device-info/collect-points', withSignal(signal)),
+          http.get<never, DeviceInfoCollectArea[] | null>(
+            '/api/device-info/collect-points',
+            withSignal(signal),
+          ),
           'devices',
           '/api/device-info/collect-points',
-          'JsonElement',
+          'DeviceInfoCollectArea[]',
           (g) => g.isDeviceInfoCollectPointsData,
         ),
     },
   },
   industryScreen: {
     farmlandConfig: {
-      // 豁免直通:后端 ProducesEnvelope<object> 匿名形状,生成侧无可核守卫(手写 FarmlandConfig 承载)
       get: (industry: string, signal?: AbortSignal) =>
-        http.get<never, FarmlandConfig | null>(
-          `/api/industry-screen/farmland-config?industry=${encodeURIComponent(industry)}`,
-          withSignal(signal),
-        ),
+        withGuard(
+          http.get<never, FarmlandConfigView | null>(
+            `/api/industry-screen/farmland-config?industry=${encodeURIComponent(industry)}`,
+            withSignal(signal),
+          ),
+          'screen',
+          '/api/industry-screen/farmland-config',
+          'FarmlandConfigView',
+          (g) => g.isIndustryScreenFarmlandConfigData,
+        ).then(toFarmlandConfig),
       save: (body: { industry: string; bounds: [number, number, number, number] }) =>
-        http.put<never, unknown>('/api/industry-screen/farmland-config', body),
+        http.put<never, FarmlandConfigSaveResult | null>(
+          '/api/industry-screen/farmland-config',
+          body,
+        ),
     },
     mapNodes: (industry: string, signal?: AbortSignal) =>
       withGuard(

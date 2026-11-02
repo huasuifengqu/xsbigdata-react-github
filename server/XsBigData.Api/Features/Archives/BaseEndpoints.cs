@@ -19,7 +19,7 @@ public static class BaseEndpoints
             .ProducesEnvelope<PagedResult<BaseRow>>()
             .WithDataScopeEnforced();
         group.MapGet("/items", ItemsAsync).RequireAuthorization(AppPermissions.DropdownPolicies.LedgerArchives)
-            .ProducesEnvelope<object>()
+            .ProducesEnvelope<IReadOnlyList<BaseItemRow>>()
             .WithDataScopeEnforced();
         group.MapPost("/", AddAsync).RequirePermission(AppPermissions.BaseAdd)
             .ProducesEnvelope<int>()
@@ -100,10 +100,13 @@ public static class BaseEndpoints
 
         var items = await query
             .OrderBy(b => b.SortOrder).ThenBy(b => b.Id)
-            .Select(b => new { b.Id, b.Name })
+            .Select(b => new BaseItemRow(b.Id, b.Name))
             .ToListAsync(ct);
-        return Results.Ok(ApiResponse<object>.Ok(items));
+        return Results.Ok(ApiResponse<IReadOnlyList<BaseItemRow>>.Ok(items));
     }
+
+    /// <summary>基地下拉项(GET /api/bases/items)。</summary>
+    public sealed record BaseItemRow(int Id, string Name);
 
     private static async Task<IResult> AddAsync(
         BaseSaveRequest req, XsBigDataDbContext db, HttpContext http, AuditService audit,

@@ -21,7 +21,7 @@ public static class DeviceClassEndpoints
         // 台账/型号/类别 list 权限即可),替换过窄的 deviceModel:list;数据仅 Id/Name/DataUnit 级
         group.MapGet("/items", ItemsAsync)
             .RequireAuthorization(AppPermissions.DropdownPolicies.LedgerDevices)
-            .ProducesEnvelope<object>();
+            .ProducesEnvelope<IReadOnlyList<DeviceClassItemRow>>();
         group.MapPost("/", AddAsync).RequirePermission(AppPermissions.DeviceClassAdd)
             .AddIdempotencyKey()
             .ProducesEnvelope<int>();
@@ -61,10 +61,13 @@ public static class DeviceClassEndpoints
         var items = await db.DeviceClasses.AsNoTracking()
             .Where(c => c.State)
             .OrderBy(c => c.SortOrder).ThenBy(c => c.Id)
-            .Select(c => new { c.Id, c.Name, c.DataUnit })
+            .Select(c => new DeviceClassItemRow(c.Id, c.Name, c.DataUnit))
             .ToListAsync(ct);
-        return Results.Ok(ApiResponse<object>.Ok(items));
+        return Results.Ok(ApiResponse<IReadOnlyList<DeviceClassItemRow>>.Ok(items));
     }
+
+    /// <summary>设备类别下拉项(GET /api/device-classes/items)。</summary>
+    public sealed record DeviceClassItemRow(int Id, string Name, string? DataUnit);
 
     private static async Task<IResult> AddAsync(
         ClassSaveRequest req, XsBigDataDbContext db, HttpContext http, AuditService audit, CancellationToken ct)

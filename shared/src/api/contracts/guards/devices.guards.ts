@@ -4,6 +4,8 @@
 // 装载点 src/api/schemas-loader.ts 按域动态 import（分域 chunk，rolldown 按需切），类型标注直接引用 ../schema 的类型层产物。
 import type { components } from '../schema'
 import type { Narrowed } from './_narrow'
+import { isJsonElement } from './common.guards'
+import type { JsonElement } from './common.guards'
 
 type Schemas = components['schemas']
 
@@ -25,6 +27,9 @@ export type CameraRow = Narrowed<Schemas['CameraRow']>
 /** ClassRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type ClassRow = Narrowed<Schemas['ClassRow']>
 
+/** CommItemRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type CommItemRow = Narrowed<Schemas['CommItemRow']>
+
 /** CommRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type CommRow = Narrowed<Schemas['CommRow']>
 
@@ -34,14 +39,38 @@ export type ControllerRow = Narrowed<Schemas['ControllerRow']>
 /** DeviceCategory（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type DeviceCategory = Narrowed<Schemas['DeviceCategory']>
 
+/** DeviceClassItemRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type DeviceClassItemRow = Narrowed<Schemas['DeviceClassItemRow']>
+
+/** DeviceInfoCollectArea（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type DeviceInfoCollectArea = Narrowed<Schemas['DeviceInfoCollectArea']>
+
+/** DeviceInfoCollectPoint（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type DeviceInfoCollectPoint = Narrowed<Schemas['DeviceInfoCollectPoint']>
+
+/** DeviceInfoConfig（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type DeviceInfoConfig = Narrowed<Schemas['DeviceInfoConfig']>
+
+/** DeviceInfoConfigSaveResult（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type DeviceInfoConfigSaveResult = Narrowed<Schemas['DeviceInfoConfigSaveResult']>
+
+/** DeviceInfoOnlineCount（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type DeviceInfoOnlineCount = Narrowed<Schemas['DeviceInfoOnlineCount']>
+
+/** DeviceInfoStatusCount（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type DeviceInfoStatusCount = Narrowed<Schemas['DeviceInfoStatusCount']>
+
+/** DeviceModelItemRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type DeviceModelItemRow = Narrowed<Schemas['DeviceModelItemRow']>
+
 /** DeviceOnlineState（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type DeviceOnlineState = Narrowed<Schemas['DeviceOnlineState']>
 
+/** DvrItemRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type DvrItemRow = Narrowed<Schemas['DvrItemRow']>
+
 /** DvrRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type DvrRow = Narrowed<Schemas['DvrRow']>
-
-/** JsonElement（XsBigData.Api.json components.schemas）的视图类型：任意 JSON 透传 */
-export type JsonElement = unknown
 
 /** MachineryConfig（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type MachineryConfig = Narrowed<Schemas['MachineryConfig']>
@@ -155,6 +184,16 @@ export function isClassRow(v: unknown): v is Narrowed<Schemas['ClassRow']> {
   )
 }
 
+export function isCommItemRow(v: unknown): v is Narrowed<Schemas['CommItemRow']> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  return (
+    typeof o.id === 'number' &&
+    typeof o.name === 'string' &&
+    typeof o.baseId === 'number'
+  )
+}
+
 export function isCommRow(v: unknown): v is Narrowed<Schemas['CommRow']> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
   const o = v as Record<string, unknown>
@@ -208,8 +247,85 @@ export function isDeviceCategory(v: unknown): v is Narrowed<Schemas['DeviceCateg
   return v === "Sensor" || v === "Controller" || v === "Comm" || v === "Dvr" || v === "Camera"
 }
 
+export function isDeviceClassItemRow(v: unknown): v is Narrowed<Schemas['DeviceClassItemRow']> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  return (
+    typeof o.id === 'number' &&
+    typeof o.name === 'string' &&
+    (o.dataUnit === null || typeof o.dataUnit === 'string')
+  )
+}
+
+export function isDeviceInfoCollectArea(v: unknown): v is Narrowed<Schemas['DeviceInfoCollectArea']> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  return (
+    typeof o.title === 'string' &&
+    (Array.isArray(o.data) && o.data.every(isDeviceInfoCollectPoint))
+  )
+}
+
+export function isDeviceInfoCollectPoint(v: unknown): v is Narrowed<Schemas['DeviceInfoCollectPoint']> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  return (
+    typeof o.deviceId === 'string' &&
+    typeof o.name === 'string' &&
+    typeof o.lon === 'number' &&
+    typeof o.lat === 'number'
+  )
+}
+
+export function isDeviceInfoConfig(v: unknown): v is Narrowed<Schemas['DeviceInfoConfig']> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  return (
+    (o.baseUrl === null || typeof o.baseUrl === 'string') &&
+    (o.username === null || typeof o.username === 'string') &&
+    typeof o.hasPassword === 'boolean'
+  )
+}
+
+export function isDeviceInfoOnlineCount(v: unknown): v is Narrowed<Schemas['DeviceInfoOnlineCount']> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  return (
+    typeof o.online === 'number' &&
+    typeof o.offline === 'number'
+  )
+}
+
+export function isDeviceInfoStatusCount(v: unknown): v is Narrowed<Schemas['DeviceInfoStatusCount']> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  return (
+    isDeviceInfoOnlineCount(o.sensing) &&
+    isDeviceInfoOnlineCount(o.ctrl)
+  )
+}
+
+export function isDeviceModelItemRow(v: unknown): v is Narrowed<Schemas['DeviceModelItemRow']> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  return (
+    typeof o.id === 'number' &&
+    typeof o.name === 'string'
+  )
+}
+
 export function isDeviceOnlineState(v: unknown): v is Narrowed<Schemas['DeviceOnlineState']> {
   return v === "Online" || v === "Alarm" || v === "Offline"
+}
+
+export function isDvrItemRow(v: unknown): v is Narrowed<Schemas['DvrItemRow']> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  return (
+    typeof o.id === 'number' &&
+    typeof o.name === 'string' &&
+    typeof o.baseId === 'number'
+  )
 }
 
 export function isDvrRow(v: unknown): v is Narrowed<Schemas['DvrRow']> {
@@ -238,10 +354,6 @@ export function isDvrRow(v: unknown): v is Narrowed<Schemas['DvrRow']> {
     (o.memo === null || typeof o.memo === 'string') &&
     typeof o.createTime === 'string'
   )
-}
-
-export function isJsonElement(_v: unknown): _v is unknown {
-  return true
 }
 
 export function isMachineryConfig(v: unknown): v is Narrowed<Schemas['MachineryConfig']> {
@@ -429,6 +541,11 @@ export function isCommsData(v: unknown): v is PagedResultOfCommRow {
   return isPagedResultOfCommRow(v)
 }
 
+/** GET /api/comms/items 的 data 载荷守卫 */
+export function isCommsItemsData(v: unknown): v is CommItemRow[] {
+  return (Array.isArray(v) && v.every(isCommItemRow))
+}
+
 /** GET /api/controllers 的 data 载荷守卫 */
 export function isControllersData(v: unknown): v is PagedResultOfControllerRow {
   return isPagedResultOfControllerRow(v)
@@ -439,9 +556,19 @@ export function isDeviceClassesData(v: unknown): v is ClassRow[] {
   return (Array.isArray(v) && v.every(isClassRow))
 }
 
+/** GET /api/device-classes/items 的 data 载荷守卫 */
+export function isDeviceClassesItemsData(v: unknown): v is DeviceClassItemRow[] {
+  return (Array.isArray(v) && v.every(isDeviceClassItemRow))
+}
+
 /** GET /api/device-info/collect-points 的 data 载荷守卫 */
-export function isDeviceInfoCollectPointsData(v: unknown): v is JsonElement {
-  return isJsonElement(v)
+export function isDeviceInfoCollectPointsData(v: unknown): v is DeviceInfoCollectArea[] {
+  return (Array.isArray(v) && v.every(isDeviceInfoCollectArea))
+}
+
+/** GET /api/device-info/config 的 data 载荷守卫 */
+export function isDeviceInfoConfigData(v: unknown): v is DeviceInfoConfig {
+  return isDeviceInfoConfig(v)
 }
 
 /** GET /api/device-info/history/{deviceId} 的 data 载荷守卫 */
@@ -454,6 +581,11 @@ export function isDeviceInfoRealtimeByDeviceIdData(v: unknown): v is JsonElement
   return isJsonElement(v)
 }
 
+/** GET /api/device-info/status/{deviceId} 的 data 载荷守卫 */
+export function isDeviceInfoStatusByDeviceIdData(v: unknown): v is DeviceInfoStatusCount {
+  return isDeviceInfoStatusCount(v)
+}
+
 /** GET /api/device-info/warnings/{deviceId} 的 data 载荷守卫 */
 export function isDeviceInfoWarningsByDeviceIdData(v: unknown): v is JsonElement {
   return isJsonElement(v)
@@ -464,9 +596,19 @@ export function isDeviceModelsData(v: unknown): v is PagedResultOfModelRow {
   return isPagedResultOfModelRow(v)
 }
 
+/** GET /api/device-models/items 的 data 载荷守卫 */
+export function isDeviceModelsItemsData(v: unknown): v is DeviceModelItemRow[] {
+  return (Array.isArray(v) && v.every(isDeviceModelItemRow))
+}
+
 /** GET /api/dvrs 的 data 载荷守卫 */
 export function isDvrsData(v: unknown): v is PagedResultOfDvrRow {
   return isPagedResultOfDvrRow(v)
+}
+
+/** GET /api/dvrs/items 的 data 载荷守卫 */
+export function isDvrsItemsData(v: unknown): v is DvrItemRow[] {
+  return (Array.isArray(v) && v.every(isDvrItemRow))
 }
 
 /** GET /api/machinery/config 的 data 载荷守卫 */

@@ -4,10 +4,10 @@ import type {
   PortalAdminUserRow,
   PortalApplyRow,
   PortalMessageRow,
+  PortalPublicityDetail,
   PortalPublicityRow,
   PortalThreadRow,
 } from '@shared/api/contracts/guards/portal-admin.guards'
-import type { PublicityDetailItem } from '@shared/api/contracts/guards/portal.guards'
 
 import { withSignal } from '@shared/api/http'
 import { withGuard } from '@shared/api/schemas-loader'
@@ -39,8 +39,8 @@ export type {
   PortalThreadRow,
 } from '@shared/api/contracts/guards/portal-admin.guards'
 
-/** 公示详情 = 列表行 + 消毒后正文(生成契约里的 PublicityDetailItem,别名保历史名)。 */
-export type PortalPublicityDetail = PublicityDetailItem
+/** 公示详情(GET /api/portal-admin/project-publicities/{id})= 生成契约 PortalPublicityDetail。 */
+export type { PortalPublicityDetail } from '@shared/api/contracts/guards/portal-admin.guards'
 
 /** 审核请求体(写体手写,可选参数显式 undefined 传参语义,EOPT 裁定维持)。 */
 export interface PortalReviewBody {
@@ -135,11 +135,16 @@ export const portalAdminApi = {
         (g) => g.isPortalAdminProjectPublicitiesData,
       )
     },
-    // 豁免直通:后端 ProducesEnvelope<object> 匿名形状,生成侧无可核守卫(手写 detail 形状承载)
     detail: (id: number, signal?: AbortSignal) =>
-      http.get<never, PortalPublicityDetail | null>(
-        `/api/portal-admin/project-publicities/${id}`,
-        withSignal(signal),
+      withGuard(
+        http.get<never, PortalPublicityDetail | null>(
+          `/api/portal-admin/project-publicities/${id}`,
+          withSignal(signal),
+        ),
+        'portal-admin',
+        '/api/portal-admin/project-publicities/{id}',
+        'PortalPublicityDetail',
+        (g) => g.isPortalAdminProjectPublicitiesByIdData,
       ),
     create: (body: Record<string, unknown>) =>
       http.post<never, number | null>('/api/portal-admin/project-publicities', body),

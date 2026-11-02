@@ -7,6 +7,9 @@ import type { Narrowed } from './_narrow'
 
 type Schemas = components['schemas']
 
+/** BaseItemRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type BaseItemRow = Narrowed<Schemas['BaseItemRow']>
+
 /** BaseRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type BaseRow = Narrowed<Schemas['BaseRow']>
 
@@ -16,8 +19,20 @@ export type PagedResultOfBaseRow = Narrowed<Schemas['PagedResultOfBaseRow']>
 /** PagedResultOfPlotRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type PagedResultOfPlotRow = Narrowed<Schemas['PagedResultOfPlotRow']>
 
+/** PlotItemRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type PlotItemRow = Narrowed<Schemas['PlotItemRow']>
+
 /** PlotRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type PlotRow = Narrowed<Schemas['PlotRow']>
+
+export function isBaseItemRow(v: unknown): v is Narrowed<Schemas['BaseItemRow']> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  return (
+    typeof o.id === 'number' &&
+    typeof o.name === 'string'
+  )
+}
 
 export function isBaseRow(v: unknown): v is Narrowed<Schemas['BaseRow']> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
@@ -57,6 +72,16 @@ export function isPagedResultOfPlotRow(v: unknown): v is Narrowed<Schemas['Paged
   )
 }
 
+export function isPlotItemRow(v: unknown): v is Narrowed<Schemas['PlotItemRow']> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  return (
+    typeof o.id === 'number' &&
+    typeof o.name === 'string' &&
+    typeof o.baseId === 'number'
+  )
+}
+
 export function isPlotRow(v: unknown): v is Narrowed<Schemas['PlotRow']> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
   const o = v as Record<string, unknown>
@@ -85,7 +110,17 @@ export function isBasesData(v: unknown): v is PagedResultOfBaseRow {
   return isPagedResultOfBaseRow(v)
 }
 
+/** GET /api/bases/items 的 data 载荷守卫 */
+export function isBasesItemsData(v: unknown): v is BaseItemRow[] {
+  return (Array.isArray(v) && v.every(isBaseItemRow))
+}
+
 /** GET /api/plots 的 data 载荷守卫 */
 export function isPlotsData(v: unknown): v is PagedResultOfPlotRow {
   return isPagedResultOfPlotRow(v)
+}
+
+/** GET /api/plots/items 的 data 载荷守卫 */
+export function isPlotsItemsData(v: unknown): v is PlotItemRow[] {
+  return (Array.isArray(v) && v.every(isPlotItemRow))
 }

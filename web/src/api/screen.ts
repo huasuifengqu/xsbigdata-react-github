@@ -1,7 +1,12 @@
 import type { MachineryViewUrl } from '@shared/api/contracts/guards/devices.guards'
 import type {
+  DeviceInfoCollectArea,
+  DeviceInfoStatusCount,
+} from '@shared/api/contracts/guards/devices.guards'
+import type {
   ControlDeviceRow,
   DeviceStatusRow,
+  FarmlandConfigView,
   MapNodeRow,
   MapPointRow,
   MonthCountRow,
@@ -9,22 +14,28 @@ import type {
   PowerAlarmRow,
   SensorHistoryRow,
   SensorStatRow,
+  StatisticsAnnualTrendRow,
+  StatisticsIndustryAreaRow,
+  StatisticsLandProportionRow,
+  StatisticsOutputRankingRow,
+  StatisticsScreenOverview,
+  ValveCommandResult,
   ValveRow,
   WeatherRow,
 } from '@shared/api/contracts/guards/screen.guards'
 import { withSignal } from '@shared/api/http'
 import { withGuard } from '@shared/api/schemas-loader'
 import { http } from '../app/http'
-import type { FarmlandConfig } from './admin'
+import { toFarmlandConfig } from './admin'
 
 /**
  * 大屏域(统计/产业屏/用电/设备信息/天气/农机代登)API。
- * 行类型凡生成侧有 schema 的一律来自生成契约(screen.guards),别名保历史名(R1-4 行类型退役);
- * statistics/device-info 两组端点文档返回匿名 Object/JsonElement 形状,生成侧无 schema,
- * 对应行类型保留手写(见各注释);farmland-config 与 admin.ts 同端点,共用该处手写形状。
+ * 行类型凡生成侧有 schema 的一律来自生成契约(screen.guards/devices.guards),别名保历史名(R1-4 行类型退役);
+ * statistics 组已由后端具名 record 补全 schema(B1),行类型改由生成契约派生;
+ * device-info 的 realtime/history/warnings 是上游 AppendData 透传(JsonElement),对应行类型保留手写;
+ * farmland-config 与 admin.ts 同端点,共用该处生成契约派生形状。
  * GET 读路径载荷凡生成侧有入口守卫的经 withGuard 核形状(跨域端点各归其域,
- * 装载见 @shared/api/schemas-loader);statistics 组与 farmland-config/status 为匿名 object
- * 载荷,生成器不产守卫,直通豁免;valve-command 为写路径同豁免。
+ * 装载见 @shared/api/schemas-loader);valve-command 为写路径豁免。
  */
 
 // ---- 生成契约退役(别名保历史名) ----
@@ -55,52 +66,34 @@ export type ValveStateInfo = ValveRow
 /** 监控节点(GET /api/industry-screen/map-nodes)= 生成契约 MapNodeRow(与 devices.ts 同源)。 */
 export type MonitorNodeLike = MapNodeRow
 
-// ---- 生成侧无 schema(statistics/device-info 端点文档为匿名形状),保留手写 ----
+// ---- 统计组(已补 schema,别名保历史名) ----
 
-/** 产值排名(GET /api/statistics/output-rankings,匿名形状)。 */
-export interface OutputRank {
-  industry: string
-  outputValue: number
-}
+/** 产值排名(GET /api/statistics/output-rankings)= 生成契约 StatisticsOutputRankingRow。 */
+export type OutputRank = StatisticsOutputRankingRow
 
-/** 产业面积(GET /api/statistics/industry-areas,匿名形状)。 */
-export interface IndustryArea {
-  industry: string
-  area: number
-}
+/** 产业面积(GET /api/statistics/industry-areas)= 生成契约 StatisticsIndustryAreaRow。 */
+export type IndustryArea = StatisticsIndustryAreaRow
 
-/** 年度走势(GET /api/statistics/annual-trends,匿名形状)。 */
-export interface TrendRow {
-  year: number
-  outputValue: number
-  yield: number
-}
+/** 年度走势(GET /api/statistics/annual-trends)= 生成契约 StatisticsAnnualTrendRow。 */
+export type TrendRow = StatisticsAnnualTrendRow
 
-/** 用地占比(screen-overview 内嵌,匿名形状;与普查域 LandProportionRow 非同端点)。 */
-export interface LandProportion {
-  town: string
-  area: number
-}
+/** 用地占比(screen-overview 内嵌)= 生成契约 StatisticsLandProportionRow(与普查域非同端点)。 */
+export type LandProportion = StatisticsLandProportionRow
 
-/** 大屏总览(GET /api/statistics/screen-overview,匿名形状)。 */
-export interface ScreenOverview {
-  landProportions: LandProportion[]
-  industryAreas: IndustryArea[]
-  outputRankings: OutputRank[]
-  entitiesDistribution: {
-    byIndustry: { industry: string; count: number }[]
-    byGeography: { geographyId: number; name: string; industry: string; count: number }[]
-  }
-  entitiesStats: { entityType: string; count: number }[]
-}
+/** 大屏总览(GET /api/statistics/screen-overview)= 生成契约 StatisticsScreenOverview。 */
+export type ScreenOverview = StatisticsScreenOverview
 
-/** 采集点分区(GET /api/device-info/collect-points,JsonElement 匿名形状)。 */
-export interface CollectArea {
-  title: string
-  data: { deviceId: number; name: string; lon: number; lat: number }[]
-}
+// ---- 生成契约派生(别名保历史名)与上游透传手写形状 ----
 
-/** 实时数据行(GET /api/device-info/realtime/{deviceId},JsonElement 匿名形状)。 */
+/** 采集点分区(GET /api/device-info/collect-points)= 生成契约 DeviceInfoCollectArea。 */
+export type CollectArea = DeviceInfoCollectArea
+
+/** 设备在线计数(GET /api/device-info/status/{deviceId})= 生成契约 DeviceInfoStatusCount。 */
+export type DeviceStatusCount = DeviceInfoStatusCount
+
+// ---- 上游 AppendData 透传(JsonElement,契约无法静态描述),保留手写 ----
+
+/** 实时数据行(GET /api/device-info/realtime/{deviceId},上游透传,字段沿用平台 PascalCase)。 */
 export interface RealtimeRow {
   SurveyName: string
   Value: number | string
@@ -108,19 +101,13 @@ export interface RealtimeRow {
   UpdateTime: string
 }
 
-/** 设备在线计数(GET /api/device-info/status/{deviceId},匿名形状)。 */
-export interface DeviceStatusCount {
-  sensing: { online: number; offline: number }
-  ctrl: { online: number; offline: number }
-}
-
-/** 历史数据(GET /api/device-info/history/{deviceId},JsonElement 匿名形状)。 */
+/** 历史数据(GET /api/device-info/history/{deviceId},上游透传,字段沿用平台 PascalCase)。 */
 export interface HistoryData {
   ColumnNames: string[]
   Rows: { SurveyName: string; Data: (number | null)[] }[]
 }
 
-/** 告警记录(GET /api/device-info/warnings/{deviceId},JsonElement 匿名形状)。 */
+/** 告警记录(GET /api/device-info/warnings/{deviceId},上游透传,字段沿用平台 PascalCase)。 */
 export interface WarningRow {
   SensorName: string
   WarnsCount: number
@@ -132,18 +119,47 @@ export { INDUSTRY_META } from '@shared/domain/industries'
 
 export const screenApi = {
   statistics: {
-    // 豁免直通:statistics 组端点后端 ProducesEnvelope<object> 匿名形状,生成侧无可核守卫
     outputRankings: (signal?: AbortSignal) =>
-      http.get<never, OutputRank[] | null>('/api/statistics/output-rankings', withSignal(signal)),
+      withGuard(
+        http.get<never, OutputRank[] | null>('/api/statistics/output-rankings', withSignal(signal)),
+        'screen',
+        '/api/statistics/output-rankings',
+        'StatisticsOutputRankingRow[]',
+        (g) => g.isStatisticsOutputRankingsData,
+      ),
     industryAreas: (signal?: AbortSignal) =>
-      http.get<never, IndustryArea[] | null>('/api/statistics/industry-areas', withSignal(signal)),
+      withGuard(
+        http.get<never, IndustryArea[] | null>(
+          '/api/statistics/industry-areas',
+          withSignal(signal),
+        ),
+        'screen',
+        '/api/statistics/industry-areas',
+        'StatisticsIndustryAreaRow[]',
+        (g) => g.isStatisticsIndustryAreasData,
+      ),
     annualTrends: (industry: string, signal?: AbortSignal) =>
-      http.get<never, TrendRow[] | null>(
-        `/api/statistics/annual-trends?${new URLSearchParams({ industry })}`,
-        withSignal(signal),
+      withGuard(
+        http.get<never, TrendRow[] | null>(
+          `/api/statistics/annual-trends?${new URLSearchParams({ industry })}`,
+          withSignal(signal),
+        ),
+        'screen',
+        '/api/statistics/annual-trends',
+        'StatisticsAnnualTrendRow[]',
+        (g) => g.isStatisticsAnnualTrendsData,
       ),
     screenOverview: (signal?: AbortSignal) =>
-      http.get<never, ScreenOverview | null>('/api/statistics/screen-overview', withSignal(signal)),
+      withGuard(
+        http.get<never, ScreenOverview | null>(
+          '/api/statistics/screen-overview',
+          withSignal(signal),
+        ),
+        'screen',
+        '/api/statistics/screen-overview',
+        'StatisticsScreenOverview',
+        (g) => g.isStatisticsScreenOverviewData,
+      ),
   },
   industryScreen: {
     // §2.7 审查修复:可选 industry 三处(device-status/alarm-monthly/control-devices)改
@@ -253,12 +269,17 @@ export const screenApi = {
         'MapPointRow[]',
         (g) => g.isIndustryScreenMapPointsData,
       ),
-    // 豁免直通:后端 ProducesEnvelope<object> 匿名形状,生成侧无可核守卫(手写 FarmlandConfig 承载)
     farmlandConfig: (industry: string, signal?: AbortSignal) =>
-      http.get<never, FarmlandConfig | null>(
-        `/api/industry-screen/farmland-config?${new URLSearchParams({ industry })}`,
-        withSignal(signal),
-      ),
+      withGuard(
+        http.get<never, FarmlandConfigView | null>(
+          `/api/industry-screen/farmland-config?${new URLSearchParams({ industry })}`,
+          withSignal(signal),
+        ),
+        'screen',
+        '/api/industry-screen/farmland-config',
+        'FarmlandConfigView',
+        (g) => g.isIndustryScreenFarmlandConfigData,
+      ).then(toFarmlandConfig),
     sensorHistory: (sensorId: number, signal?: AbortSignal) =>
       withGuard(
         http.get<never, SensorHistoryRow | null>(
@@ -282,7 +303,7 @@ export const screenApi = {
         (g) => g.isIndustryScreenValveByDeviceIdData,
       ),
     valveCommand: (deviceId: number, actOrder: 'AC-OPEN' | 'AC-CLOSE' | 'AC-STOP') =>
-      http.post<never, { id: number } | null>('/api/industry-screen/valve-command', {
+      http.post<never, ValveCommandResult | null>('/api/industry-screen/valve-command', {
         deviceId,
         actOrder,
       }),
@@ -306,10 +327,10 @@ export const screenApi = {
         ),
         'devices',
         '/api/device-info/collect-points',
-        'JsonElement',
+        'DeviceInfoCollectArea[]',
         (g) => g.isDeviceInfoCollectPointsData,
       ),
-    realtime: (deviceId: number, signal?: AbortSignal) =>
+    realtime: (deviceId: string, signal?: AbortSignal) =>
       withGuard(
         http.get<never, RealtimeRow[] | null>(
           `/api/device-info/realtime/${deviceId}`,
@@ -320,13 +341,18 @@ export const screenApi = {
         'JsonElement',
         (g) => g.isDeviceInfoRealtimeByDeviceIdData,
       ),
-    // 豁免直通:后端 ProducesEnvelope<object> 匿名形状,生成侧无可核守卫(手写 DeviceStatusCount 承载)
-    status: (deviceId: number, signal?: AbortSignal) =>
-      http.get<never, DeviceStatusCount | null>(
-        `/api/device-info/status/${deviceId}`,
-        withSignal(signal),
+    status: (deviceId: string, signal?: AbortSignal) =>
+      withGuard(
+        http.get<never, DeviceStatusCount | null>(
+          `/api/device-info/status/${deviceId}`,
+          withSignal(signal),
+        ),
+        'devices',
+        '/api/device-info/status/{deviceId}',
+        'DeviceInfoStatusCount',
+        (g) => g.isDeviceInfoStatusByDeviceIdData,
       ),
-    history: (deviceId: number, signal?: AbortSignal) =>
+    history: (deviceId: string, signal?: AbortSignal) =>
       withGuard(
         http.get<never, HistoryData | null>(
           `/api/device-info/history/${deviceId}`,
@@ -337,7 +363,7 @@ export const screenApi = {
         'JsonElement',
         (g) => g.isDeviceInfoHistoryByDeviceIdData,
       ),
-    warnings: (deviceId: number, signal?: AbortSignal) =>
+    warnings: (deviceId: string, signal?: AbortSignal) =>
       withGuard(
         http.get<never, WarningRow[] | null>(
           `/api/device-info/warnings/${deviceId}`,

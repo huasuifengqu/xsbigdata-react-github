@@ -18,10 +18,10 @@ internal static class FarmlandEndpoints
     internal static void MapRoutes(IEndpointRouteBuilder group)
     {
         group.MapGet("/farmland-config", FarmlandConfigAsync).RequirePermission(AppPermissions.ScreenView)
-            .ProducesEnvelope<object>();
+            .ProducesEnvelope<FarmlandConfigView>();
         // 可视化标定:写 bounds(管理端权限,贴图对齐用)
         group.MapPut("/farmland-config", SaveFarmlandConfigAsync).RequirePermission(AppPermissions.SystemSettingManage)
-            .ProducesEnvelope<object>();
+            .ProducesEnvelope<FarmlandConfigSaveResult>();
         group.MapGet("/farmland-image/{industry}", FarmlandImageAsync).RequirePermission(AppPermissions.ScreenView)
             .Produces<byte[]>(StatusCodes.Status200OK, "application/octet-stream");
         group.MapGet("/farmland-blocks/{industry}", FarmlandBlocksAsync).RequirePermission(AppPermissions.ScreenView)
@@ -81,8 +81,14 @@ internal static class FarmlandEndpoints
             "贴图标定",
             $"更新 {industry} 产业底图投影范围:{boundsJson}");
         await db.SaveChangesAsync(ct);
-        return Results.Ok(ApiResponse<object>.Ok(new { industry, bounds = b }));
+        return Results.Ok(ApiResponse<FarmlandConfigSaveResult>.Ok(new FarmlandConfigSaveResult(industry, b)));
     }
+
+    /// <summary>农田贴图配置(GET /api/industry-screen/farmland-config);bounds 为 [swLng, swLat, neLng, neLat]。</summary>
+    public sealed record FarmlandConfigView(string? Image, double[]? Bounds, string? Blocks);
+
+    /// <summary>贴图标定保存结果(PUT /api/industry-screen/farmland-config)。</summary>
+    public sealed record FarmlandConfigSaveResult(string Industry, double[] Bounds);
 
     /// <summary>
     /// 农田地块配置(全部可配,不写死):
@@ -153,7 +159,8 @@ internal static class FarmlandEndpoints
             }
         }
 
-        return Results.Ok(ApiResponse<object>.Ok(new { image, bounds, blocks = blocksUrl }));
+        return Results.Ok(ApiResponse<FarmlandConfigView>.Ok(
+            new FarmlandConfigView(image, bounds, blocksUrl)));
     }
 
     /// <summary>按产业输出农田底图文件(支持 webp/png/jpg;不存在回 404,前端回退行政地图)。</summary>

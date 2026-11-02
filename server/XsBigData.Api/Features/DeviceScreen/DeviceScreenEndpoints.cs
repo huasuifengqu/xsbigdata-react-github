@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
@@ -53,6 +54,8 @@ public static class DeviceScreenEndpoints
                         .MaxAsync(r => (DateTime?)r.RecordedAt, token);
                 }, scopeFactory);
 
+            // 空库/空范围时 GROUP BY 返回零行,SingleAsync 会抛"Sequence contains no elements";
+            // 首屏聚合必须对空数据集给出全零,而非 500(新装环境、清库后首屏均会命中)
             var agg = await devicesQuery
                 .GroupBy(_ => 1)
                 .Select(g => new
@@ -64,30 +67,41 @@ public static class DeviceScreenEndpoints
                     Disabled = g.Count(d => !d.Enabled),
                     NoCoordinate = g.Count(d => d.Enabled && d.Lng == null),
                 })
-                .SingleAsync(ct);
+                .SingleOrDefaultAsync(ct)
+                ?? new
+                {
+                    Total = 0,
+                    Online = 0,
+                    Offline = 0,
+                    Alarm = 0,
+                    Disabled = 0,
+                    NoCoordinate = 0,
+                };
 
-            var byClass = await devicesQuery
-                .GroupBy(d => d.ClassName)
-                .Select(g => new { name = g.Key, count = g.Count() })
-                .OrderByDescending(x => x.count)
-                .ToListAsync(ct);
+            // 投影先用匿名类型(EF 可翻译),再于内存映射为具名 record——直接投影 record
+            // 构造器在当前 EF 版本不可翻译(GroupBy 失败会整端点 500)
+            var byClass = (await devicesQuery
+                    .GroupBy(d => d.ClassName)
+                    .Select(g => new { Name = g.Key, Count = g.Count() })
+                    .OrderByDescending(x => x.Count)
+                    .ToListAsync(ct))
+                .Select(x => new DeviceScreenClassCount(x.Name, x.Count))
+                .ToList();
 
-            return Results.Ok(ApiResponse<object>.Ok(new
-            {
-                total = agg.Total,
-                online = agg.Online,
-                offline = agg.Offline,
-                alarm = agg.Alarm,
-                disabled = agg.Disabled,
-                noCoordinate = agg.NoCoordinate,
-                latestDataTime = latestTime,
-                syncHint = latestTime is { } t && Infrastructure.BeijingClock.Now - t > TimeSpan.FromHours(6)
+            return Results.Ok(ApiResponse<DeviceScreenOverview>.Ok(new DeviceScreenOverview(
+                agg.Total,
+                agg.Online,
+                agg.Offline,
+                agg.Alarm,
+                agg.Disabled,
+                agg.NoCoordinate,
+                latestTime,
+                latestTime is { } t && Infrastructure.BeijingClock.Now - t > TimeSpan.FromHours(6)
                     ? "数据超过 6 小时未更新,请检查同步管道"
                     : null,
-                byClass,
-            }));
+                byClass)));
         })
-            .ProducesEnvelope<object>()
+            .ProducesEnvelope<DeviceScreenOverview>()
             .WithDataScopeEnforced();
 
         // 设备清单:地图打点 + 实时表数据源(最新读数取自回看窗口,无读数为 null)
@@ -105,26 +119,24 @@ public static class DeviceScreenEndpoints
             var items = devices.Select(d =>
             {
                 latestMap.TryGetValue(d.Id, out var reading);
-                return new
-                {
+                return new DeviceScreenDeviceRow(
                     d.Id,
                     d.Code,
                     d.Name,
                     d.ClassName,
                     d.Unit,
-                    onlineState = (int)d.OnlineState,
+                    (int)d.OnlineState,
                     d.Enabled,
                     d.PlotName,
                     d.BaseName,
                     d.Lng,
                     d.Lat,
-                    latestValue = reading.Value,
-                    latestTime = reading.RecordedAt,
-                };
+                    reading.Value,
+                    reading.RecordedAt);
             }).ToList();
-            return Results.Ok(ApiResponse<object>.Ok(items));
+            return Results.Ok(ApiResponse<IReadOnlyList<DeviceScreenDeviceRow>>.Ok(items));
         })
-            .ProducesEnvelope<object>()
+            .ProducesEnvelope<IReadOnlyList<DeviceScreenDeviceRow>>()
             .WithDataScopeEnforced();
 
         // 历史曲线:强制设备 + 时间范围,超出上限等距抽样
@@ -160,9 +172,10 @@ public static class DeviceScreenEndpoints
             var total = await query.CountAsync(ct);
             var (_, sampled, points) = await LoadPointsAsync(db, sensorId, start, end, total, query, ct);
 
-            return Results.Ok(ApiResponse<object>.Ok(new { total, sampled, points }));
+            return Results.Ok(ApiResponse<DeviceScreenReadings>.Ok(
+                new DeviceScreenReadings(total, sampled, JsonSerializer.SerializeToElement(points))));
         })
-            .ProducesEnvelope<object>()
+            .ProducesEnvelope<DeviceScreenReadings>()
             .WithDataScopeEnforced();
 
         // 月统计:按设备聚合 平均/最大/最小/采样数(分区单月扫描)
@@ -202,36 +215,37 @@ public static class DeviceScreenEndpoints
 
             var items = await query
                 .GroupBy(r => r.SensorId)
-                .Select(g => new
-                {
-                    sensorId = g.Key,
-                    avg = g.Average(x => x.Value),
-                    max = g.Max(x => x.Value),
-                    min = g.Min(x => x.Value),
-                    samples = g.Count(),
-                })
+                .Select(g => new DeviceScreenMonthlyStatRow(
+                    g.Key,
+                    null,
+                    null,
+                    null,
+                    g.Average(x => x.Value),
+                    g.Max(x => x.Value),
+                    g.Min(x => x.Value),
+                    g.Count()))
                 .ToListAsync(ct);
 
             // 附设备名与单位,前端免二次关联
-            var ids = items.Select(i => i.sensorId).ToList();
+            var ids = items.Select(i => i.SensorId).ToList();
             var names = await db.Sensors.AsNoTracking()
                 .Where(s => ids.Contains(s.Id))
                 .Select(s => new { s.Id, s.Name, s.Code, Unit = s.Model!.DataUnit })
                 .ToDictionaryAsync(s => s.Id, ct);
 
-            return Results.Ok(ApiResponse<object>.Ok(items.Select(i => new
-            {
-                i.sensorId,
-                name = names.GetValueOrDefault(i.sensorId)?.Name,
-                code = names.GetValueOrDefault(i.sensorId)?.Code,
-                unit = names.GetValueOrDefault(i.sensorId)?.Unit,
-                i.avg,
-                i.max,
-                i.min,
-                i.samples,
-            })));
+            var result = items.Select(i => new DeviceScreenMonthlyStatRow(
+                i.SensorId,
+                names.GetValueOrDefault(i.SensorId)?.Name,
+                names.GetValueOrDefault(i.SensorId)?.Code,
+                names.GetValueOrDefault(i.SensorId)?.Unit,
+                i.Avg,
+                i.Max,
+                i.Min,
+                i.Samples)).ToList();
+
+            return Results.Ok(ApiResponse<IReadOnlyList<DeviceScreenMonthlyStatRow>>.Ok(result));
         })
-            .ProducesEnvelope<object>()
+            .ProducesEnvelope<IReadOnlyList<DeviceScreenMonthlyStatRow>>()
             .WithDataScopeEnforced();
 
         // 设备详情:台账 + 阈值 + 最近 24 小时读数(与历史曲线同一套 SQL 抽样,审查 M-5:
@@ -248,8 +262,7 @@ public static class DeviceScreenEndpoints
 
             var (total, sampled, points) = await LoadPointsAsync(db, id, since, Infrastructure.BeijingClock.Now, ct: ct);
 
-            return Results.Ok(ApiResponse<object>.Ok(new
-            {
+            return Results.Ok(ApiResponse<DeviceScreenDeviceDetail>.Ok(new DeviceScreenDeviceDetail(
                 device.Id,
                 device.Code,
                 device.Name,
@@ -257,7 +270,7 @@ public static class DeviceScreenEndpoints
                 device.Unit,
                 device.UpLimit,
                 device.DownLimit,
-                onlineState = (int)device.OnlineState,
+                (int)device.OnlineState,
                 device.Enabled,
                 device.PlotName,
                 device.BaseName,
@@ -265,10 +278,9 @@ public static class DeviceScreenEndpoints
                 device.Lat,
                 total,
                 sampled,
-                points,
-            }));
+                JsonSerializer.SerializeToElement(points))));
         })
-            .ProducesEnvelope<object>()
+            .ProducesEnvelope<DeviceScreenDeviceDetail>()
             .WithDataScopeEnforced();
 
         return app;
@@ -392,6 +404,35 @@ public static class DeviceScreenEndpoints
         return rows.ToDictionary(r => r.SensorId, r => (r.Value, r.RecordedAt));
     }
 
+
+    /// <summary>大屏首屏聚合(GET /api/device-screen/overview)。</summary>
+    public sealed record DeviceScreenOverview(
+        int Total, int Online, int Offline, int Alarm, int Disabled, int NoCoordinate,
+        DateTime? LatestDataTime, string? SyncHint, IReadOnlyList<DeviceScreenClassCount> ByClass);
+
+    /// <summary>设备类别分布行(overview.byClass)。</summary>
+    public sealed record DeviceScreenClassCount(string? Name, int Count);
+
+    /// <summary>大屏设备清单行(GET /api/device-screen/devices)。</summary>
+    public sealed record DeviceScreenDeviceRow(
+        int Id, string Code, string Name, string? ClassName, string? Unit, int OnlineState, bool Enabled,
+        string? PlotName, string? BaseName, double? Lng, double? Lat,
+        double LatestValue, DateTime LatestTime);
+
+    /// <summary>历史曲线(GET /api/device-screen/readings);points 为 [时间, 值] 二元数组(元组直出,不透明载荷)。</summary>
+    public sealed record DeviceScreenReadings(
+        int Total, bool Sampled, JsonElement Points);
+
+    /// <summary>月统计行(GET /api/device-screen/monthly-statistics)。</summary>
+    public sealed record DeviceScreenMonthlyStatRow(
+        int SensorId, string? Name, string? Code, string? Unit,
+        double Avg, double Max, double Min, int Samples);
+
+    /// <summary>设备详情(GET /api/device-screen/device/{id})。</summary>
+    public sealed record DeviceScreenDeviceDetail(
+        int Id, string Code, string Name, string? ClassName, string? Unit, double? UpLimit, double? DownLimit,
+        int OnlineState, bool Enabled, string? PlotName, string? BaseName, double? Lng, double? Lat,
+        int Total, bool Sampled, JsonElement Points);
 
     /// <summary>大屏设备行(端点内共享投影)。</summary>
     private sealed class ScreenDeviceRow

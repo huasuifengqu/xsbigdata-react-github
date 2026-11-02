@@ -13,6 +13,9 @@ export type AnnualStatRow = Narrowed<Schemas['AnnualStatRow']>
 /** CategoryNode（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type CategoryNode = Narrowed<Schemas['CategoryNode']>
 
+/** CensusEntityItemRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type CensusEntityItemRow = Narrowed<Schemas['CensusEntityItemRow']>
+
 /** CensusEntityRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type CensusEntityRow = Narrowed<Schemas['CensusEntityRow']>
 
@@ -49,6 +52,9 @@ export type PagedResultOfPlantItemRow = Narrowed<Schemas['PagedResultOfPlantItem
 /** PagedResultOfVarietySurveyRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type PagedResultOfVarietySurveyRow = Narrowed<Schemas['PagedResultOfVarietySurveyRow']>
 
+/** PlantItemOptionRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type PlantItemOptionRow = Narrowed<Schemas['PlantItemOptionRow']>
+
 /** PlantItemRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type PlantItemRow = Narrowed<Schemas['PlantItemRow']>
 
@@ -83,6 +89,19 @@ export function isCategoryNode(v: unknown): v is Narrowed<Schemas['CategoryNode'
     typeof o.isLeaf === 'boolean' &&
     typeof o.sortOrder === 'number' &&
     typeof o.state === 'boolean'
+  )
+}
+
+export function isCensusEntityItemRow(v: unknown): v is Narrowed<Schemas['CensusEntityItemRow']> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  return (
+    typeof o.id === 'number' &&
+    typeof o.name === 'string' &&
+    (o.geographyId === null || typeof o.geographyId === 'number') &&
+    (o.industry === null || typeof o.industry === 'string') &&
+    (o.lat === null || typeof o.lat === 'string') &&
+    (o.lon === null || typeof o.lon === 'string')
   )
 }
 
@@ -234,6 +253,16 @@ export function isPagedResultOfVarietySurveyRow(v: unknown): v is Narrowed<Schem
   )
 }
 
+export function isPlantItemOptionRow(v: unknown): v is Narrowed<Schemas['PlantItemOptionRow']> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  return (
+    typeof o.id === 'number' &&
+    typeof o.name === 'string' &&
+    (o.categoryId === null || typeof o.categoryId === 'number')
+  )
+}
+
 export function isPlantItemRow(v: unknown): v is Narrowed<Schemas['PlantItemRow']> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
   const o = v as Record<string, unknown>
@@ -286,6 +315,11 @@ export function isCensusEntitiesData(v: unknown): v is PagedResultOfCensusEntity
   return isPagedResultOfCensusEntityRow(v)
 }
 
+/** GET /api/census/entities/items 的 data 载荷守卫 */
+export function isCensusEntitiesItemsData(v: unknown): v is CensusEntityItemRow[] {
+  return (Array.isArray(v) && v.every(isCensusEntityItemRow))
+}
+
 /** GET /api/census/geographies/tree 的 data 载荷守卫 */
 export function isCensusGeographiesTreeData(v: unknown): v is GeographyNode[] {
   return (Array.isArray(v) && v.every(isGeographyNode))
@@ -314,6 +348,11 @@ export function isCensusPlantsData(v: unknown): v is PagedResultOfPlantItemRow {
 /** GET /api/census/plants/categories 的 data 载荷守卫 */
 export function isCensusPlantsCategoriesData(v: unknown): v is CategoryNode[] {
   return (Array.isArray(v) && v.every(isCategoryNode))
+}
+
+/** GET /api/census/plants/items 的 data 载荷守卫 */
+export function isCensusPlantsItemsData(v: unknown): v is PlantItemOptionRow[] {
+  return (Array.isArray(v) && v.every(isPlantItemOptionRow))
 }
 
 /** GET /api/census/variety-surveys 的 data 载荷守卫 */

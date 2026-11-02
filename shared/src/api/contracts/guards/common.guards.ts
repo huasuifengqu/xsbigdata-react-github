@@ -7,6 +7,9 @@ import type { Narrowed } from './_narrow'
 
 type Schemas = components['schemas']
 
+/** JsonElement（XsBigData.Api.json components.schemas）的视图类型：任意 JSON 透传 */
+export type JsonElement = unknown
+
 /** MenuNode（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type MenuNode = Narrowed<Schemas['MenuNode']>
 
@@ -30,6 +33,10 @@ export type PortalUserLevel = Narrowed<Schemas['PortalUserLevel']>
 
 /** PortalUserStatus（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type PortalUserStatus = Narrowed<Schemas['PortalUserStatus']>
+
+export function isJsonElement(_v: unknown): _v is unknown {
+  return true
+}
 
 export function isMenuNode(v: unknown): v is Narrowed<Schemas['MenuNode']> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false

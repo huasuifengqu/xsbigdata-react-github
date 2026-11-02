@@ -218,6 +218,11 @@ describe('不变量违约一律抛错，不接受静默降档', () => {
     ],
     ['域内 200 一个媒体类型都没声明', () => analyze(docWith200Content({})), /没有任何响应体/],
     [
+      '域内 JSON data 是空模式（没有 shape 的匿名载荷，未登记白名单）',
+      () => analyze(readClosedDoc('Opaque', {})),
+      /没有任何形状约束/,
+    ],
+    [
       '信封 schema 没有 data 属性（不是 ApiResponse<T> 的形状）',
       () =>
         analyze({
@@ -255,6 +260,60 @@ describe('信封闸的放行面：文件流与带参数的媒体类型', () => {
     })
     expect(() => analyze(doc)).not.toThrow()
     expect(analyze(doc).entryGuards).toHaveLength(0)
+  })
+
+  it('登记在 OPAQUE_DATA_ENDPOINTS 的第三方透传端点（data → JsonElement 空模式）放行', () => {
+    const doc = {
+      ...schemaDoc({
+        Env: {
+          type: 'object',
+          properties: { data: { $ref: '#/components/schemas/JsonElement' } },
+          required: ['data'],
+        },
+        JsonElement: {},
+      }),
+      paths: {
+        '/api/device-info/realtime/{deviceId}': {
+          get: {
+            responses: {
+              200: {
+                content: {
+                  'application/json': { schema: { $ref: '#/components/schemas/Env' } },
+                },
+              },
+            },
+          },
+        },
+      },
+    }
+    expect(() => analyze(doc)).not.toThrow()
+  })
+
+  it('白名单条目失效（端点 data 已解析出形状）当场报错，等人删除', () => {
+    const doc = {
+      ...schemaDoc({
+        Env: {
+          type: 'object',
+          properties: { data: { type: 'string' } },
+          required: ['data'],
+        },
+      }),
+      paths: {
+        '/api/device-info/realtime/{deviceId}': {
+          get: {
+            responses: {
+              200: {
+                content: {
+                  'application/json': { schema: { $ref: '#/components/schemas/Env' } },
+                },
+              },
+            },
+          },
+        },
+      },
+    }
+    expect(() => analyze(doc)).toThrowError(ContractGenError)
+    expect(() => analyze(doc)).toThrowError(/白名单条目失去存在理由/)
   })
 
   it('写端点挂无 data 信封（ApiResult）不报错也不产守卫', () => {

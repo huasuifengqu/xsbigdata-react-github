@@ -19,7 +19,7 @@ public static class PlotEndpoints
             .ProducesEnvelope<PagedResult<PlotRow>>()
             .WithDataScopeEnforced();
         group.MapGet("/items", ItemsAsync).RequireAuthorization(AppPermissions.DropdownPolicies.LedgerArchives)
-            .ProducesEnvelope<object>()
+            .ProducesEnvelope<IReadOnlyList<PlotItemRow>>()
             .WithDataScopeEnforced();
         group.MapPost("/", AddAsync).RequirePermission(AppPermissions.PlotAdd)
             .ProducesEnvelope<int>()
@@ -113,10 +113,13 @@ public static class PlotEndpoints
 
         var items = await query
             .OrderBy(p => p.SortOrder).ThenBy(p => p.Id)
-            .Select(p => new { p.Id, p.Name, p.BaseId })
+            .Select(p => new PlotItemRow(p.Id, p.Name, p.BaseId))
             .ToListAsync(ct);
-        return Results.Ok(ApiResponse<object>.Ok(items));
+        return Results.Ok(ApiResponse<IReadOnlyList<PlotItemRow>>.Ok(items));
     }
+
+    /// <summary>地块下拉项(GET /api/plots/items)。</summary>
+    public sealed record PlotItemRow(int Id, string Name, int BaseId);
 
     private static async Task<IResult> AddAsync(
         PlotSaveRequest req, XsBigDataDbContext db, HttpContext http, AuditService audit,

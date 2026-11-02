@@ -98,13 +98,16 @@ public static class CommEndpoints
 
             var items = await query
                 .OrderBy(c => c.SortOrder).ThenBy(c => c.Id)
-                .Select(c => new { c.Id, c.Name, c.BaseId })
+                .Select(c => new CommItemRow(c.Id, c.Name, c.BaseId))
                 .ToListAsync(ct);
-            return Results.Ok(ApiResponse<object>.Ok(items));
+            return Results.Ok(ApiResponse<IReadOnlyList<CommItemRow>>.Ok(items));
         }).RequireAuthorization(AppPermissions.DropdownPolicies.LedgerDevices)
-        .ProducesEnvelope<object>()
+        .ProducesEnvelope<IReadOnlyList<CommItemRow>>()
         .WithDataScopeEnforced();
     }
+
+    /// <summary>通讯节点下拉项(GET /api/comms/items)。</summary>
+    public sealed record CommItemRow(int Id, string Name, int BaseId);
 
     public sealed record CommRow(
         int Id, string Code, string Name, int ModelId, string ModelName,
