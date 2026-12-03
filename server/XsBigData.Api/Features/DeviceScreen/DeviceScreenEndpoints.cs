@@ -1,5 +1,4 @@
 using System.Linq.Expressions;
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
@@ -173,7 +172,7 @@ public static class DeviceScreenEndpoints
             var (_, sampled, points) = await LoadPointsAsync(db, sensorId, start, end, total, query, ct);
 
             return Results.Ok(ApiResponse<DeviceScreenReadings>.Ok(
-                new DeviceScreenReadings(total, sampled, JsonSerializer.SerializeToElement(points))));
+                new DeviceScreenReadings(total, sampled, ToReadingPoints(points))));
         })
             .ProducesEnvelope<DeviceScreenReadings>()
             .WithDataScopeEnforced();
@@ -278,7 +277,7 @@ public static class DeviceScreenEndpoints
                 device.Lat,
                 total,
                 sampled,
-                JsonSerializer.SerializeToElement(points))));
+                ToReadingPoints(points))));
         })
             .ProducesEnvelope<DeviceScreenDeviceDetail>()
             .WithDataScopeEnforced();
@@ -333,6 +332,11 @@ public static class DeviceScreenEndpoints
 
         return (total, total > MaxPoints, points);
     }
+
+    /// <summary>元组只是内部查询载体:对外必须映射为具名记录(ValueTuple 在默认 STJ 下
+    /// 会被序列化成空对象,与声明的契约形状不符——2026-11 评审)。</summary>
+    private static List<ReadingPoint> ToReadingPoints(List<(DateTime Time, double Value)> points) =>
+        points.Select(p => new ReadingPoint(p.Time, p.Value)).ToList();
 
     /// <summary>
     /// 大屏设备投影:台账 + 型号/类别 + 地块(坐标)/基地。
@@ -419,9 +423,12 @@ public static class DeviceScreenEndpoints
         string? PlotName, string? BaseName, double? Lng, double? Lat,
         double LatestValue, DateTime LatestTime);
 
-    /// <summary>历史曲线(GET /api/device-screen/readings);points 为 [时间, 值] 二元数组(元组直出,不透明载荷)。</summary>
+    /// <summary>历史曲线数据点(时间 + 值,具名形状供生成契约/守卫核验)。</summary>
+    public sealed record ReadingPoint(DateTime Time, double Value);
+
+    /// <summary>历史曲线(GET /api/device-screen/readings)。</summary>
     public sealed record DeviceScreenReadings(
-        int Total, bool Sampled, JsonElement Points);
+        int Total, bool Sampled, IReadOnlyList<ReadingPoint> Points);
 
     /// <summary>月统计行(GET /api/device-screen/monthly-statistics)。</summary>
     public sealed record DeviceScreenMonthlyStatRow(
@@ -432,7 +439,7 @@ public static class DeviceScreenEndpoints
     public sealed record DeviceScreenDeviceDetail(
         int Id, string Code, string Name, string? ClassName, string? Unit, double? UpLimit, double? DownLimit,
         int OnlineState, bool Enabled, string? PlotName, string? BaseName, double? Lng, double? Lat,
-        int Total, bool Sampled, JsonElement Points);
+        int Total, bool Sampled, IReadOnlyList<ReadingPoint> Points);
 
     /// <summary>大屏设备行(端点内共享投影)。</summary>
     private sealed class ScreenDeviceRow

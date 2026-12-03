@@ -16,7 +16,6 @@ import type {
   SensorStatRow,
   StatisticsAnnualTrendRow,
   StatisticsIndustryAreaRow,
-  StatisticsLandProportionRow,
   StatisticsOutputRankingRow,
   StatisticsScreenOverview,
   ValveCommandResult,
@@ -76,9 +75,6 @@ export type IndustryArea = StatisticsIndustryAreaRow
 
 /** 年度走势(GET /api/statistics/annual-trends)= 生成契约 StatisticsAnnualTrendRow。 */
 export type TrendRow = StatisticsAnnualTrendRow
-
-/** 用地占比(screen-overview 内嵌)= 生成契约 StatisticsLandProportionRow(与普查域非同端点)。 */
-export type LandProportion = StatisticsLandProportionRow
 
 /** 大屏总览(GET /api/statistics/screen-overview)= 生成契约 StatisticsScreenOverview。 */
 export type ScreenOverview = StatisticsScreenOverview

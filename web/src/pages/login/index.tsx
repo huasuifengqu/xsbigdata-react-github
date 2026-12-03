@@ -1,9 +1,10 @@
 import { valibotResolver } from '@hookform/resolvers/valibot'
 import { ApiError, ApiErrorCode, apiErrorMessage } from '@shared/api/http'
-import { authKeys } from '@shared/api/queries'
+import { authKeys, portalKeys } from '@shared/api/queries'
 import { firstNavPath } from '@shared/api/types'
 import { adminLoginSchema, type AdminLoginForm } from '@shared/schema/auth'
 import { AltchaField } from '@shared/components/AltchaField'
+import { SiteFooter } from '@shared/components/SiteFooter'
 import { safeRedirect } from '@shared/effects/sessionRedirect'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
@@ -11,6 +12,7 @@ import { Alert, Button, Card, Flex, Input, Typography } from 'antd'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { authApi } from '../../api/auth'
+import { siteApi } from '../../api/site'
 import { useAuthActions } from '../../hooks/useAuthActions'
 import { useAuthStore } from '../../stores/auth'
 
@@ -299,6 +301,13 @@ export function LoginPage() {
  * banner 为可选顶部提示位(会话失效横幅等),两态共用同位。
  * 品牌区 md 以下隐藏改由 .login-brand 的 CSS 断点承担(见 global.css),不再走 Grid.useBreakpoint。 */
 function LoginShell({ banner, children }: { banner?: ReactNode; children: ReactNode }) {
+  // 登录页页脚(2026-11 评审:管理端此前只有门户挂了备案页脚):匿名公开端点,失败静默
+  const siteInfo = useQuery({
+    queryKey: portalKeys.siteInfo(),
+    queryFn: ({ signal }) => siteApi.info(signal),
+    staleTime: 30 * 60 * 1000,
+    retry: false,
+  })
   return (
     <div
       style={{
@@ -309,6 +318,8 @@ function LoginShell({ banner, children }: { banner?: ReactNode; children: ReactN
         padding: 16,
         gap: 48,
         flexWrap: 'wrap',
+        // 页脚绝对定位锚点
+        position: 'relative',
         // 登录页背景(锡山田园实景)
         background: 'url(/img/login/BG.avif) center / cover no-repeat',
       }}
@@ -360,6 +371,14 @@ function LoginShell({ banner, children }: { banner?: ReactNode; children: ReactN
         {banner}
         {children}
       </Card>
+      <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+        <SiteFooter
+          icpNumber={siteInfo.data?.icpNumber}
+          policeNumber={siteInfo.data?.policeNumber}
+          licensesHref="/open-source-licenses"
+          tone="dark"
+        />
+      </div>
     </div>
   )
 }

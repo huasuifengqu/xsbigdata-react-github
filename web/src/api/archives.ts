@@ -1,4 +1,4 @@
-import type { BaseRow, PlotRow } from '@shared/api/contracts/guards/archives.guards'
+import type { BaseItemRow, BaseRow, PlotRow } from '@shared/api/contracts/guards/archives.guards'
 
 import { withSignal } from '@shared/api/http'
 import { withGuard } from '@shared/api/schemas-loader'
@@ -16,7 +16,7 @@ import type { FormValues } from '../types/form'
  * 写路径(增删改/启停)生成器只发读闭包守卫,直通豁免。
  */
 
-export type { BaseRow, PlotRow } from '@shared/api/contracts/guards/archives.guards'
+export type { BaseItemRow, BaseRow, PlotRow } from '@shared/api/contracts/guards/archives.guards'
 
 export type BaseSaveBody = {
   name: string
@@ -57,11 +57,13 @@ export const archivesApi = {
         (g) => g.isBasesData,
       )
     },
-    // 豁免直通:生成侧无此 schema(后端 /items 端点 ProducesEnvelope<object> 匿名形状),无可核守卫
     items: (signal?: AbortSignal) =>
-      http.get<never, { id: number; name: string }[] | null>(
+      withGuard(
+        http.get<never, BaseItemRow[] | null>('/api/bases/items', withSignal(signal)),
+        'archives',
         '/api/bases/items',
-        withSignal(signal),
+        'BaseItemRow[]',
+        (g) => g.isBasesItemsData,
       ),
     add: (body: FormValues) => http.post<never, number | null>('/api/bases', body),
     edit: (id: number, body: FormValues) => http.put<never, null>(`/api/bases/${id}`, body),

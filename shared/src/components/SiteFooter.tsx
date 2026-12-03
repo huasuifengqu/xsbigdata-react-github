@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import { Flex } from 'antd'
 
 /** 备案查询入口(官方站点):ICP 备案与公安联网备案均按监管要求回链。 */
@@ -31,7 +32,8 @@ export function SiteFooter({
   const policeCode = police.match(/\d{8,}/)?.[0]
   if (!icp && !police && !licensesHref) return null
 
-  const color = tone === 'dark' ? 'rgba(255,255,255,0.78)' : '#8c8c8c'
+  // 浅色底取 #595959(白底 7:1,过 AA);#8c8c8c 仅 3.36:1,12px 小字不达标(2026-11 评审)
+  const color = tone === 'dark' ? 'rgba(255,255,255,0.78)' : '#595959'
   const linkStyle = {
     color,
     fontSize: 12,
@@ -60,9 +62,10 @@ export function SiteFooter({
           <span style={linkStyle}>{police}</span>
         ))}
       {licensesHref && (
-        <a href={licensesHref} style={linkStyle}>
+        // 站内跳转走路由 Link,避免裸 <a> 触发整页刷新(约 400KB 重下,2026-11 评审)
+        <Link to={licensesHref} style={linkStyle}>
           开源组件声明
-        </a>
+        </Link>
       )}
     </Flex>
   )

@@ -4,8 +4,6 @@
 // 装载点 src/api/schemas-loader.ts 按域动态 import（分域 chunk，rolldown 按需切），类型标注直接引用 ../schema 的类型层产物。
 import type { components } from '../schema'
 import type { Narrowed } from './_narrow'
-import { isJsonElement } from './common.guards'
-import type { JsonElement } from './common.guards'
 
 type Schemas = components['schemas']
 
@@ -71,6 +69,9 @@ export type DvrItemRow = Narrowed<Schemas['DvrItemRow']>
 
 /** DvrRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type DvrRow = Narrowed<Schemas['DvrRow']>
+
+/** JsonElement（XsBigData.Api.json components.schemas）的视图类型：任意 JSON 透传 */
+export type JsonElement = unknown
 
 /** MachineryConfig（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type MachineryConfig = Narrowed<Schemas['MachineryConfig']>
@@ -354,6 +355,10 @@ export function isDvrRow(v: unknown): v is Narrowed<Schemas['DvrRow']> {
     (o.memo === null || typeof o.memo === 'string') &&
     typeof o.createTime === 'string'
   )
+}
+
+export function isJsonElement(_v: unknown): _v is unknown {
+  return true
 }
 
 export function isMachineryConfig(v: unknown): v is Narrowed<Schemas['MachineryConfig']> {

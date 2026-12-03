@@ -118,10 +118,13 @@ public class DeviceScreenEndpointTests(ServerFixture fixture)
         Assert.Equal(3, body.Data.GetProperty("total").GetInt32());
         Assert.False(body.Data.GetProperty("sampled").GetBoolean());
         Assert.Equal(3, body.Data.GetProperty("points").GetArrayLength());
-        // 坑(主会话须知):(DateTime, double) 元组在默认 STJ 下序列化为空对象 {},
-        // 点位数值在 /readings 响应里取不出来;本批断言只能落点数与抽样标记。
-        Assert.All(body.Data.GetProperty("points").EnumerateArray(),
-            p => Assert.Equal(JsonValueKind.Object, p.ValueKind));
+        // 点位是具名 ReadingPoint(time/value):ValueTuple 在默认 STJ 下会序列化成空对象,
+        // 这里逐点钉死真实响应形状,防止"声明是数组、实际是 {}"的契约撒谎回归
+        Assert.All(body.Data.GetProperty("points").EnumerateArray(), p =>
+        {
+            Assert.Equal(JsonValueKind.String, p.GetProperty("time").ValueKind);
+            Assert.Equal(JsonValueKind.Number, p.GetProperty("value").ValueKind);
+        });
 
         // to <= from → 业务文案拒绝
         var inverted = await admin.GetEnvelopeAsync(

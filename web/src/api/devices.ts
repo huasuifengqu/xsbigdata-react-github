@@ -6,11 +6,16 @@ import type {
   AlertEventRow,
   CameraRow,
   ClassRow,
+  CommItemRow,
   CommRow,
+  DeviceClassItemRow,
+  DeviceModelItemRow,
+  DvrItemRow,
   DvrRow,
   ModelRow,
   SensorRow,
 } from '@shared/api/contracts/guards/devices.guards'
+import type { PlotItemRow } from '@shared/api/contracts/guards/archives.guards'
 import type {
   ControlDeviceRow,
   MapNodeRow,
@@ -116,11 +121,16 @@ export const devicesApi = {
         'ClassRow[]',
         (g) => g.isDeviceClassesData,
       ),
-    // 豁免直通:生成侧无此 schema(后端 /items 端点 ProducesEnvelope<object> 匿名形状),无可核守卫
     items: (signal?: AbortSignal) =>
-      http.get<never, { id: number; name: string; dataUnit: string | null }[] | null>(
+      withGuard(
+        http.get<never, DeviceClassItemRow[] | null>(
+          '/api/device-classes/items',
+          withSignal(signal),
+        ),
+        'devices',
         '/api/device-classes/items',
-        withSignal(signal),
+        'DeviceClassItemRow[]',
+        (g) => g.isDeviceClassesItemsData,
       ),
     save: (body: FormValues & { id?: number }, idempotencyKey?: string) =>
       http.post<never, number | null>(
@@ -138,12 +148,17 @@ export const devicesApi = {
       'PagedResultOfModelRow',
       (g) => g.isDeviceModelsData,
     ),
-    // 豁免直通:生成侧无此 schema(后端 /items 端点 ProducesEnvelope<object> 匿名形状),无可核守卫
     // §2.7 审查修复:查询串 URLSearchParams 构造(空值仍传空串,原语义不变),category 获得编码
     items: (category?: string, signal?: AbortSignal) =>
-      http.get<never, { id: number; name: string }[] | null>(
-        `/api/device-models/items?${new URLSearchParams({ category: category ?? '' })}`,
-        withSignal(signal),
+      withGuard(
+        http.get<never, DeviceModelItemRow[] | null>(
+          `/api/device-models/items?${new URLSearchParams({ category: category ?? '' })}`,
+          withSignal(signal),
+        ),
+        'devices',
+        '/api/device-models/items',
+        'DeviceModelItemRow[]',
+        (g) => g.isDeviceModelsItemsData,
       ),
   },
   sensors: ledger<SensorRow>('sensors', 'PagedResultOfSensorRow', (g) => g.isSensorsData),
@@ -154,29 +169,35 @@ export const devicesApi = {
   ),
   comms: {
     ...ledger<CommRow>('comms', 'PagedResultOfCommRow', (g) => g.isCommsData),
-    // 豁免直通:生成侧无此 schema(后端 /items 端点 ProducesEnvelope<object> 匿名形状),无可核守卫
     items: (signal?: AbortSignal) =>
-      http.get<never, { id: number; name: string; baseId: number }[] | null>(
+      withGuard(
+        http.get<never, CommItemRow[] | null>('/api/comms/items', withSignal(signal)),
+        'devices',
         '/api/comms/items',
-        withSignal(signal),
+        'CommItemRow[]',
+        (g) => g.isCommsItemsData,
       ),
   },
   dvrs: {
     ...ledger<DvrRow>('dvrs', 'PagedResultOfDvrRow', (g) => g.isDvrsData),
-    // 豁免直通:生成侧无此 schema(后端 /items 端点 ProducesEnvelope<object> 匿名形状),无可核守卫
     items: (signal?: AbortSignal) =>
-      http.get<never, { id: number; name: string; baseId: number }[] | null>(
+      withGuard(
+        http.get<never, DvrItemRow[] | null>('/api/dvrs/items', withSignal(signal)),
+        'devices',
         '/api/dvrs/items',
-        withSignal(signal),
+        'DvrItemRow[]',
+        (g) => g.isDvrsItemsData,
       ),
   },
   cameras: ledger<CameraRow>('cameras', 'PagedResultOfCameraRow', (g) => g.isCamerasData),
   plots: {
-    // 豁免直通:生成侧无此 schema(后端 /items 端点 ProducesEnvelope<object> 匿名形状),无可核守卫
     items: (signal?: AbortSignal) =>
-      http.get<never, { id: number; name: string; baseId: number }[] | null>(
+      withGuard(
+        http.get<never, PlotItemRow[] | null>('/api/plots/items', withSignal(signal)),
+        'archives',
         '/api/plots/items',
-        withSignal(signal),
+        'PlotItemRow[]',
+        (g) => g.isPlotsItemsData,
       ),
   },
   alerts: {

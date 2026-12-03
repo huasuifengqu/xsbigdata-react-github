@@ -98,4 +98,42 @@ public class BootstrapConfigGuardTests
         ServiceRegistration.EnsureAllowedHostsUsable(null, isContractGen: false, isDevelopment: true);
         ServiceRegistration.EnsureAllowedHostsUsable("请填写实际访问主机名或IP", isContractGen: true, isDevelopment: true);
     }
+
+    // ---- ALTCHA 主密钥最小长度(2026-11 评审) ----
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    public void ALTCHA未配置或空白_进程内随机生成(string? configured)
+    {
+        // Arrange + Act
+        var key = ServiceRegistration.ResolveAltchaHmacKey(configured);
+
+        // Assert:64 位十六进制随机串,重启即换(单实例语义)
+        Assert.Equal(64, key.Length);
+        Assert.DoesNotContain(" ", key);
+    }
+
+    [Theory]
+    [InlineData("x")]                                    // 1 字符密钥(评审点名的最坏形态)
+    [InlineData("0123456789abcdef0123456789abcde")]     // 31 字符,差 1 位
+    public void ALTCHA主密钥过短_启动即拒绝(string configured)
+    {
+        // Arrange + Act
+        var ex = Record.Exception(() => ServiceRegistration.ResolveAltchaHmacKey(configured));
+
+        // Assert
+        var invalid = Assert.IsType<InvalidOperationException>(ex);
+        Assert.Contains("至少 32", invalid.Message);
+    }
+
+    [Fact]
+    public void ALTCHA主密钥达到最小长度_原样采纳()
+    {
+        // Arrange
+        const string key = "0123456789abcdef0123456789abcdef"; // 32 字符
+
+        // Act + Assert
+        Assert.Equal(key, ServiceRegistration.ResolveAltchaHmacKey(key));
+    }
 }

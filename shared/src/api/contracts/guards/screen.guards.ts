@@ -4,7 +4,6 @@
 // 装载点 src/api/schemas-loader.ts 按域动态 import（分域 chunk，rolldown 按需切），类型标注直接引用 ../schema 的类型层产物。
 import type { components } from '../schema'
 import type { Narrowed } from './_narrow'
-import { isJsonElement } from './common.guards'
 
 type Schemas = components['schemas']
 
@@ -55,6 +54,9 @@ export type NodeSensorRow = Narrowed<Schemas['NodeSensorRow']>
 
 /** PowerAlarmRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type PowerAlarmRow = Narrowed<Schemas['PowerAlarmRow']>
+
+/** ReadingPoint（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type ReadingPoint = Narrowed<Schemas['ReadingPoint']>
 
 /** SensorHistoryRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type SensorHistoryRow = Narrowed<Schemas['SensorHistoryRow']>
@@ -147,7 +149,7 @@ export function isDeviceScreenDeviceDetail(v: unknown): v is Narrowed<Schemas['D
     (o.lat === null || typeof o.lat === 'number') &&
     typeof o.total === 'number' &&
     typeof o.sampled === 'boolean' &&
-    isJsonElement(o.points)
+    (Array.isArray(o.points) && o.points.every(isReadingPoint))
   )
 }
 
@@ -208,7 +210,7 @@ export function isDeviceScreenReadings(v: unknown): v is Narrowed<Schemas['Devic
   return (
     typeof o.total === 'number' &&
     typeof o.sampled === 'boolean' &&
-    isJsonElement(o.points)
+    (Array.isArray(o.points) && o.points.every(isReadingPoint))
   )
 }
 
@@ -303,6 +305,15 @@ export function isPowerAlarmRow(v: unknown): v is Narrowed<Schemas['PowerAlarmRo
     typeof o.channelName === 'string' &&
     typeof o.deviceName === 'string' &&
     typeof o.logTime === 'string'
+  )
+}
+
+export function isReadingPoint(v: unknown): v is Narrowed<Schemas['ReadingPoint']> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  return (
+    typeof o.time === 'string' &&
+    typeof o.value === 'number'
   )
 }
 

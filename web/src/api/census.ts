@@ -6,6 +6,7 @@ import type {
   IndustrialAreaRow,
   LandProportionRow,
   OutputRankingRow,
+  PlantItemOptionRow,
   PlantItemRow,
   VarietySurveyRow,
 } from '@shared/api/contracts/guards/census.guards'
@@ -102,11 +103,16 @@ export const censusApi = {
         (g) => g.isCensusPlantsData,
       )
     },
-    // 豁免直通:生成侧无此 schema(后端 /items 端点 ProducesEnvelope<object> 匿名形状),无可核守卫
     items: (signal?: AbortSignal) =>
-      http.get<never, { id: number; name: string; categoryId: number | null }[] | null>(
+      withGuard(
+        http.get<never, PlantItemOptionRow[] | null>(
+          '/api/census/plants/items',
+          withSignal(signal),
+        ),
+        'census',
         '/api/census/plants/items',
-        withSignal(signal),
+        'PlantItemOptionRow[]',
+        (g) => g.isCensusPlantsItemsData,
       ),
     save: (body: FormValues) => http.post<never, null>('/api/census/plants', body),
     remove: (id: number) => http.delete<never, null>(`/api/census/plants/${id}`),

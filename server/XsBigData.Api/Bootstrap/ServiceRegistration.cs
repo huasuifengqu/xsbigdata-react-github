@@ -356,9 +356,7 @@ public static class ServiceRegistration
         // HMAC secret 可经 Altcha:HmacKey 注入(多实例部署须显式固定),缺省进程内随机——
         // 单实例语义,重启只会让未提交的旧挑战失效(挑战 TTL 10 分钟,无状态签发无迁移负担)
         builder.Services.AddSingleton(new AltchaGuard(
-            builder.Configuration["Altcha:HmacKey"] is { Length: > 0 } hmacKey
-                ? hmacKey
-                : System.Security.Cryptography.RandomNumberGenerator.GetHexString(64)));
+            ResolveAltchaHmacKey(builder.Configuration["Altcha:HmacKey"])));
         // 补充报告 B2:全局异常兜底(见 GlobalExceptionHandler)。
         // 文案收口(2026-10-13):自动验证 400(AddValidation 产 HttpValidationProblemDetails)经
         // ProblemDetailsService 写出,CustomizeProblemDetails 在序列化前把英文 title/errors
@@ -464,6 +462,28 @@ public static class ServiceRegistration
             .ValidateOnStart();
 
         return new ServiceRegistrationContext(isContractGen, authOptions, isSuperuserConnectionString, plaintextKeyWarningDir);
+    }
+
+    /// <summary>
+    /// ALTCHA HMAC 主密钥解析(2026-11 评审):未配置时进程内随机生成(单实例语义,重启即换);
+    /// 显式配置则要求至少 32 字符——1 字符密钥等同公开常量,验签防线可被直接枚举,
+    /// 启动期即失败比"带着形同虚设的密钥上线"安全。internal 供测试直读。
+    /// </summary>
+    internal static string ResolveAltchaHmacKey(string? configured)
+    {
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            return System.Security.Cryptography.RandomNumberGenerator.GetHexString(64);
+        }
+
+        if (configured.Length < 32)
+        {
+            throw new InvalidOperationException(
+                "Altcha:HmacKey 长度不足:至少 32 个字符(建议 64 位十六进制随机串);"
+                + "过短的 HMAC 主密钥可被枚举,验签防线形同虚设。");
+        }
+
+        return configured;
     }
 
     /// <summary>

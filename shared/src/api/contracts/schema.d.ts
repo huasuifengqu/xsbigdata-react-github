@@ -1233,7 +1233,7 @@ export interface components {
             /** Format: int32 */
             readonly total: number | string;
             readonly sampled: boolean;
-            readonly points: components["schemas"]["JsonElement"];
+            readonly points: readonly components["schemas"]["ReadingPoint"][];
         };
         readonly DeviceScreenDeviceRow: {
             /** Format: int32 */
@@ -1293,7 +1293,7 @@ export interface components {
             /** Format: int32 */
             readonly total: number | string;
             readonly sampled: boolean;
-            readonly points: components["schemas"]["JsonElement"];
+            readonly points: readonly components["schemas"]["ReadingPoint"][];
         };
         readonly DeviceStatusRow: {
             /** Format: int32 */
@@ -1381,6 +1381,13 @@ export interface components {
              */
             readonly sortOrder: number | string;
             readonly memo?: null | string;
+        };
+        readonly EnsurePartitionsRequest: {
+            readonly tables: null | readonly string[];
+            /** Format: date */
+            readonly fromMonth: string;
+            /** Format: date */
+            readonly toMonth: string;
         };
         readonly EtlSyncStateRow: {
             readonly jobKey: string;
@@ -2537,6 +2544,12 @@ export interface components {
             readonly value: number | string;
             /** Format: date-time */
             readonly recordedAt?: null | string;
+        };
+        readonly ReadingPoint: {
+            /** Format: date-time */
+            readonly time: string;
+            /** Format: double */
+            readonly value: number | string;
         };
         readonly ReadingRow: {
             /** Format: int64 */

@@ -10,6 +10,7 @@ import type {
   MapNodeRow,
   MapPointRow,
 } from '@shared/api/contracts/guards/screen.guards'
+import type { BaseItemRow } from '@shared/api/contracts/guards/archives.guards'
 import type {
   AuditRow,
   ExternalSettings,
@@ -161,11 +162,13 @@ export const adminApi = {
       ),
   },
   bases: {
-    // 豁免直通:生成侧无此 schema(后端 /items 端点 ProducesEnvelope<object> 匿名形状),无可核守卫
     items: (signal?: AbortSignal) =>
-      http.get<never, { id: number; name: string }[] | null>(
+      withGuard(
+        http.get<never, BaseItemRow[] | null>('/api/bases/items', withSignal(signal)),
+        'archives',
         '/api/bases/items',
-        withSignal(signal),
+        'BaseItemRow[]',
+        (g) => g.isBasesItemsData,
       ),
   },
   auditLogs: {

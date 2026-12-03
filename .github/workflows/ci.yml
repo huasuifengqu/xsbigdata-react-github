@@ -86,8 +86,14 @@ jobs:
       - name: 格式检查(oxfmt --check)
         run: npm run check:format
 
+      # 构建前置:还原 NuGet 依赖(只需 project.assets.json,不编译;因此私仓契约未克隆也可跑)。
+      # 开源声明(gen-notices)读 project.assets.json 取 NuGet 闭包——Dependabot PR 拿不到
+      # migrator 部署键时,这一步仍能让声明产物反映本次升级后的真实依赖。
+      - name: 还原 NuGet 依赖(供开源声明读取依赖闭包)
+        run: dotnet restore server/XsBigData.Api
+
       - name: 构建(tsc -b + vite,双端)
-        run: npm run build
+        run: npm run build:app
 
       # 以下两步依赖上一步的 web/dist 与 portal/dist 产物
       - name: 首屏闭包守卫(契约 chunk 不得进入口静态引用面)
@@ -98,6 +104,14 @@ jobs:
 
       - name: 死代码巡检(knip)
         run: npx knip
+
+      # 声明产物新鲜度:依赖升级后未重算 notices,这里会因已提交 public 与当前闭包不一致而失败。
+      # 放在重建之前,避免"重建即通过"的自证;重建步骤保证 public 与 dist 用同一份 json/txt。
+      - name: 开源声明产物新鲜度(依赖闭包 vs 已提交 public)
+        run: npm run notices:check
+
+      - name: 重建开源声明产物(public 与 dist 同步)
+        run: npm run notices
 
       # 生成器回归:夹具文档 → 产物逐字节钉住(纯夹具,不依赖契约文档与构建产物)
       - name: 契约生成器回归(gen-contracts 夹具测试)

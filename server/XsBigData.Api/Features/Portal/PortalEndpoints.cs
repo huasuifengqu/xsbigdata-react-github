@@ -27,6 +27,9 @@ public static class PortalEndpoints
                     config["Site:PoliceNumber"]?.Trim() ?? ""))))
             // 显式匿名:登录页/页脚在未登录态读取,同时满足 S1 默认拒绝的授权元数据扫描
             .AllowAnonymous()
+            // 全站唯一不限流的匿名 JSON 端点归位(2026-11 评审):公开读档 120 次/分/IP,
+            // 与同组栏目/文章同桶,避免匿名端点成为免费刷量面
+            .RequireRateLimiting(PortalRateLimiter.PolicyName)
             .ProducesEnvelope<SiteInfo>();
 
         var group = app.MapGroup("/api/portal")

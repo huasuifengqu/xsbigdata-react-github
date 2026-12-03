@@ -31,6 +31,9 @@ public sealed class PortalHtmlSanitizer
         ]);
         s.AllowedAttributes.Clear();
         s.AllowedAttributes.UnionWith(["href", "src", "alt", "title", "colspan", "rowspan"]);
+        // 标签/属性都先 Clear 再白名单,协议同样不能只在默认集上叠加——库升级带来的默认集漂移
+        // (2026-11 HtmlSanitizer 9→10)才不会被静默继承
+        s.AllowedSchemes.Clear();
         s.AllowedSchemes.UnionWith(["http", "https"]);
         return s;
     }

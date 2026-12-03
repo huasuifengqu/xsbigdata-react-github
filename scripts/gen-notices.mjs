@@ -160,61 +160,66 @@ function readPackageFile(packagePath, fileName) {
 }
 
 function collectBackend(canonicalTexts) {
-  return runtimeClosure()
-    .map(({ name, version }) => {
-      const packageDir = path.join(NUGET_ROOT, name.toLowerCase(), version)
-      const meta = readNuspec(packageDir)
-      if (!meta.licenseType) fail(`NuGet 包 ${name}@${version} 的 nuspec 无 license 元数据`)
+  return (
+    runtimeClosure()
+      // 自有契约从源码链接改为仓内包；开源声明只列第三方组件，仍遍历它的依赖闭包。
+      .filter(({ name }) => name !== 'XsBigData.Contracts')
+      .map(({ name, version }) => {
+        const packageDir = path.join(NUGET_ROOT, name.toLowerCase(), version)
+        const meta = readNuspec(packageDir)
+        if (!meta.licenseType) fail(`NuGet 包 ${name}@${version} 的 nuspec 无 license 元数据`)
 
-      if (meta.licenseType === 'file') {
-        const text = readPackageFile(packageDir, meta.licenseValue || 'LICENSE')
-        // nuspec 只给文件名,清单里换成可读的许可证标识(MIT / CC-BY-4.0);识别不了就保留全文兜底
-        const license = /MIT License/i.test(text)
-          ? 'MIT'
-          : /creativecommons\.org\/licenses\/by\/4\.0/i.test(text)
-            ? 'CC-BY-4.0'
-            : `see ${meta.licenseValue || 'LICENSE'}`
+        if (meta.licenseType === 'file') {
+          const text = readPackageFile(packageDir, meta.licenseValue || 'LICENSE')
+          // nuspec 只给文件名,清单里换成可读的许可证标识(MIT / CC-BY-4.0);识别不了就保留全文兜底
+          const license = /MIT License/i.test(text)
+            ? 'MIT'
+            : /creativecommons\.org\/licenses\/by\/4\.0/i.test(text)
+              ? 'CC-BY-4.0'
+              : `see ${meta.licenseValue || 'LICENSE'}`
+          return {
+            ecosystem: 'nuget',
+            name,
+            version,
+            license,
+            homepage: meta.projectUrl,
+            copyright: meta.copyright,
+            text,
+          }
+        }
+
+        if (meta.licenseType !== 'expression') {
+          fail(`NuGet 包 ${name} 的 license 类型未知:${meta.licenseType}`)
+        }
+        const text =
+          canonicalTexts.get(meta.licenseValue) ??
+          (meta.licenseValue === 'PostgreSQL' ? POSTGRESQL_LICENSE : '')
+        if (!text) {
+          fail(
+            `NuGet 包 ${name} 的许可证 ${meta.licenseValue} 无全文可引用(前端产物的 canonical 表未覆盖)`,
+          )
+        }
         return {
           ecosystem: 'nuget',
           name,
           version,
-          license,
+          license: meta.licenseValue,
           homepage: meta.projectUrl,
           copyright: meta.copyright,
           text,
         }
-      }
-
-      if (meta.licenseType !== 'expression') {
-        fail(`NuGet 包 ${name} 的 license 类型未知:${meta.licenseType}`)
-      }
-      const text =
-        canonicalTexts.get(meta.licenseValue) ??
-        (meta.licenseValue === 'PostgreSQL' ? POSTGRESQL_LICENSE : '')
-      if (!text) {
-        fail(
-          `NuGet 包 ${name} 的许可证 ${meta.licenseValue} 无全文可引用(前端产物的 canonical 表未覆盖)`,
-        )
-      }
-      return {
-        ecosystem: 'nuget',
-        name,
-        version,
-        license: meta.licenseValue,
-        homepage: meta.projectUrl,
-        copyright: meta.copyright,
-        text,
-      }
-    })
-    .sort((a, b) => a.name.localeCompare(b.name))
+      })
+      .sort((a, b) => a.name.localeCompare(b.name))
+  )
 }
 
 function writeNotices(packages) {
   const listing = packages
     .map((p) => `${p.ecosystem.padEnd(5)}  ${p.name} ${p.version}  ${p.license}`)
     .join('\n')
+  const generatedAt = new Date().toISOString()
   const txt = `开源组件声明(第三方组件清单)
-生成时间: ${new Date().toISOString()}
+生成时间: ${generatedAt}
 本产品包含以下开源组件。各组件版权归其原作者所有,许可证全文见同目录 open-source-licenses.json
 或应用内「开源组件声明」页面。
 
@@ -222,18 +227,44 @@ ${listing}
 
 如需按许可证条款获取完整文本,请打开上述 JSON 中的 text 字段。
 `
-  const json = `${JSON.stringify({ generatedAt: new Date().toISOString(), packages }, null, 2)}\n`
+  const json = `${JSON.stringify({ generatedAt, packages }, null, 2)}\n`
   for (const app of APPS) {
     const publicDir = path.join(ROOT, app, 'public')
     fs.mkdirSync(publicDir, { recursive: true })
     fs.writeFileSync(path.join(publicDir, 'open-source-licenses.json'), json)
     fs.writeFileSync(path.join(publicDir, 'THIRD-PARTY-NOTICES.txt'), txt)
+    // dist 同步落盘(2026-11 评审):build 顺序是 vite 拷 public→dist 再跑本脚本,
+    // 只写 public 会让交付物恒滞后一次构建;这里以同一份 json/txt 覆盖 dist,两边 generatedAt 一致
+    const distDir = path.join(ROOT, app, 'dist')
+    if (fs.existsSync(distDir)) {
+      fs.writeFileSync(path.join(distDir, 'open-source-licenses.json'), json)
+      fs.writeFileSync(path.join(distDir, 'THIRD-PARTY-NOTICES.txt'), txt)
+    }
   }
   fs.writeFileSync(path.join(ROOT, 'THIRD-PARTY-NOTICES.txt'), txt)
   // 中间件就地删除:交付面只留声明数据与人读清单
   for (const app of APPS) fs.rmSync(path.join(ROOT, app, 'dist', 'licenses.json'), { force: true })
   console.log(
     `[gen-notices] npm ${packages.filter((p) => p.ecosystem === 'npm').length} 个 / NuGet ${packages.filter((p) => p.ecosystem === 'nuget').length} 个`,
+  )
+}
+
+/** 校验已提交的 public 声明与当前依赖闭包一致(忽略 generatedAt):依赖升级后忘重算会在这里失败。 */
+function checkNotices(packages) {
+  for (const app of APPS) {
+    const file = path.join(ROOT, app, 'public', 'open-source-licenses.json')
+    if (!fs.existsSync(file)) {
+      fail(`缺少 ${app}/public/open-source-licenses.json;请先运行 npm run notices`)
+    }
+    const committed = JSON.parse(fs.readFileSync(file, 'utf8'))
+    if (JSON.stringify(committed.packages) !== JSON.stringify(packages)) {
+      fail(
+        `${app}/public/open-source-licenses.json 与当前依赖不一致(依赖升级后需重跑 npm run notices 并提交产物)`,
+      )
+    }
+  }
+  console.log(
+    `[gen-notices:check] 通过:${APPS.join('/')} public 声明与当前依赖闭包一致(npm ${packages.filter((p) => p.ecosystem === 'npm').length} / NuGet ${packages.filter((p) => p.ecosystem === 'nuget').length})`,
   )
 }
 
@@ -252,4 +283,6 @@ for (const pkg of frontend) {
   }
 }
 const backend = collectBackend(canonicalTexts)
-writeNotices([...frontend.sort((a, b) => a.name.localeCompare(b.name)), ...backend])
+const packages = [...frontend.sort((a, b) => a.name.localeCompare(b.name)), ...backend]
+if (process.argv.includes('--check')) checkNotices(packages)
+else writeNotices(packages)
