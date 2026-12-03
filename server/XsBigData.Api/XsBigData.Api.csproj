@@ -26,8 +26,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- M-1:与 xsbigdata-migrator 共享的 ETL 契约(编译链接而非复制,改契约两侧同时生效) -->
-    <Compile Include="..\..\..\xsbigdata-migrator\Contracts\**\*.cs" LinkBase="Contracts" />
+    <!-- S1-01:跨仓契约改为锁定版本的 NuGet 包(本地包源见仓库根 nuget.config),
+         不再依赖相邻 xsbigdata-migrator 源码目录;独立检出即可编译 -->
+    <PackageReference Include="XsBigData.Contracts" Version="1.0.0" />
     <!-- 测试项目可见 internal(产业字典纯函数等,不做大规模公开化重构) -->
     <InternalsVisibleTo Include="XsBigData.Api.Tests" />
     <PackageReference Include="HtmlSanitizer" Version="10.0.1120" />
@@ -72,10 +73,6 @@
   <Target Name="_XsOpenApiContractGenGuard" BeforeTargets="GenerateOpenApiDocuments">
     <Error Condition=" '$(OpenApiGenerateDocuments)' == 'true' and '$(XS_CONTRACT_GEN)' != '1' "
         Text="构建期 OpenAPI 文档生成需要契约模式开关 XS_CONTRACT_GEN=1(该模式会执行 Program.cs;未设开关时不允许拉起应用入口,防止构建期触碰数据库)。用法:XS_CONTRACT_GEN=1 dotnet build /p:OpenApiGenerateDocuments=true" />
-  </Target>
-
-  <Target Name="VerifyLinkedContracts" BeforeTargets="BeforeBuild">
-    <Error Condition="!Exists('..\..\..\xsbigdata-migrator\Contracts\EtlSchema.cs')" Text="跨仓链接缺失:..\..\..\xsbigdata-migrator\Contracts 不存在。请将 xsbigdata-migrator 克隆为 xsbigdata 的兄弟目录(CI 需额外 checkout 该仓)。" />
   </Target>
 
   <ItemGroup>

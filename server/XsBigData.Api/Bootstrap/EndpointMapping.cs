@@ -113,6 +113,7 @@ public static class EndpointMapping
         app.MapSensorHistoryEndpoints();
         app.MapValveControlEndpoints();
         app.MapEtlGovernanceEndpoints();
+        app.MapPartitionRequestEndpoints();
         app.MapQuarantineEndpoints();
         app.MapDataQualityEndpoints();
         app.MapHub<AlertHub>("/alert-hub").RequireAuthorization(AppPermissions.AlertEventList);

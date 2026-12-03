@@ -438,9 +438,11 @@ public static class ServiceRegistration
         builder.Services.AddSingleton<TimeProvider>(XsBigData.Api.Infrastructure.BeijingTimeProvider.Instance);
         // 后台服务在契约生成模式一律不注册:宿主从不 Start(进程内产文档即退出),注册本身虽无副作用,
         // 但"契约模式下后台服务宿主不存在"必须显式成立而非靠"恰好没启动"承载
+        // S1-08:迁移器可经内部端点请求补建月份分区,需要具体实例(不仅是 IHostedService)
+        builder.Services.AddSingleton<PartitionMaintenanceService>();
         if (!isContractGen)
         {
-            builder.Services.AddHostedService<PartitionMaintenanceService>();
+            builder.Services.AddHostedService(sp => sp.GetRequiredService<PartitionMaintenanceService>());
             builder.Services.AddHostedService<AlertEvaluationBackgroundService>();
             // 会话吊销对常驻 WebSocket 生效:建连后无 HTTP 请求,Cookie 回查覆盖不到
             builder.Services.AddHostedService<AlertConnectionGuard>();

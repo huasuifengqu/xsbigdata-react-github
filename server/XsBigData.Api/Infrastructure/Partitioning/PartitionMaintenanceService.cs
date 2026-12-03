@@ -84,6 +84,89 @@ public sealed class PartitionMaintenanceService(
         }
     }
 
+    /// <summary>补建缺失月份，或把仍有数据的同名归档表挂回父表。返回新增挂接数。</summary>
+    public async Task<int> EnsureMonthsAsync(
+        IReadOnlyCollection<string> tableNames, DateTime fromMonth, DateTime toMonth, CancellationToken ct)
+    {
+        var allowed = options.Value.Tables.Select(t => t.TableName).ToHashSet(StringComparer.Ordinal);
+        var tables = tableNames.Distinct(StringComparer.Ordinal).ToArray();
+        var start = new DateTime(fromMonth.Year, fromMonth.Month, 1);
+        var end = new DateTime(toMonth.Year, toMonth.Month, 1);
+        if (end < start || end == new DateTime(9999, 12, 1))
+        {
+            throw new ArgumentException("月份范围非法");
+        }
+
+        foreach (var tableName in tables)
+        {
+            if (tableName is null || !allowed.Contains(tableName) || !TableNameRegex.IsMatch(tableName))
+            {
+                throw new ArgumentException($"分区表未纳管或标识符非法:{tableName}");
+            }
+        }
+
+        var created = 0;
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
+        foreach (var tableName in tables)
+        {
+            var parent = $"public.{tableName}";
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            // 同一父表的创建、挂接和归档在检查前就互斥，避免两次请求都报告创建。
+            var lockSql = $"LOCK TABLE ONLY {parent} IN ACCESS EXCLUSIVE MODE";
+            await db.Database.ExecuteSqlRawAsync(lockSql, Array.Empty<object>(), ct);
+
+            for (var month = start; month <= end; month = month.AddMonths(1))
+            {
+                var partition = $"public.{Contracts.PartitionNaming.Month(tableName, month)}";
+                var attached = await db.Database.SqlQuery<bool>($"""
+                    SELECT EXISTS (
+                        SELECT FROM pg_inherits
+                        WHERE inhparent = to_regclass({parent}) AND inhrelid = to_regclass({partition})
+                          AND NOT inhdetachpending
+                    ) AS "Value"
+                    """).SingleAsync(ct);
+                if (attached)
+                {
+                    continue;
+                }
+
+                var exists = await db.Database.SqlQuery<bool>($"""
+                    SELECT (to_regclass({partition}) IS NOT NULL) AS "Value"
+                    """).SingleAsync(ct);
+                if (exists)
+                {
+                    // LIKE INCLUDING IDENTITY 建出的独立表有自己的序列；挂接后由父表提供标识值。
+                    var identities = await db.Database.SqlQuery<string>($"""
+                        SELECT quote_ident(child.attname) AS "Value"
+                        FROM pg_attribute child
+                        JOIN pg_attribute parent ON parent.attrelid = to_regclass({parent})
+                                                 AND parent.attname = child.attname
+                        WHERE child.attrelid = to_regclass({partition})
+                          AND child.attidentity <> '' AND parent.attidentity <> ''
+                        """).ToListAsync(ct);
+                    foreach (var column in identities)
+                    {
+                        var dropIdentity = $"ALTER TABLE {partition} ALTER COLUMN {column} DROP IDENTITY";
+                        await db.Database.ExecuteSqlRawAsync(dropIdentity, Array.Empty<object>(), ct);
+                    }
+                }
+
+                var bounds = FormattableString.Invariant(
+                    $"FOR VALUES FROM ('{month:yyyy-MM-dd}') TO ('{month.AddMonths(1):yyyy-MM-dd}')");
+                var sql = exists
+                    ? $"ALTER TABLE {parent} ATTACH PARTITION {partition} {bounds}"
+                    : $"CREATE TABLE {partition} PARTITION OF {parent} {bounds}";
+                await db.Database.ExecuteSqlRawAsync(sql, Array.Empty<object>(), ct);
+                created++;
+            }
+
+            await tx.CommitAsync(ct);
+        }
+
+        return created;
+    }
+
     internal async Task MaintainAsync(XsBigDataDbContext db, PartitionTableOptions table, CancellationToken ct)
     {
         if (!TableNameRegex.IsMatch(table.TableName))

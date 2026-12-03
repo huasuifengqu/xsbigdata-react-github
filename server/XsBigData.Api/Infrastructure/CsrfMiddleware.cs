@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Antiforgery;
+using XsBigData.Api.Features.EtlGovernance;
 
 namespace XsBigData.Api.Infrastructure;
 
@@ -50,7 +51,10 @@ public static class CsrfMiddleware
                 && path.StartsWithSegments(BootstrapPath);
 
             // 豁免判定:任一前缀命中即跳过校验(数组顺序不影响判定结果)
-            var isExempt = ExemptWritePrefixes.Any(p => path.StartsWithSegments(p));
+            // 分区端点只接受机器密钥。豁免限这个 POST，浏览器写入路径仍校验令牌。
+            var isPartitionRequest = HttpMethods.IsPost(ctx.Request.Method)
+                && path.Equals(new PathString(PartitionRequestEndpoints.EnsurePath));
+            var isExempt = isPartitionRequest || ExemptWritePrefixes.Any(p => path.StartsWithSegments(p));
             if (isUnsafe && path.StartsWithSegments("/api") && !isExempt)
             {
                 // 门户 login/register 的豁免前提与管理端相同:跨站表单发不出 application/json,

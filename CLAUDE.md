@@ -9,7 +9,7 @@
 - `web/` — 管理端 SPA(5173;代理 `/api`、`/alert-hub` → 127.0.0.1:5210;生产同源托管)
 - `portal/` — 门户公网 SPA(5174;代理 `/api`;独立部署,刻意不引 echarts/signalr/hls)
 - `shared/` — 纯 TS 源码内部包(alias `@shared/*`):HTTP 封装(信封/CSRF)、契约类型、格式化
-- `server/` — 配套 .NET 10 后端(XsBigData.Api + Tests 两工程;PostgreSQL。ETL migrator 在兄弟私仓 xsbigdata-migrator-github,本地 clone 为 server/ 同级 xsbigdata-migrator 目录,其 Contracts 经 csproj 编译链接进 API,目录缺失构建即失败)
+- `server/` — 配套 .NET 10 后端(XsBigData.Api + Tests 两工程;PostgreSQL。ETL migrator 在兄弟私仓 xsbigdata-migrator-github,本地 clone 为 server/ 同级 xsbigdata-migrator 目录,其共享契约以锁定 NuGet 包 XsBigData.Contracts 引用(本地包源见仓库根 nuget.config),不再依赖相邻源码目录)
 - npm workspaces;`.npmrc` 固定 `legacy-peer-deps=true`(valibot/TS7 生态 peer 冲突)
 
 ## 常用命令
