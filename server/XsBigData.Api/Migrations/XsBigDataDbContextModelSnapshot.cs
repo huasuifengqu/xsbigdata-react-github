@@ -17,7 +17,7 @@ namespace XsBigData.Api.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.14")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -1329,9 +1329,24 @@ namespace XsBigData.Api.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("device_id");
 
+                    b.Property<string>("DispatchHoldReason")
+                        .HasColumnType("text")
+                        .HasColumnName("dispatch_hold_reason");
+
+                    b.Property<string>("DispatchState")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("dispatch_state")
+                        .HasComputedColumnSql("CASE\n    WHEN executed_at IS NOT NULL THEN 'closed'\n    WHEN superseded_at IS NOT NULL THEN 'superseded'\n    WHEN dispatch_hold_reason IS NOT NULL THEN 'unverified'\n    WHEN dispatched_at IS NOT NULL THEN 'dispatched'\n    WHEN dispatching_at IS NOT NULL THEN 'dispatching'\n    ELSE 'pending'\nEND", true);
+
                     b.Property<DateTime?>("DispatchedAt")
                         .HasColumnType("timestamp without time zone")
                         .HasColumnName("dispatched_at");
+
+                    b.Property<DateTime?>("DispatchingAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("dispatching_at");
 
                     b.Property<string>("ExecuteResult")
                         .HasColumnType("text")
@@ -1345,8 +1360,37 @@ namespace XsBigData.Api.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("legacy_log_id");
 
+                    b.Property<string>("ReconcileBasis")
+                        .HasColumnType("text")
+                        .HasColumnName("reconcile_basis");
+
+                    b.Property<DateTime?>("ReconciledAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("reconciled_at");
+
+                    b.Property<int?>("ReconciledBy")
+                        .HasColumnType("integer")
+                        .HasColumnName("reconciled_by");
+
+                    b.Property<string>("SupersedeReason")
+                        .HasColumnType("text")
+                        .HasColumnName("supersede_reason");
+
+                    b.Property<DateTime?>("SupersededAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("superseded_at");
+
+                    b.Property<long?>("SupersededBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("superseded_by");
+
                     b.HasKey("Id")
                         .HasName("pk_control_logs");
+
+                    b.HasIndex("DeviceId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_control_logs_device_active")
+                        .HasFilter("dispatch_state IN ('pending', 'dispatching', 'dispatched', 'unverified')");
 
                     b.HasIndex("DispatchedAt")
                         .HasDatabaseName("ix_control_logs_dispatched_at");

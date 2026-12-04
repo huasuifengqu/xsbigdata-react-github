@@ -102,6 +102,7 @@ export const screenKeys = {
   ctrl: (industry: string) => ['screen', 'ctrl', industry] as const,
   deviceStatus: (industry: string) => ['screen', 'device-status', industry] as const,
   valve: (deviceId: number) => ['screen', 'valve', deviceId] as const,
+  valveCommands: (deviceId: number) => ['screen', 'valve', deviceId, 'commands'] as const,
   sensorHistory: (sensorId: number) => ['screen', 'sensor-history', sensorId] as const,
   alarmMonthly: (industry: string) => ['screen', 'alarm-monthly', industry] as const,
   collectPoints: () => ['screen', 'collect-points'] as const,

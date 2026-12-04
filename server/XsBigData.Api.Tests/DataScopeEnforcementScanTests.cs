@@ -88,7 +88,9 @@ public class DataScopeEnforcementScanTests(ITestOutputHelper output)
         ("GET", "api/industry-screen/map-points", "地图打点,传感器/控制器/摄像机三链范围谓词"),
         ("GET", "api/industry-screen/map-nodes", "物联节点打点,通讯设备范围谓词"),
         ("GET", "api/industry-screen/valve/{deviceId:int}", "阀门查询,控制器范围谓词"),
+        ("GET", "api/industry-screen/valve/{deviceId:int}/commands", "单阀命令历史,控制器范围谓词"),
         ("POST", "api/industry-screen/valve-command", "阀门命令下发,控制器范围兜底"),
+        ("POST", "api/industry-screen/valve-command/{commandId:long}/adjudicate", "待核对裁定,控制器范围兜底"),
         ("GET", "api/industry-screen/sensor-history", "历史曲线,传感器范围谓词"),
         // ---- 告警事件(AlertScopeFilter:目标沿传感器/控制器/摄像机归属链到基地) ----
         ("GET", "api/alert-events", "告警事件清单,AlertScopeFilter 过滤"),

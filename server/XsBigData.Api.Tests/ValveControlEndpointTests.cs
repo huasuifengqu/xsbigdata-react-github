@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using XsBigData.Api.Domain.Device;
 using XsBigData.Api.Infrastructure.Data;
 using Xunit;
@@ -163,6 +164,143 @@ public class ValveControlEndpointTests(ServerFixture fixture)
     }
 
     [Fact]
+    public async Task 超窗未完结命令_转待核对且只占用本设备()
+    {
+        var marker = ScreenSeedHelpers.NewMarker();
+        var mine = await fixture.SeedScreenGraphAsync(marker, $"蔬菜{marker}");
+        // 11 分钟前受理、仍未完结:超过原十分钟窗口
+        var staleId = await SeedPendingLogAsync(mine.ControlOnId, Infrastructure.BeijingClock.Now.AddMinutes(-11));
+        var admin = await fixture.AdminAsync();
+
+        var valve = await admin.GetEnvelopeAsync($"/api/industry-screen/valve/{mine.ControlOnId}");
+        Assert.True(valve.Success, valve.Message);
+        Assert.Equal("unverified", valve.Data.GetProperty("state").GetString());
+        Assert.Equal("待核对", valve.Data.GetProperty("stateLabel").GetString());
+        Assert.True(valve.Data.GetProperty("pending").GetBoolean());
+        Assert.True(valve.Data.GetProperty("overdue").GetBoolean());
+        Assert.False(string.IsNullOrWhiteSpace(valve.Data.GetProperty("holdReason").GetString()));
+        Assert.Equal(staleId, valve.Data.GetProperty("activeCommandId").GetInt64());
+
+        // 同设备新命令被拒,消息指向待核对命令
+        var blocked = await ReadAsync(await admin.PostJsonAsync(
+            "/api/industry-screen/valve-command", new { deviceId = mine.ControlOnId, actOrder = "AC-OPEN" }));
+        Assert.Equal(HttpStatusCode.Conflict, blocked.Status);
+        Assert.Contains($"命令 {staleId} 待核对", blocked.Body.Message);
+
+        // 其他设备不受影响
+        var other = await admin.PostEnvelopeAsync(
+            "/api/industry-screen/valve-command", new { deviceId = mine.ControlOffId, actOrder = "AC-OPEN" });
+        Assert.True(other.Success, other.Message);
+    }
+
+    [Fact]
+    public async Task 待核对裁定_留痕并解除设备占用()
+    {
+        var marker = ScreenSeedHelpers.NewMarker();
+        var ids = await fixture.SeedScreenGraphAsync(marker, $"蔬菜{marker}");
+        var staleId = await SeedPendingLogAsync(ids.ControlOnId, Infrastructure.BeijingClock.Now.AddMinutes(-30));
+        var admin = await fixture.AdminAsync();
+
+        // 先触发查询,把超窗命令转为待核对
+        await admin.GetEnvelopeAsync($"/api/industry-screen/valve/{ids.ControlOnId}");
+
+        var adjudicated = await admin.PostEnvelopeAsync(
+            $"/api/industry-screen/valve-command/{staleId}/adjudicate",
+            new { outcome = "success", basis = "现场采集机日志核对为已执行" });
+        Assert.True(adjudicated.Success, adjudicated.Message);
+        Assert.Equal("closed", adjudicated.Data.GetProperty("state").GetString());
+
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
+        var log = await db.ControlLogs.AsNoTracking().SingleAsync(l => l.Id == staleId);
+        Assert.Equal("1", log.ExecuteResult);
+        Assert.NotNull(log.ExecutedAt);
+        Assert.Null(log.DispatchHoldReason);
+        Assert.NotNull(log.ReconciledBy);
+        Assert.Equal("现场采集机日志核对为已执行", log.ReconcileBasis);
+
+        var next = await admin.PostEnvelopeAsync(
+            "/api/industry-screen/valve-command", new { deviceId = ids.ControlOnId, actOrder = "AC-OPEN" });
+        Assert.True(next.Success, next.Message);
+
+        // 已完结命令再次裁定被拒
+        var again = await ReadAsync(await admin.PostJsonAsync(
+            $"/api/industry-screen/valve-command/{staleId}/adjudicate",
+            new { outcome = "failure", basis = "重复提交" }));
+        Assert.Equal(HttpStatusCode.Conflict, again.Status);
+    }
+
+    [Fact]
+    public async Task 裁定_缺少依据400()
+    {
+        var marker = ScreenSeedHelpers.NewMarker();
+        var ids = await fixture.SeedScreenGraphAsync(marker, $"蔬菜{marker}");
+        var staleId = await SeedPendingLogAsync(ids.ControlOnId, Infrastructure.BeijingClock.Now.AddMinutes(-30));
+        var admin = await fixture.AdminAsync();
+
+        foreach (var body in new[]
+                 {
+                     new { outcome = "success", basis = "  " },
+                     new { outcome = "maybe", basis = "现场确认" },
+                 })
+        {
+            var rejected = await ReadAsync(await admin.PostJsonAsync(
+                $"/api/industry-screen/valve-command/{staleId}/adjudicate", body));
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.Status);
+        }
+    }
+
+    [Fact]
+    public async Task 数据库唯一索引_拒绝同设备第二条活动命令()
+    {
+        var marker = ScreenSeedHelpers.NewMarker();
+        var ids = await fixture.SeedScreenGraphAsync(marker, $"蔬菜{marker}");
+        await SeedPendingLogAsync(ids.ControlOnId, Infrastructure.BeijingClock.Now);
+
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
+        var ex = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO control_logs (device_id, act_order, act_type, create_time)
+            VALUES ({ids.ControlOnId}, 'AC-CLOSE', '1', now())
+            """));
+        Assert.Equal(PostgresErrorCodes.UniqueViolation, ex.SqlState);
+        Assert.Equal("ux_control_logs_device_active", ex.ConstraintName);
+    }
+
+    [Fact]
+    public async Task 命令历史_含作废与裁定留痕()
+    {
+        var marker = ScreenSeedHelpers.NewMarker();
+        var ids = await fixture.SeedScreenGraphAsync(marker, $"蔬菜{marker}");
+        // 旧命令先落库并作废(升级期冲突处置),再放开活动槽给保留命令
+        var supersededId = await SeedPendingLogAsync(ids.ControlOnId, Infrastructure.BeijingClock.Now.AddMinutes(-40));
+        long keptId;
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE control_logs
+                SET superseded_at = now(), supersede_reason = '升级期冲突处置'
+                WHERE id = {supersededId}
+                """);
+            keptId = await SeedPendingLogAsync(ids.ControlOnId, Infrastructure.BeijingClock.Now.AddMinutes(-20));
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE control_logs SET superseded_by = {keptId} WHERE id = {supersededId}
+                """);
+        }
+
+        var admin = await fixture.AdminAsync();
+        var history = await admin.GetEnvelopeAsync($"/api/industry-screen/valve/{ids.ControlOnId}/commands");
+        Assert.True(history.Success, history.Message);
+        var rows = history.Data.EnumerateArray().ToList();
+        Assert.Contains(rows, r => r.GetProperty("id").GetInt64() == supersededId
+                                   && r.GetProperty("state").GetString() == "superseded"
+                                   && r.GetProperty("supersedeReason").GetString() == "升级期冲突处置");
+        Assert.Contains(rows, r => r.GetProperty("id").GetInt64() == keptId
+                                   && r.GetProperty("state").GetString() == "pending");
+    }
+
+    [Fact]
     public async Task 阀门查询与下发_非全域越权同形404()
     {
         var marker = ScreenSeedHelpers.NewMarker();
@@ -181,12 +319,20 @@ public class ValveControlEndpointTests(ServerFixture fixture)
         Assert.Equal("控制器不存在、已禁用或未关联通讯节点", command.Body.Message);
     }
 
-    private async Task SeedPendingLogAsync(int deviceId)
+    private async Task<long> SeedPendingLogAsync(int deviceId, DateTime? createTime = null)
     {
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
-        db.ControlLogs.Add(new ControlLog { DeviceId = deviceId, ActOrder = "AC-OPEN", CreatorId = 1 });
+        var log = new ControlLog
+        {
+            DeviceId = deviceId,
+            ActOrder = "AC-OPEN",
+            CreatorId = 1,
+            CreateTime = createTime ?? Infrastructure.BeijingClock.Now,
+        };
+        db.ControlLogs.Add(log);
         await db.SaveChangesAsync();
+        return log.Id;
     }
 
     private static async Task<(HttpStatusCode Status, IntegrationTestExtensions.Envelope Body)> ReadAsync(

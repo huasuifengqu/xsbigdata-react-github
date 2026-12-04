@@ -24,6 +24,8 @@ export const screenMocks = {
   sensorHistory: vi.fn(),
   valve: vi.fn(),
   valveCommand: vi.fn(),
+  valveCommands: vi.fn(),
+  valveAdjudicate: vi.fn(),
   powerAlarms: vi.fn(),
   collectPoints: vi.fn(),
   realtime: vi.fn(),
@@ -55,6 +57,8 @@ export function screenApiStub() {
       sensorHistory: screenMocks.sensorHistory,
       valve: screenMocks.valve,
       valveCommand: screenMocks.valveCommand,
+      valveCommands: screenMocks.valveCommands,
+      valveAdjudicate: screenMocks.valveAdjudicate,
     },
     power: { alarms: screenMocks.powerAlarms },
     deviceInfo: {
@@ -166,8 +170,17 @@ export function stubScreenDefaults() {
     onOff: false,
     pending: false,
     travelOperation: null,
+    state: 'idle',
+    stateLabel: '空闲',
+    activeCommandId: null,
+    activeActOrder: null,
+    activeCreatedAt: null,
+    holdReason: null,
+    overdue: false,
   })
-  screenMocks.valveCommand.mockResolvedValue({ id: 77 })
+  screenMocks.valveCommand.mockResolvedValue({ id: 77, state: 'pending', stateLabel: '待派发' })
+  screenMocks.valveCommands.mockResolvedValue([])
+  screenMocks.valveAdjudicate.mockResolvedValue({ id: 77, state: 'closed', stateLabel: '已完结' })
   screenMocks.powerAlarms.mockResolvedValue([])
   screenMocks.collectPoints.mockResolvedValue([])
   screenMocks.realtime.mockResolvedValue([])

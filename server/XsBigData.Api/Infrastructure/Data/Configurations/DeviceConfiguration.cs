@@ -65,6 +65,28 @@ internal sealed class ControlLogConfiguration : IEntityTypeConfiguration<Control
         // (migrator 侧 SchemaBootstrap 启动告警即指向本配置)
         builder.HasIndex(x => x.DispatchedAt);
         builder.HasIndex(x => x.ExecutedAt);
+        // S4-01:每设备单活动命令的数据库兜底。应用层 advisory lock 串行化并发下发,
+        // 本唯一索引保证任何写入方(含绕过 API 的旧进程)都无法让同一设备出现第二条活动命令。
+        // 过滤条件必须与 ValveCommandStates.ActiveStates 完全一致(生成列派生口径见下)。
+        builder.HasIndex(x => x.DeviceId)
+            .IsUnique()
+            .HasFilter("dispatch_state IN ('pending', 'dispatching', 'dispatched', 'unverified')")
+            .HasDatabaseName("ux_control_logs_device_active");
+        // 生成列:状态由兼容列派生,旧写入方只更新 dispatched_at/executed_at 时自动跟随。
+        builder.Property(x => x.DispatchState)
+            .HasColumnName("dispatch_state")
+            .HasComputedColumnSql(
+                """
+                CASE
+                    WHEN executed_at IS NOT NULL THEN 'closed'
+                    WHEN superseded_at IS NOT NULL THEN 'superseded'
+                    WHEN dispatch_hold_reason IS NOT NULL THEN 'unverified'
+                    WHEN dispatched_at IS NOT NULL THEN 'dispatched'
+                    WHEN dispatching_at IS NOT NULL THEN 'dispatching'
+                    ELSE 'pending'
+                END
+                """,
+                stored: true);
         builder.HasOne<ControlDevice>().WithMany().HasForeignKey(x => x.DeviceId).OnDelete(DeleteBehavior.Restrict);
     }
 }

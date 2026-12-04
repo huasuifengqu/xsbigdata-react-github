@@ -1,4 +1,4 @@
-import type { MapPoint, ValveStateInfo } from '@/api/screen'
+import type { MapPoint, ValveCommandHistory, ValveStateInfo } from '@/api/screen'
 
 import { screenApi } from '@/api/screen'
 import { useAuthStore } from '@/stores/auth'
@@ -6,7 +6,7 @@ import { toast } from '@/stores/toast'
 import { apiErrorMessage } from '@shared/api/http'
 import { screenKeys } from '@shared/api/queries'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { useHlsPlayer } from '../../../hooks/useHlsPlayer'
 import { TEXT_BTN_STYLE, smallBtnStyle } from './styles'
@@ -138,7 +138,7 @@ export function CameraDialog({ point, onClose }: { point: MapPoint; onClose: () 
   )
 }
 
-/** 阀门三态控制弹窗:5s 轮询状态,pending 禁用,当前态高亮。 */
+/** 阀门三态控制弹窗(S4-01):5s 轮询状态,活动命令占用设备,待核对需授权裁定,历史可查。 */
 export function ValveDialog({
   deviceId,
   title,
@@ -149,30 +149,53 @@ export function ValveDialog({
   onClose: () => void
 }) {
   const queryClient = useQueryClient()
+  const [basis, setBasis] = useState('')
   const valve = useQuery({
     queryKey: screenKeys.valve(deviceId),
     queryFn: ({ signal }) => screenApi.industryScreen.valve(deviceId, signal),
     refetchInterval: 5000,
   })
+  const history = useQuery({
+    queryKey: screenKeys.valveCommands(deviceId),
+    queryFn: ({ signal }) => screenApi.industryScreen.valveCommands(deviceId, signal),
+    refetchInterval: 10000,
+  })
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: screenKeys.valve(deviceId) })
+    void queryClient.invalidateQueries({ queryKey: screenKeys.valveCommands(deviceId) })
+  }
   const cmd = useMutation({
     mutationFn: (order: 'AC-OPEN' | 'AC-CLOSE' | 'AC-STOP') =>
       screenApi.industryScreen.valveCommand(deviceId, order),
     onSuccess: () => {
       toast.success('控制命令已提交')
-      void queryClient.invalidateQueries({ queryKey: screenKeys.valve(deviceId) })
+      refresh()
     },
     // 对齐 monitor 页同场景:失败在弹窗内呈现错误条 + toast 双反馈
     onError: (e) => toast.error(apiErrorMessage(e, '指令下发失败')),
   })
+  const adjudicate = useMutation({
+    mutationFn: ({ id, outcome }: { id: number; outcome: 'success' | 'failure' }) =>
+      screenApi.industryScreen.valveAdjudicate(id, outcome, basis.trim()),
+    onSuccess: () => {
+      toast.success('已记录裁定')
+      setBasis('')
+      refresh()
+    },
+    onError: (e) => toast.error(apiErrorMessage(e, '裁定失败')),
+  })
   const state: ValveStateInfo | undefined = valve.data ?? undefined
   const canControl = useHasControl()
   const btnDisabled = !canControl || !!state?.pending || cmd.isPending
+  const pendingCommand =
+    state?.state === 'unverified' && state.activeCommandId ? state.activeCommandId : null
+  const canAdjudicate = !!pendingCommand && canControl && basis.trim().length > 0 && !adjudicate.isPending
   return (
     <ScreenDialog label={title} onClose={onClose}>
       {/* 弹窗面板:底色 rgba(8,35,29,0.98)、边框 #2c6e5c、浅投影 */}
       <div
         style={{
-          width: 360,
+          width: 380,
           padding: 16,
           backgroundColor: 'rgba(8,35,29,0.98)',
           border: '1px solid #2c6e5c',
@@ -187,19 +210,66 @@ export function ValveDialog({
             ×
           </button>
         </div>
-        {state?.pending && (
-          // 深色信息提示条
+        {state && state.state !== 'idle' && (
+          // 活动命令状态条:待核对用警示色并要求裁定,其余用信息色
           <div
             style={{
               marginBottom: 8,
-              padding: '6px 16px',
+              padding: '6px 12px',
               borderRadius: 4,
-              fontSize: 13,
-              backgroundColor: 'rgba(109,200,236,0.15)',
-              color: '#6dc8ec',
+              fontSize: 12,
+              backgroundColor:
+                state.state === 'unverified' ? 'rgba(232,161,60,0.15)' : 'rgba(109,200,236,0.15)',
+              color: state.state === 'unverified' ? '#ffd76e' : '#6dc8ec',
             }}
           >
-            执行中(命令在途)…
+            <div>
+              命令 {state.activeCommandId} · {state.stateLabel} · {state.activeActOrder}
+              {state.overdue ? '（已超过 10 分钟窗口）' : ''}
+            </div>
+            {state.holdReason && <div style={{ marginTop: 2 }}>原因：{state.holdReason}</div>}
+          </div>
+        )}
+        {pendingCommand && canControl && (
+          <div style={{ marginBottom: 8, padding: '8px 10px', border: '1px dashed #6b5a2c', borderRadius: 4 }}>
+            <div style={{ fontSize: 12, color: '#ffd76e', marginBottom: 6 }}>
+              授权裁定：依据现场证据给出终态后才可继续下发
+            </div>
+            <input
+              value={basis}
+              onChange={(e) => setBasis(e.target.value)}
+              maxLength={200}
+              placeholder="裁定依据（必填，如采集机日志编号）"
+              style={{
+                width: '100%',
+                boxSizing: 'border-box',
+                marginBottom: 6,
+                padding: '4px 6px',
+                fontSize: 12,
+                color: '#eafff7',
+                backgroundColor: 'rgba(0,0,0,0.35)',
+                border: '1px solid #2c6e5c',
+                borderRadius: 3,
+              }}
+            />
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                disabled={!canAdjudicate}
+                onClick={() => adjudicate.mutate({ id: pendingCommand, outcome: 'success' })}
+                style={{ ...smallBtnStyle(false, '#2e7d32'), opacity: canAdjudicate ? 1 : 0.45 }}
+              >
+                确认已执行
+              </button>
+              <button
+                type="button"
+                disabled={!canAdjudicate}
+                onClick={() => adjudicate.mutate({ id: pendingCommand, outcome: 'failure' })}
+                style={{ ...smallBtnStyle(false, '#ed6c02'), opacity: canAdjudicate ? 1 : 0.45 }}
+              >
+                确认未执行
+              </button>
+            </div>
           </div>
         )}
         {valve.isError && (
@@ -230,6 +300,20 @@ export function ValveDialog({
             }}
           >
             {apiErrorMessage(cmd.error, '指令下发失败')}
+          </div>
+        )}
+        {adjudicate.isError && (
+          <div
+            style={{
+              marginBottom: 8,
+              padding: '6px 16px',
+              borderRadius: 4,
+              fontSize: 13,
+              backgroundColor: 'rgba(232,104,74,0.15)',
+              color: '#e8684a',
+            }}
+          >
+            {apiErrorMessage(adjudicate.error, '裁定失败')}
           </div>
         )}
         <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
@@ -264,10 +348,30 @@ export function ValveDialog({
           ))}
         </div>
         <div style={{ fontSize: 12, color: '#5d7092', marginTop: 8, textAlign: 'center' }}>
-          {canControl ? '命令经 Migrator 转发至老采集机执行' : '无控制权限,仅查看'}
+          {canControl ? '命令经 Relay 转发至老采集机执行' : '无控制权限,仅查看'}
         </div>
+        {!!history.data?.length && <ValveHistory rows={history.data} />}
       </div>
     </ScreenDialog>
+  )
+}
+
+/** 命令历史(S4-01):最近 6 条,含待核对、作废与裁定留痕。 */
+function ValveHistory({ rows }: { rows: ValveCommandHistory[] }) {
+  const color = (state: string) =>
+    state === 'unverified' ? '#ffd76e' : state === 'closed' ? '#8fd6b0' : state === 'superseded' ? '#8a94a6' : '#6dc8ec'
+  return (
+    <div style={{ marginTop: 10, borderTop: '1px solid rgba(44,110,92,0.6)', paddingTop: 6 }}>
+      <div style={{ fontSize: 12, color: '#5d7092', marginBottom: 4 }}>最近命令</div>
+      {rows.slice(0, 6).map((row) => (
+        <div key={row.id} style={{ display: 'flex', gap: 6, fontSize: 11, lineHeight: '16px', color: '#90a4bd' }}>
+          <span style={{ minWidth: 46 }}>{row.id}</span>
+          <span style={{ minWidth: 44 }}>{row.actOrder.replace('AC-', '')}</span>
+          <span style={{ color: color(row.state), minWidth: 44 }}>{row.stateLabel}</span>
+          <span style={{ flex: 1, textAlign: 'right' }}>{row.createTime.replace('T', ' ').slice(5, 16)}</span>
+        </div>
+      ))}
+    </div>
   )
 }
 

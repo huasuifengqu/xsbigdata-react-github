@@ -18,6 +18,7 @@ import type {
   StatisticsIndustryAreaRow,
   StatisticsOutputRankingRow,
   StatisticsScreenOverview,
+  ValveCommandHistoryRow,
   ValveCommandResult,
   ValveRow,
   WeatherRow,
@@ -61,6 +62,9 @@ export type { PowerAlarmRow, WeatherRow }
 
 /** 阀门状态(GET /api/industry-screen/valve/{deviceId})= 生成契约 ValveRow。 */
 export type ValveStateInfo = ValveRow
+
+/** S4-01 单阀命令历史行(含待核对/作废/裁定留痕)。 */
+export type ValveCommandHistory = ValveCommandHistoryRow
 
 /** 监控节点(GET /api/industry-screen/map-nodes)= 生成契约 MapNodeRow(与 devices.ts 同源)。 */
 export type MonitorNodeLike = MapNodeRow
@@ -303,6 +307,24 @@ export const screenApi = {
         deviceId,
         actOrder,
       }),
+    /** S4-01:单阀命令历史(含待核对、作废与裁定留痕)。 */
+    valveCommands: (deviceId: number, signal?: AbortSignal) =>
+      withGuard(
+        http.get<never, ValveCommandHistoryRow[] | null>(
+          `/api/industry-screen/valve/${deviceId}/commands?limit=10`,
+          withSignal(signal),
+        ),
+        'screen',
+        '/api/industry-screen/valve/{deviceId}/commands',
+        'ValveCommandHistoryRow[]',
+        (g) => g.isIndustryScreenValveByDeviceIdCommandsData,
+      ),
+    /** S4-01:待核对命令的授权裁定(必须留依据)。 */
+    valveAdjudicate: (commandId: number, outcome: 'success' | 'failure', basis: string) =>
+      http.post<never, ValveCommandResult | null>(
+        `/api/industry-screen/valve-command/${commandId}/adjudicate`,
+        { outcome, basis },
+      ),
   },
   power: {
     alarms: (signal?: AbortSignal) =>

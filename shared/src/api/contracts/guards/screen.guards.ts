@@ -100,6 +100,9 @@ export type StatisticsOutputRankingRow = Narrowed<Schemas['StatisticsOutputRanki
 /** StatisticsScreenOverview（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type StatisticsScreenOverview = Narrowed<Schemas['StatisticsScreenOverview']>
 
+/** ValveCommandHistoryRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type ValveCommandHistoryRow = Narrowed<Schemas['ValveCommandHistoryRow']>
+
 /** ValveCommandResult（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type ValveCommandResult = Narrowed<Schemas['ValveCommandResult']>
 
@@ -456,6 +459,27 @@ export function isStatisticsScreenOverview(v: unknown): v is Narrowed<Schemas['S
   )
 }
 
+export function isValveCommandHistoryRow(v: unknown): v is Narrowed<Schemas['ValveCommandHistoryRow']> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  return (
+    typeof o.id === 'number' &&
+    typeof o.actOrder === 'string' &&
+    typeof o.state === 'string' &&
+    typeof o.stateLabel === 'string' &&
+    (o.executeResult === null || typeof o.executeResult === 'string') &&
+    typeof o.createTime === 'string' &&
+    (o.dispatchedAt === null || typeof o.dispatchedAt === 'string') &&
+    (o.executedAt === null || typeof o.executedAt === 'string') &&
+    (o.holdReason === null || typeof o.holdReason === 'string') &&
+    (o.reconciledBy === null || typeof o.reconciledBy === 'number') &&
+    (o.reconciledAt === null || typeof o.reconciledAt === 'string') &&
+    (o.reconcileBasis === null || typeof o.reconcileBasis === 'string') &&
+    (o.supersededBy === null || typeof o.supersededBy === 'number') &&
+    (o.supersedeReason === null || typeof o.supersedeReason === 'string')
+  )
+}
+
 export function isValveRow(v: unknown): v is Narrowed<Schemas['ValveRow']> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
   const o = v as Record<string, unknown>
@@ -464,7 +488,14 @@ export function isValveRow(v: unknown): v is Narrowed<Schemas['ValveRow']> {
     typeof o.name === 'string' &&
     typeof o.onOff === 'boolean' &&
     typeof o.pending === 'boolean' &&
-    (o.travelOperation === null || typeof o.travelOperation === 'string')
+    (o.travelOperation === null || typeof o.travelOperation === 'string') &&
+    typeof o.state === 'string' &&
+    typeof o.stateLabel === 'string' &&
+    (o.activeCommandId === null || typeof o.activeCommandId === 'number') &&
+    (o.activeActOrder === null || typeof o.activeActOrder === 'string') &&
+    (o.activeCreatedAt === null || typeof o.activeCreatedAt === 'string') &&
+    (o.holdReason === null || typeof o.holdReason === 'string') &&
+    typeof o.overdue === 'boolean'
   )
 }
 
@@ -556,6 +587,11 @@ export function isIndustryScreenSoilMonthlyData(v: unknown): v is SensorStatRow[
 /** GET /api/industry-screen/valve/{deviceId} 的 data 载荷守卫 */
 export function isIndustryScreenValveByDeviceIdData(v: unknown): v is ValveRow {
   return isValveRow(v)
+}
+
+/** GET /api/industry-screen/valve/{deviceId}/commands 的 data 载荷守卫 */
+export function isIndustryScreenValveByDeviceIdCommandsData(v: unknown): v is ValveCommandHistoryRow[] {
+  return (Array.isArray(v) && v.every(isValveCommandHistoryRow))
 }
 
 /** GET /api/industry-screen/variety-occupation 的 data 载荷守卫 */

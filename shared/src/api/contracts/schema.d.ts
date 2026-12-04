@@ -386,6 +386,12 @@ export interface components {
             readonly message: null | string;
             readonly code?: null | string;
         };
+        readonly ApiResponseOfIReadOnlyListOfValveCommandHistoryRow: {
+            readonly success: boolean;
+            readonly data: null | readonly components["schemas"]["ValveCommandHistoryRow"][];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
         readonly ApiResponseOfJsonElement: {
             readonly success: boolean;
             readonly data: components["schemas"]["JsonElement"];
@@ -2861,6 +2867,33 @@ export interface components {
             readonly password?: string;
             readonly remark?: null | string;
         };
+        readonly ValveAdjudicationRequest: {
+            readonly outcome: string;
+            readonly basis: string;
+        };
+        readonly ValveCommandHistoryRow: {
+            /** Format: int64 */
+            readonly id: number | string;
+            readonly actOrder: string;
+            readonly state: string;
+            readonly stateLabel: string;
+            readonly executeResult: null | string;
+            /** Format: date-time */
+            readonly createTime: string;
+            /** Format: date-time */
+            readonly dispatchedAt: null | string;
+            /** Format: date-time */
+            readonly executedAt: null | string;
+            readonly holdReason: null | string;
+            /** Format: int32 */
+            readonly reconciledBy: null | number | string;
+            /** Format: date-time */
+            readonly reconciledAt: null | string;
+            readonly reconcileBasis: null | string;
+            /** Format: int64 */
+            readonly supersededBy: null | number | string;
+            readonly supersedeReason: null | string;
+        };
         readonly ValveCommandRequest: {
             /** Format: int32 */
             readonly deviceId: number | string;
@@ -2869,6 +2902,8 @@ export interface components {
         readonly ValveCommandResult: {
             /** Format: int64 */
             readonly id: number | string;
+            readonly state: string;
+            readonly stateLabel: string;
         };
         readonly ValveRow: {
             /** Format: int32 */
@@ -2877,6 +2912,15 @@ export interface components {
             readonly onOff: boolean;
             readonly pending: boolean;
             readonly travelOperation: null | string;
+            readonly state: string;
+            readonly stateLabel: string;
+            /** Format: int64 */
+            readonly activeCommandId: null | number | string;
+            readonly activeActOrder: null | string;
+            /** Format: date-time */
+            readonly activeCreatedAt: null | string;
+            readonly holdReason: null | string;
+            readonly overdue: boolean;
         };
         readonly VarietySurveyRow: {
             /** Format: int32 */

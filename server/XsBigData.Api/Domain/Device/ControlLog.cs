@@ -37,4 +37,41 @@ public class ControlLog
 
     /// <summary>回读到执行结果的时间。</summary>
     public DateTime? ExecutedAt { get; set; }
+
+    /// <summary>
+    /// 转发方已消费本命令的唯一发送资格(老库写入前持久化)。一旦置位,任何 Relay 实例
+    /// 都不得再次发送,结果不明时只能转待核对(S4-02 保守路径)。
+    /// </summary>
+    public DateTime? DispatchingAt { get; set; }
+
+    /// <summary>
+    /// 待核对原因:非空表示老库是否已接单无法自证,设备保持挂起,等待授权裁定
+    /// (S4-01/S4-02)。兼容旧写入方:本列仅由新 Relay/裁定接口维护。
+    /// </summary>
+    public string? DispatchHoldReason { get; set; }
+
+    /// <summary>升级/冲突处置时间:同设备存在多条在途命令时,被保留的那条之外置位。</summary>
+    public DateTime? SupersededAt { get; set; }
+
+    /// <summary>冲突处置保留的命令 Id(被保留的最新在途命令)。</summary>
+    public long? SupersededBy { get; set; }
+
+    /// <summary>冲突处置依据(升级期重复在途命令的逐设备处置记录)。</summary>
+    public string? SupersedeReason { get; set; }
+
+    /// <summary>裁定人。</summary>
+    public int? ReconciledBy { get; set; }
+
+    /// <summary>裁定时间。</summary>
+    public DateTime? ReconciledAt { get; set; }
+
+    /// <summary>裁定依据(现场证据、回执截图编号等,必填留痕)。</summary>
+    public string? ReconcileBasis { get; set; }
+
+    /// <summary>
+    /// 派发状态(数据库生成列,唯一真源是既有兼容列):pending → dispatching → dispatched →
+    /// unverified/closed/superseded。保持生成列可让旧写入方(旧 API/旧 Relay)只更新
+    /// dispatched_at/executed_at 时状态自动跟随,无需双写。
+    /// </summary>
+    public string DispatchState { get; private set; } = ValveCommandStates.Pending;
 }
