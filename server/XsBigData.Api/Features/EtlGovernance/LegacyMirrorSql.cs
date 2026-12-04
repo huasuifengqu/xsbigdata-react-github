@@ -92,24 +92,14 @@ public static class LegacyMirrorSql
             WHERE
             """, where, $" AND (q.status = 'pending' OR (q.status = 'claimed' AND q.claimed_by = {user}))");
 
-    /// <summary>重放候选:本人认领的 unmapped-device 行的(表,行)键,按批次先后限量。
-    /// 审查 2026-09-08 A-2:SqlQuery 投影别名必须 snake_case(全库 snake_case 命名约定),
-    /// Pascal 别名在结果集里匹配不上属性列,会抛 "required column was not present"。</summary>
-    public static FormattableString QuarantineClaimedKeys(SqlFragment where, string user, int limit) =>
-        Compose($"""
-            SELECT legacy_table, legacy_id
-            FROM legacy_mirror.quarantine_readings q
-            WHERE
-            """, where, $" AND status = 'claimed' AND q.claimed_by = {user} AND reason = 'unmapped-device' ORDER BY batch_at LIMIT {limit}");
-
-    /// <summary>重放收尾:被认领但不可重放的行(坏值/越界)置回 pending,注明原因交人工继续处置。</summary>
-    public static FormattableString QuarantineRevertPending(SqlFragment where, string user) =>
-        Compose($"""
-            UPDATE legacy_mirror.quarantine_readings q
-            SET status = 'pending', handled_at = now(),
-                handle_note = CASE WHEN q.reason = 'bad-value' THEN '坏值不可重放' ELSE '时间越界不可重放' END
-            WHERE
-            """, where, $" AND q.status = 'claimed' AND q.claimed_by = {user} AND q.reason <> 'unmapped-device'");
+    /// <summary>锁住筛选范围内、由当前操作人认领且可重新判定的隔离行。</summary>
+    public static FormattableString QuarantineReplayPage(SqlFragment where, string user, int limit)
+    {
+        var userIndex = where.Args.Length;
+        var filter = $"({where.Format}) AND q.status = 'claimed' AND q.claimed_by = {{{userIndex}}}";
+        return FormattableStringFactory.Create(Contracts.QuarantineSql.StageReplay(filter, $"{{{userIndex + 1}}}"),
+            [.. where.Args, user, limit]);
+    }
 
     /// <summary>runs 明细/计数共用 WHERE(A-P2-11:原先明细分页与计数各写一遍,易漂移)。</summary>
     /// <remarks>
@@ -207,12 +197,4 @@ public static class LegacyMirrorSql
         GROUP BY reason, status
         """;
 
-    /// <summary>
-    /// 隔离重放 SQL(M-1:模板单一生成于 Contracts.QuarantineSql.Replay,与 Migrator 侧重放共用同一份;
-    /// 本方法仅注入 API 侧状态过滤——只动"被当前用户认领"的行)。
-    /// 返回裸 SQL 文本:占位符 {0} = claimed_by 参数;keyClause 为追加的键集过滤
-    /// (形如 " AND ((q.legacy_table = {1} AND q.legacy_id = {2}) ...)",占位符编号相对调用方参数列表,空串表示不加限)。
-    /// </summary>
-    public static string QuarantineReplay(string keyClause) =>
-        Contracts.QuarantineSql.Replay($"q.status = 'claimed' AND q.claimed_by = {{0}}{keyClause}");
 }

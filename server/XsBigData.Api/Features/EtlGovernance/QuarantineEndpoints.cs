@@ -1,9 +1,12 @@
 using System.ComponentModel.DataAnnotations;
+using System.Data;
 using System.Globalization;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using XsBigData.Api.Infrastructure;
 using XsBigData.Api.Infrastructure.Data;
+using XsBigData.Api.Infrastructure.Partitioning;
+using XsBigData.Contracts;
 
 namespace XsBigData.Api.Features.EtlGovernance;
 
@@ -187,12 +190,11 @@ public static class QuarantineEndpoints
     }
 
     /// <summary>
-    /// 重放:本人认领的行 → replayed,合并进 sensor_readings(仅 unmapped-device 且值/时间合法的行);
-    /// 坏值/越界行置回 pending 并注明原因,交人工继续处置。数据与 SensorReadingPipeline.BuildReplaySql 同构。
+    /// 重放本人认领的行。读数、隔离状态、异值证据和操作日志一起提交。
     /// </summary>
     private static async Task<IResult> ReplayAsync(
         QuarantineHandleRequest req, XsBigDataDbContext db, HttpContext http, AuditService audit,
-        Microsoft.Extensions.Options.IOptions<Infrastructure.Partitioning.PartitioningOptions> partitionOptions,
+        PartitionMaintenanceService partitions,
         CancellationToken ct)
     {
         if (!LegacyMirrorEnsure.IsQuarantineReady)
@@ -207,46 +209,34 @@ public static class QuarantineEndpoints
             return Results.Ok(ApiResult.Fail("重放条件无效"));
         }
 
-        // 重放对象固定为本人认领的 unmapped-device 行;行数上限防与 Migrator 批跑并发死锁
-        // (审查整改:消除 EF1003,查询改走 FormattableString 参数化)
-        var claimed = await db.Database
-            .SqlQuery<QuarantineKey>(LegacyMirrorSql.QuarantineClaimedKeys(filter, user, MaxReplayBatch))
-            .ToListAsync(ct);
-        if (claimed.Count == 0)
+        var evidenceReady = await db.Database
+            .SqlQuery<bool>($"SELECT to_regclass('legacy_mirror.sensor_conflict_evidence') IS NOT NULL AS \"Value\"")
+            .SingleAsync(ct);
+        if (!evidenceReady)
         {
-            return Results.Ok(ApiResult.Fail("没有本人认领且可重放的行(仅未映射设备类可重放)"));
+            return Results.Ok(ApiResult.Fail("隔离重放需要迁移器的读数冲突证据表"));
         }
 
-        // 步骤 1(事务外):补建读数时间涉及的月分区。DDL 隐式提交,放进重放事务会把
-        // 后续 DML 一起拽出事务语义(且提前占用锁);分区创建幂等,失败可直接整体报错回滚-free
-        await EnsurePartitionsForReplayAsync(db, partitionOptions.Value.CreateAheadMonths, user, ct);
-
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-
-        // 步骤 2:执行与 Migrator 同构的合并 SQL,范围限定为本次查出的键集
-        // (原实现只按 claimed_by 过滤,会无视用户勾选的行集,误重放该用户名下其他批次认领的行)
-        var replayArgs = new List<object> { user };
-        var keys = string.Join(" OR ", claimed.Select(k =>
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        await db.Database.ExecuteSqlAsync(LegacyMirrorSql.QuarantineReplayPage(filter, user, MaxReplayBatch), ct);
+        var picked = await db.Database.SqlQueryRaw<long>(QuarantineSql.CountReplay).SingleAsync(ct);
+        if (picked == 0)
         {
-            // legacy_table 虽经库内写入约定,此处仍参数化,彻底杜绝注入面
-            var tIdx = replayArgs.Count;
-            replayArgs.Add(k.LegacyTable);
-            var idIdx = replayArgs.Count;
-            replayArgs.Add(k.LegacyId);
-            return $"(q.legacy_table = {{{tIdx}}} AND q.legacy_id = {{{idIdx}}})";
-        }));
-        var moved = await db.Database.ExecuteSqlRawAsync(
-            LegacyMirrorSql.QuarantineReplay($" AND ({keys})"), replayArgs, ct);
+            return Results.Ok(ApiResult.Fail("没有本人认领且可重放的行"));
+        }
 
-        // 步骤 3:剩余被认领但不可重放的行(坏值/越界)置回 pending,注明原因
-        // (审查整改:消除 EF1003,同上走参数化工厂)
-        await db.Database.ExecuteSqlAsync(LegacyMirrorSql.QuarantineRevertPending(filter, user), ct);
+        await EnsurePartitionsForReplayAsync(db, partitions, ct);
+        var inserted = await db.Database.ExecuteSqlRawAsync(QuarantineSql.InsertReplayReadings, ct);
+        var finished = await db.Database.ExecuteSqlRawAsync(QuarantineSql.FinishReplay, ct);
+        if (finished != picked)
+        {
+            return Results.Ok(ApiResult.Fail("隔离重放结果与锁定的行数不一致，已回滚"));
+        }
 
-        // 审计移入既有重放事务:与业务更新同事务原子提交(原实现审计在 Commit 之后另起一次落库)
         await audit.LogAsync(http.User.CurrentUserId, user, "数据治理",
-            $"重放隔离读数:标记 {moved} 行(转入/同键已存在)", ct);
+            $"重放隔离读数，处置 {finished} 行，新增读数 {inserted} 行", ct);
         await tx.CommitAsync(ct);
-        return Results.Ok(ApiResult.Ok($"重放完成,标记 {moved} 行"));
+        return Results.Ok(ApiResult.Ok($"重放完成，处置 {finished} 行，新增 {inserted} 行"));
     }
 
     /// <summary>筛选条件无效时返回的空过滤片段(恒 false,调用方按 Ok=false 直接短路)。</summary>
@@ -316,38 +306,22 @@ public static class QuarantineEndpoints
             [from.ToString("yyyy-MM-dd HH:mm:ss"), to.ToString("yyyy-MM-dd HH:mm:ss"), req.Reason!, status!]), true);
     }
 
-    /// <summary>重放补分区的月下界:初始迁移/旧镜像数据的最早读数月份(2022-09),防 min(report_time) 异常过早。</summary>
-    private static readonly DateTime ReplayPartitionFloor = new(2022, 9, 1);
-
-    /// <summary>
-    /// 为重放涉及的读数时间补建月分区(仅当前用户认领的行,分区创建幂等)。
-    /// 上界与 PartitioningOptions.CreateAheadMonths 对齐(巡检预建到当月+N,重放补建保持同一提前量)。
-    /// </summary>
     private static async Task EnsurePartitionsForReplayAsync(
-        XsBigDataDbContext db, int createAheadMonths, string user, CancellationToken ct)
+        XsBigDataDbContext db, PartitionMaintenanceService partitions, CancellationToken ct)
     {
-        // 限定 status='claimed' 可走 ix_quarantine_status(status, batch_at) 索引;
-        // 再按 claimed_by 收窄到本次重放者名下,缩小 min(report_time) 的扫描面
-        var min = await db.Database
-            .SqlQuery<DateTime?>($"""
-                SELECT min(report_time) AS "Value" FROM legacy_mirror.quarantine_readings
-                WHERE status = 'claimed' AND claimed_by = {user}
-                """)
-            .SingleAsync(ct);
-        var cursor = (min ?? Infrastructure.BeijingClock.Today).Date;
-        cursor = new DateTime(cursor.Year, cursor.Month, 1);
-        cursor = cursor < ReplayPartitionFloor ? ReplayPartitionFloor : cursor;
-        var end = new DateTime(Infrastructure.BeijingClock.Today.Year, Infrastructure.BeijingClock.Today.Month, 1).AddMonths(createAheadMonths);
-        while (cursor <= end)
+        var months = await db.Database.SqlQueryRaw<DateOnly>(QuarantineSql.ReplayMonths).ToListAsync(ct);
+        foreach (var month in months)
         {
-            var next = cursor.AddMonths(1);
-            // DDL 无参数,改走 ExecuteSqlRawAsync 纯文本执行;日期由本服务生成,无注入面
-            // (FormattableString 版会对整句做参数化解析,与 DDL 语法不兼容)
-            // 审查 N-20:FormattableString.Invariant 单次构建
-            // 边界日期必须带单引号(同 PartitionMaintenanceService:未引值会被 PG 当整数运算,42804)
-            var createSql = FormattableString.Invariant($"CREATE TABLE IF NOT EXISTS {Contracts.PartitionNaming.Month("sensor_readings", cursor)} PARTITION OF sensor_readings FOR VALUES FROM ('{cursor:yyyy-MM-dd}') TO ('{next:yyyy-MM-dd}')");
-            await db.Database.ExecuteSqlRawAsync(createSql, ct);
-            cursor = next;
+            var date = month.ToDateTime(TimeOnly.MinValue);
+            var child = "public." + PartitionNaming.Month("sensor_readings", date);
+            var attached = await db.Database.SqlQuery<bool>($"""
+                SELECT EXISTS (SELECT FROM pg_inherits WHERE inhparent = to_regclass('public.sensor_readings')
+                    AND inhrelid = to_regclass({child}) AND NOT inhdetachpending) AS "Value"
+                """).SingleAsync(ct);
+            if (!attached)
+            {
+                await partitions.EnsureMonthsAsync(["sensor_readings"], date, date, ct);
+            }
         }
     }
 
