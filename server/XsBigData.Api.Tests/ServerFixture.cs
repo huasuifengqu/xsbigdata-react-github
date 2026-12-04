@@ -2,8 +2,11 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Altcha;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Testcontainers.PostgreSql;
 using Xunit;
 
@@ -30,6 +33,7 @@ public sealed class ServerFixture : IAsyncLifetime
     // Testcontainers 4.15.0 起无参构造已过时(CS0618),镜像改经构造参数传入(语义等价)
     private readonly PostgreSqlContainer container = new PostgreSqlBuilder("postgres:18-alpine")
         .Build();
+    private DirectoryInfo? keyDirectory;
 
     public WebApplicationFactory<Program> Factory { get; private set; } = null!;
 
@@ -43,8 +47,11 @@ public sealed class ServerFixture : IAsyncLifetime
         // LegacyMirrorEnsure 的幂等补列随即走"表存在"真实路径,治理端点(隔离/同步运维/数据质量)
         // 的就绪分支全进程可用(缺表兜底分支本就无行为差异:同样回空集)
         await LegacyMirrorSeedHelpers.BootstrapAsync(container.GetConnectionString());
+        var keys = Directory.CreateTempSubdirectory("xsb-api-test-keys-");
+        keyDirectory = keys;
         Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
+            b.ConfigureTestServices(services => services.AddDataProtection().PersistKeysToFileSystem(keys));
             b.UseSetting("ConnectionStrings:Default", container.GetConnectionString());
             b.UseSetting("XsBigData:BootstrapAdminPassword", AdminPassword);
             // TestServer 全部请求同源 IP:portal-auth 档(默认 10/分/IP)会被用例自身的高密度
@@ -66,6 +73,7 @@ public sealed class ServerFixture : IAsyncLifetime
     {
         await Factory.DisposeAsync();
         await container.DisposeAsync();
+        keyDirectory?.Delete(recursive: true);
     }
 
     /// <summary>独立 Cookie 罐的会话客户端:HandleCookies=false,由 <see cref="SessionClient"/> 手工管罐。</summary>

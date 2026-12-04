@@ -47,11 +47,7 @@ public class LegacyMirrorSqlComposeTests
         {
             ("claim", LegacyMirrorSql.QuarantineClaim(where, user)),
             ("ignore", LegacyMirrorSql.QuarantineIgnore(where, "处置备注", user)),
-            ("revert", LegacyMirrorSql.QuarantineRevertPending(where, user)),
-            ("claimed-keys", LegacyMirrorSql.QuarantineClaimedKeys(where, user, limit: 100)),
-            ("replay", FormattableStringFactory.Create(
-                LegacyMirrorSql.QuarantineReplay(" AND (q.legacy_table = {1} AND q.legacy_id = {2})"),
-                user, "yw_c_sensor_tbl", 42L)),
+            ("replay", LegacyMirrorSql.QuarantineReplayPage(where, user, limit: 100)),
         };
 
         foreach (var (name, sql) in candidates)
@@ -75,7 +71,7 @@ public class LegacyMirrorSqlComposeTests
     {
         // 审查 M-1:重放 INSERT 必须带 ON CONFLICT DO NOTHING,依赖 (sensor_id, recorded_at) 唯一索引,
         // 并发重放穿透 NOT EXISTS 时后提交者跳过重复行而非整批失败
-        var sql = LegacyMirrorSql.QuarantineReplay("q.status = 'claimed' AND q.claimed_by = {0}");
+        const string sql = Contracts.QuarantineSql.InsertReplayReadings;
         Assert.Contains("ON CONFLICT (sensor_id, recorded_at) DO NOTHING", sql, StringComparison.Ordinal);
         Assert.Contains("DISTINCT ON (sensor_id, recorded_at)", sql, StringComparison.Ordinal);
     }

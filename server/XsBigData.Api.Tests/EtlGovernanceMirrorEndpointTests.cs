@@ -1,7 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Xunit;
 using XsBigData.Api.Infrastructure.Data;
+using XsBigData.Api.Infrastructure.Partitioning;
+using XsBigData.Contracts;
 
 namespace XsBigData.Api.Tests;
 
@@ -246,7 +249,6 @@ public class EtlGovernanceMirrorEndpointTests(ServerFixture fixture)
     public async Task 重放_无本人认领的可重放行_拒()
     {
         await fixture.EnsureLegacyMirrorAsync();
-        // 此臂已覆盖 QuarantineClaimedKeys 参数化查询本体;拿键之后的重放执行面见上方缺陷记录
         var admin = await AdminAsync();
         var res = await admin.PostEnvelopeAsync("/api/quarantine/replay",
             new { ids = new[] { new { legacyTable = LegacyMirrorSeedHelpers.LegacyTable, legacyId = 7_654_321L } } });
@@ -254,13 +256,99 @@ public class EtlGovernanceMirrorEndpointTests(ServerFixture fixture)
         Assert.Contains("没有本人认领且可重放的行", res.Message);
     }
 
-    // 【批次 S3 缺陷记录,2026-09-30】"认领→重放"的库态流转用例(重放置 replayed/合并进
-    // sensor_readings/坏值置回 pending)被生产缺陷挡死,暂无法落测:Contracts.QuarantineSql.Replay
-    // 的 UPDATE ... FROM 里 LEFT JOIN 的 ON 条件引用了 UPDATE 目标别名 q(r.recorded_at = q.report_time),
-    // PostgreSQL(PG17/18 实测)以 42P01 "invalid reference to FROM-clause entry" 拒绝——
-    // 重放端点对任何输入恒 500,migrator 侧重放共用同一契约同受影响。该条件应移去 WHERE。
-    // 生产修复后请补回:认领 → 重放 → 库内 status='replayed' + handle_note='已转入 sensor_readings'
-    // + sensor_readings 出现合并行;坏值行走 QuarantineRevertPending 置回 pending 并注明"坏值不可重放"。
+    [Fact]
+    public async Task 人工重放与自动重放并发_保留唯一读数和异值证据()
+    {
+        await fixture.EnsureLegacyMirrorAsync();
+        var (sensorId, _) = await SeedReplaySensorAsync(ScreenSeedHelpers.NewMarker());
+        var legacyDevice = LegacyMirrorSeedHelpers.NewLegacyId();
+        var time = Infrastructure.BeijingClock.Today.AddHours(5);
+        var partitions = fixture.Factory.Services.GetRequiredService<PartitionMaintenanceService>();
+        await partitions.EnsureMonthsAsync(["sensor_readings"], time, time, CancellationToken.None);
+        var automatic = await fixture.SeedQuarantineAsync(new("unmapped-device", DeviceId: legacyDevice, ReportValue: "10", ReportTime: time));
+        var manual = await fixture.SeedQuarantineAsync(new("unmapped-device", DeviceId: legacyDevice, ReportValue: "20", ReportTime: time));
+        var bad = await fixture.SeedQuarantineAsync(new("unmapped-device", DeviceId: legacyDevice, ReportValue: "1e999", ReportTime: time));
+        var unselected = await fixture.SeedQuarantineAsync(new("unmapped-device", Status: "claimed",
+            DeviceId: legacyDevice, ReportValue: "40", ReportTime: time.AddMinutes(1), ClaimedBy: "系统管理员"));
+        var otherUser = await fixture.SeedQuarantineAsync(new("unmapped-device", Status: "claimed",
+            DeviceId: legacyDevice, ReportValue: "50", ReportTime: time.AddMinutes(2), ClaimedBy: "同事甲"));
+
+        await using var conn = new NpgsqlConnection(fixture.ConnectionString);
+        await conn.OpenAsync();
+        await using (var map = new NpgsqlCommand("INSERT INTO legacy_mirror.legacy_device_map VALUES ($1, $2)", conn))
+        {
+            map.Parameters.AddWithValue(legacyDevice);
+            map.Parameters.AddWithValue(sensorId);
+            await map.ExecuteNonQueryAsync();
+        }
+
+        var admin = await AdminAsync();
+        var claim = await admin.PostEnvelopeAsync("/api/quarantine/claim", new
+        {
+            ids = new[] { manual, bad }.Select(key => new { legacyTable = key.LegacyTable, legacyId = key.LegacyId }),
+        });
+        Assert.True(claim.Success, claim.Message);
+
+        await using var competing = new NpgsqlConnection(fixture.ConnectionString);
+        await competing.OpenAsync();
+        await using var tx = await competing.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
+        var sql = QuarantineSql.StageReplay("q.status = 'pending' AND q.reason = 'unmapped-device' AND q.legacy_table = $1 AND q.legacy_id = $2", "500");
+        await using (var stage = new NpgsqlCommand(sql, competing, tx))
+        {
+            stage.Parameters.AddWithValue(automatic.LegacyTable);
+            stage.Parameters.AddWithValue(automatic.LegacyId);
+            await stage.ExecuteNonQueryAsync();
+        }
+        await using var autoInsert = new NpgsqlCommand(QuarantineSql.InsertReplayReadings, competing, tx);
+        Assert.Equal(1, await autoInsert.ExecuteNonQueryAsync());
+
+        var pending = admin.PostEnvelopeAsync("/api/quarantine/replay", new
+        {
+            ids = new[] { manual, bad, otherUser }.Select(key => new { legacyTable = key.LegacyTable, legacyId = key.LegacyId }),
+        });
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await using (var blocked = new NpgsqlCommand("""
+            SELECT EXISTS (
+                SELECT FROM pg_stat_activity WHERE wait_event_type = 'Lock'
+                AND query LIKE '%INSERT INTO sensor_readings%'
+            )
+            """, conn))
+        {
+            while (!pending.IsCompleted && await blocked.ExecuteScalarAsync(timeout.Token) is not true)
+            {
+                await Task.Delay(30, timeout.Token);
+            }
+
+            Assert.False(pending.IsCompleted, "人工操作应等待并发事务确定同键读数");
+        }
+
+        await using var autoFinish = new NpgsqlCommand(QuarantineSql.FinishReplay, competing, tx);
+        Assert.Equal(1, await autoFinish.ExecuteNonQueryAsync());
+        await tx.CommitAsync();
+        var result = await pending;
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(("replayed", "", "已转入 sensor_readings"), await fixture.QuarantineRowStateAsync(automatic.LegacyId));
+        Assert.Equal(("replayed", "系统管理员", "同键异值，保留已存在读数"), await fixture.QuarantineRowStateAsync(manual.LegacyId));
+        Assert.Equal(("pending", "系统管理员", "坏值不可重放"), await fixture.QuarantineRowStateAsync(bad.LegacyId));
+        Assert.Equal("claimed", (await fixture.QuarantineRowStateAsync(unselected.LegacyId)).Status);
+        Assert.Equal("claimed", (await fixture.QuarantineRowStateAsync(otherUser.LegacyId)).Status);
+        await using var verify = new NpgsqlCommand("""
+            SELECT (SELECT count(*) FROM sensor_readings WHERE sensor_id=$1 AND value=10 AND recorded_at=$2),
+                   (SELECT count(*) FROM legacy_mirror.sensor_conflict_evidence WHERE sensor_id=$1 AND recorded_at=$2
+                       AND legacy_id=$3 AND existing_value=10 AND incoming_value=20),
+                   (SELECT reason FROM legacy_mirror.quarantine_readings WHERE legacy_table=$4 AND legacy_id=$5)
+            """, conn);
+        verify.Parameters.AddWithValue(sensorId);
+        verify.Parameters.AddWithValue(time);
+        verify.Parameters.AddWithValue(manual.LegacyId);
+        verify.Parameters.AddWithValue(bad.LegacyTable);
+        verify.Parameters.AddWithValue(bad.LegacyId);
+        await using var row = await verify.ExecuteReaderAsync();
+        Assert.True(await row.ReadAsync());
+        Assert.Equal(1L, row.GetInt64(0));
+        Assert.Equal(1L, row.GetInt64(1));
+        Assert.Equal("bad-value", row.GetString(2));
+    }
 
     [Fact]
     public async Task 重放_条件非法_拒()

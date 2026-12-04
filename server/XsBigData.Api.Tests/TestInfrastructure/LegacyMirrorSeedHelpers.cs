@@ -15,9 +15,6 @@ namespace XsBigData.Api.Tests;
 /// 的幂等补列自然走"表存在"真实路径,进程级 IsQuarantineReady 从一开始即为真,
 /// 全部治理端点走真实表路径。表结构与契约严格同源,启动校验(D-1)不会拒绝。
 /// 注意:就绪标志经启动期翻转后全进程有效,本批不测"未就绪回空集"臂(历史缺陷行为已有注释兜底)。
-/// 【顺带发现的两个生产缺陷,2026-09-30,详见批次报告】
-/// ① 分区 DDL 边界日期未引值(PartitionMaintenanceService/EnsurePartitionsForReplayAsync),
-///    分区不存在时 42804,巡检建不出未来分区(2026-11-02 冷启动批次已修复,两处均补引号);② 重放 SQL 在 FROM 列表 JOIN ON 引用目标别名,42P01 恒 500。
 /// </summary>
 public static class LegacyMirrorSeedHelpers
 {
@@ -124,6 +121,17 @@ public static class LegacyMirrorSeedHelpers
             CREATE TABLE IF NOT EXISTS legacy_mirror.legacy_device_map (
                 legacy_device_id bigint PRIMARY KEY,
                 sensor_id integer NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS legacy_mirror.sensor_conflict_evidence (
+                id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                sensor_id integer NOT NULL,
+                recorded_at timestamp NOT NULL,
+                existing_value double precision,
+                incoming_value double precision,
+                source_table text NOT NULL,
+                legacy_id bigint NOT NULL,
+                observed_at timestamptz NOT NULL DEFAULT now(),
+                UNIQUE (sensor_id, recorded_at, source_table, legacy_id)
             );
             CREATE INDEX IF NOT EXISTS ix_quarantine_status
                 ON legacy_mirror.quarantine_readings(status, batch_at);
