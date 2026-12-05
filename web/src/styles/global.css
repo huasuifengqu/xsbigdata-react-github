@@ -92,22 +92,4 @@ html[data-theme='dark'] body {
   }
 }
 
-/* 工作台三栏:lg 以下满宽,以上 33%/27%/40%(min-width:0 防内容撑破栏宽) */
-.workbench-col {
-  width: 100%;
-  min-width: 0;
-}
-
-@media (min-width: 992px) {
-  .workbench-col--charts {
-    width: 33%;
-  }
-
-  .workbench-col--intro {
-    width: 27%;
-  }
-
-  .workbench-col--live {
-    width: 40%;
-  }
-}
+/* 工作台三栏改用 antd Row/Col(7/9/8),不再需要自定义列宽类 */

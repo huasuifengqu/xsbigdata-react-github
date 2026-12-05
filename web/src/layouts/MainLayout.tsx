@@ -28,6 +28,7 @@ import {
 } from '../api/signalr'
 import { siteApi } from '../api/site'
 import { MenuList } from '../components/MenuList'
+import { PageHeader } from '../components/PageHeader'
 import { useAuthActions } from '../hooks/useAuthActions'
 import { useAuthStore } from '../stores/auth'
 import { useThemeStore } from '../stores/theme'
@@ -45,6 +46,9 @@ const TwoFactorDialog = lazy(() =>
 /** 告警 toast 节流窗(L-p4):首条必现;窗口内重复告警只涨角标不重弹,
  * 防 SignalR 断线重连补发窗口连弹刷屏。 */
 const ALERT_TOAST_THROTTLE_MS = 30_000
+
+/** 侧栏折叠偏好(手动折叠才写;窄窗口 breakpoint 自动折叠不覆盖用户偏好)。 */
+const SIDER_COLLAPSED_KEY = 'xs-sider-collapsed'
 
 /** 告警铃铛:有 alertEvent:list 权限才建连订阅;未读数角标,新告警 toast 提示。 */
 function AlertBell() {
@@ -133,7 +137,14 @@ export function MainLayout() {
   const toggleTheme = useThemeStore((s) => s.toggle)
 
   const scope = me?.scope
-  const [collapsed, setCollapsed] = useState(false)
+  const [collapsed, setCollapsed] = useState(
+    () => localStorage.getItem(SIDER_COLLAPSED_KEY) === '1',
+  )
+  const toggleCollapsed = () => {
+    const next = !collapsed
+    setCollapsed(next)
+    localStorage.setItem(SIDER_COLLAPSED_KEY, next ? '1' : '0')
+  }
   // 自助改密(2026-09-28 B7):此前管理端无自助改密口,口令生命周期完全依赖管理员重置
   const [pwdOpen, setPwdOpen] = useState(false)
   // 两步验证自助开关(绑定向导/关闭验密全在弹窗内,不引入新路由)
@@ -206,7 +217,7 @@ export function MainLayout() {
         <Button
           type="text"
           icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
-          onClick={() => setCollapsed(!collapsed)}
+          onClick={toggleCollapsed}
           aria-label="展开或收起导航菜单"
           style={{ color: '#fff' }}
         />
@@ -289,7 +300,8 @@ export function MainLayout() {
           <MenuList items={navItems} />
         </Layout.Sider>
 
-        <Layout.Content style={{ padding: 24, minWidth: 0 }}>
+        <Layout.Content style={{ padding: 16, minWidth: 0 }}>
+          <PageHeader />
           <Outlet />
           <SiteFooter
             icpNumber={siteInfo.data?.icpNumber}

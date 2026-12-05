@@ -15,6 +15,7 @@ import type {
   AuditRow,
   ExternalSettings,
   MapSettings,
+  NoticeItem,
   PasswordPolicySettings,
   ProxyProbeResult,
   RoleRow,
@@ -38,6 +39,7 @@ export type {
   AuditRow,
   ExternalSettings,
   MapSettings,
+  NoticeItem,
   RoleRow,
   UserRow,
 } from '@shared/api/contracts/guards/system.guards'
@@ -252,6 +254,18 @@ export const adminApi = {
       // 空串归一为 null = 清空恢复默认词表(服务端空值删行语义)
       save: (body: PasswordPolicySettings) =>
         http.put<never, null>('/api/settings/password-policy', body),
+    },
+    /** 园区公告(轻量版):读对全体登录用户开放,写需 systemSetting:manage;整表覆盖保存。 */
+    notices: {
+      get: (signal?: AbortSignal) =>
+        withGuard(
+          http.get<never, NoticeItem[] | null>('/api/settings/notices', withSignal(signal)),
+          'system',
+          '/api/settings/notices',
+          'NoticeItem',
+          (g) => g.isSettingsNoticesData,
+        ),
+      save: (items: NoticeItem[]) => http.put<never, null>('/api/settings/notices', { items }),
     },
   },
   machinery: {

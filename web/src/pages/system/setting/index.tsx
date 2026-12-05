@@ -19,6 +19,7 @@ import type { ReactNode } from 'react'
 import { useState } from 'react'
 
 import { PasswordPolicyCard } from './PasswordPolicyCard'
+import { NoticeCard } from './NoticeCard'
 
 /** 外部服务地址四配置项的展示元数据。 */
 const EXTERNAL_ITEMS: {
@@ -90,7 +91,7 @@ function FieldShell({
   )
 }
 
-/** 系统设置:外部服务地址 / 无人农机平台 / 农联网平台 / 口令策略 四卡;写操作走 systemSetting:manage。 */
+/** 系统设置:外部服务地址 / 无人农机平台 / 农联网平台 / 口令策略 / 园区公告;写操作走 systemSetting:manage。 */
 export function SettingPage() {
   return (
     <Flex vertical gap={24} style={{ maxWidth: 768 }}>
@@ -124,6 +125,10 @@ export function SettingPage() {
       {/* 口令策略卡:端点与写位都挂 systemSetting:manage,无权限整卡不渲染(不露加载失败) */}
       <Can permission={PERMS.systemSetting.manage}>
         <PasswordPolicyCard />
+      </Can>
+      {/* 园区公告维护(轻量版):读对登录用户开放、写挂 systemSetting:manage,故整卡按写权限渲染 */}
+      <Can permission={PERMS.systemSetting.manage}>
+        <NoticeCard />
       </Can>
     </Flex>
   )

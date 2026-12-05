@@ -302,6 +302,12 @@ export interface components {
             readonly message: null | string;
             readonly code?: null | string;
         };
+        readonly ApiResponseOfIReadOnlyListOfNoticeItem: {
+            readonly success: boolean;
+            readonly data: null | readonly components["schemas"]["NoticeItem"][];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
         readonly ApiResponseOfIReadOnlyListOfPlantItemOptionRow: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["PlantItemOptionRow"][];
@@ -1766,6 +1772,14 @@ export interface components {
             readonly baseUrl: null | string;
             readonly username: null | string;
             readonly password: null | string;
+        };
+        readonly NoticeItem: {
+            readonly title: string;
+            readonly content: string;
+            readonly date: string;
+        };
+        readonly NoticeListRequest: {
+            readonly items: null | readonly components["schemas"]["NoticeItem"][];
         };
         readonly OutputRankingRow: {
             /** Format: int32 */

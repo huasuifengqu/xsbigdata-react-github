@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Text;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using XsBigData.Api.Domain.System;
 using XsBigData.Api.Infrastructure;
@@ -78,6 +80,11 @@ public static class SettingEndpoints
         group.MapGet("/password-policy", GetPasswordPolicyAsync).RequirePermission(AppPermissions.SystemSettingManage)
             .ProducesEnvelope<PasswordPolicySettings>();
         group.MapPut("/password-policy", PutPasswordPolicyAsync).RequirePermission(AppPermissions.SystemSettingManage)
+            .ProducesEnvelope();
+        // 园区公告(轻量版):工作台公告栏对全体登录用户可读,维护收敛到 systemSetting:manage
+        group.MapGet("/notices", GetNoticesAsync).RequireAuthorization()
+            .ProducesEnvelope<IReadOnlyList<NoticeItem>>();
+        group.MapPut("/notices", PutNoticesAsync).RequirePermission(AppPermissions.SystemSettingManage)
             .ProducesEnvelope();
 
         return app;
@@ -228,6 +235,96 @@ public static class SettingEndpoints
         await StageSettingsAsync(db, http, entries, ct);
         audit.Enqueue(http.User.CurrentUserId, http.User.CurrentUserName, "系统设置",
             $"更新了密码策略配置(自定义违禁词:{(stored is null ? "已清空,恢复默认词表" : $"{tokens.Count} 个词条")})");
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(ApiResult.Ok("保存成功"));
+    }
+
+    /// <summary>
+    /// 园区公告条目(轻量版:工作台公告栏 + 系统设置页维护;整表存 SystemSetting 单键 JSON,
+    /// 不建独立模块/菜单/权限,公告内容非敏感,读取放开到全体登录用户)。
+    /// </summary>
+    public sealed record NoticeItem(string Title, string Content, string Date);
+
+    /// <summary>园区公告全量保存入参(整表覆盖,与口令策略同款"全量替换"口径)。</summary>
+    public sealed record NoticeListRequest(IReadOnlyList<NoticeItem>? Items);
+
+    /// <summary>园区公告存储键(值 = NoticeItem 列表的 JSON;空列表 = 删除该键 = 无公告)。</summary>
+    private const string NoticeItemsKey = "notice.items";
+
+    private const int NoticeMaxCount = 20;
+    private const int NoticeTitleMaxLength = 100;
+    private const int NoticeContentMaxLength = 2000;
+
+    private static readonly JsonSerializerOptions NoticeJsonOptions = new(JsonSerializerDefaults.Web);
+
+    /// <summary>园区公告读取:未配置/存量脏 JSON 一律回落空列表(不阻断工作台)。</summary>
+    private static async Task<IResult> GetNoticesAsync(XsBigDataDbContext db, CancellationToken ct)
+    {
+        var rows = await ReadSettingsAsync(db, [NoticeItemsKey], ct);
+        return Results.Ok(ApiResponse<IReadOnlyList<NoticeItem>>.Ok(ParseNotices(rows.GetValueOrDefault(NoticeItemsKey))));
+    }
+
+    private static IReadOnlyList<NoticeItem> ParseNotices(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return [];
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<NoticeItem>>(raw, NoticeJsonOptions) ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>园区公告保存:条数/标题/正文长度与日期格式入库前全量校验,空列表 = 清空。</summary>
+    private static async Task<IResult> PutNoticesAsync(
+        NoticeListRequest req, XsBigDataDbContext db, HttpContext http, AuditService audit, CancellationToken ct)
+    {
+        var items = req.Items ?? [];
+        if (items.Count > NoticeMaxCount)
+        {
+            return Results.Ok(ApiResult.Fail($"公告最多 {NoticeMaxCount} 条"));
+        }
+
+        var normalized = new List<NoticeItem>(items.Count);
+        foreach (var item in items)
+        {
+            var title = Normalize(item.Title);
+            if (title is null)
+            {
+                return Results.Ok(ApiResult.Fail("公告标题不能为空"));
+            }
+
+            if (title.Length > NoticeTitleMaxLength)
+            {
+                return Results.Ok(ApiResult.Fail($"公告标题不能超过 {NoticeTitleMaxLength} 字"));
+            }
+
+            var content = item.Content?.Trim() ?? string.Empty;
+            if (content.Length > NoticeContentMaxLength)
+            {
+                return Results.Ok(ApiResult.Fail($"公告正文不能超过 {NoticeContentMaxLength} 字"));
+            }
+
+            var date = Normalize(item.Date);
+            if (date is null
+                || !DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+            {
+                return Results.Ok(ApiResult.Fail($"公告日期格式应为 yyyy-MM-dd:{item.Date}"));
+            }
+
+            normalized.Add(new NoticeItem(title, content, date));
+        }
+
+        var stored = normalized.Count > 0 ? JsonSerializer.Serialize(normalized, NoticeJsonOptions) : null;
+        await StageSettingsAsync(db, http, [(NoticeItemsKey, stored)], ct);
+        audit.Enqueue(http.User.CurrentUserId, http.User.CurrentUserName, "系统设置",
+            $"更新了园区公告({normalized.Count} 条)");
         await db.SaveChangesAsync(ct);
         return Results.Ok(ApiResult.Ok("保存成功"));
     }

@@ -18,6 +18,8 @@ export interface EChartsTextStyleLike {
 export interface EChartsTooltipLike {
   trigger?: string
   formatter?: string
+  /** 轴类 tooltip 的数值格式化(ECharts 5+ valueFormatter):大数折万/补单位。 */
+  valueFormatter?: (value: unknown) => string
 }
 
 export interface EChartsLegendLike {
@@ -51,6 +53,8 @@ export interface EChartsAxisLabelLike {
   color?: string
   fontSize?: number
   rotate?: number
+  /** 数值轴标签格式化(仅数值轴用;类目轴保持默认)。 */
+  formatter?: string | ((value: number) => string)
 }
 
 /** 直角坐标系轴(xAxis/yAxis 共用:类目轴带 data,数值轴带 scale/name)。 */

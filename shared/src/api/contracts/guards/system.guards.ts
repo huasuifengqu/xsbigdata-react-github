@@ -18,6 +18,9 @@ export type ExternalSettings = Narrowed<Schemas['ExternalSettings']>
 /** MapSettings（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type MapSettings = Narrowed<Schemas['MapSettings']>
 
+/** NoticeItem（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type NoticeItem = Narrowed<Schemas['NoticeItem']>
+
 /** PagedResultOfAuditRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type PagedResultOfAuditRow = Narrowed<Schemas['PagedResultOfAuditRow']>
 
@@ -69,6 +72,16 @@ export function isMapSettings(v: unknown): v is Narrowed<Schemas['MapSettings']>
     (o.keyTencent === null || typeof o.keyTencent === 'string') &&
     (o.keyBaidu === null || typeof o.keyBaidu === 'string') &&
     (o.keyGaode === null || typeof o.keyGaode === 'string')
+  )
+}
+
+export function isNoticeItem(v: unknown): v is Narrowed<Schemas['NoticeItem']> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  return (
+    typeof o.title === 'string' &&
+    typeof o.content === 'string' &&
+    typeof o.date === 'string'
   )
 }
 
@@ -170,6 +183,11 @@ export function isSettingsExternalData(v: unknown): v is ExternalSettings {
 /** GET /api/settings/map 的 data 载荷守卫 */
 export function isSettingsMapData(v: unknown): v is MapSettings {
   return isMapSettings(v)
+}
+
+/** GET /api/settings/notices 的 data 载荷守卫 */
+export function isSettingsNoticesData(v: unknown): v is NoticeItem[] {
+  return (Array.isArray(v) && v.every(isNoticeItem))
 }
 
 /** GET /api/settings/password-policy 的 data 载荷守卫 */

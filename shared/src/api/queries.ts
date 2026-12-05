@@ -242,4 +242,6 @@ export const settingKeys = {
   deviceInfo: () => ['settings', 'device-info'] as const,
   /** 口令策略配置(密码方案批次 4,自定义违禁词回显/保存,PasswordPolicyCard 用)。 */
   passwordPolicy: () => ['settings', 'password-policy'] as const,
+  /** 园区公告(轻量版):工作台公告栏读、系统设置页维护后同键失效回刷。 */
+  notices: () => ['settings', 'notices'] as const,
 }
