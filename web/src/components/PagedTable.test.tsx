@@ -75,8 +75,8 @@ describe('PagedTable', () => {
         columns={COLUMNS}
       />,
     )
-    // antd 分页:除前后页按钮外,页码按钮为 "2"
-    const page2 = screen.getByTitle('2')
+    // antd 6.7 分页:title 落在 li 上,真正可点击的是内部 a[role=button][aria-label="Page 2"]
+    const page2 = screen.getByRole('button', { name: 'Page 2' })
     await userEvent.click(page2)
     await waitFor(() => expect(onPageChange).toHaveBeenCalledWith(2, 10))
   })

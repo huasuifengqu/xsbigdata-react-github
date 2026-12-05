@@ -1,3 +1,5 @@
+import { ConfigProvider } from 'antd'
+import zhCN from 'antd/locale/zh_CN'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -53,9 +55,11 @@ function renderPage() {
   } as never)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
-    <QueryClientProvider client={client}>
-      <PortalUserAuditPage />
-    </QueryClientProvider>,
+    <ConfigProvider locale={zhCN}>
+      <QueryClientProvider client={client}>
+        <PortalUserAuditPage />
+      </QueryClientProvider>
+    </ConfigProvider>,
   )
 }
 
@@ -80,7 +84,7 @@ describe('门户账号审核页 GrantExpert', () => {
     renderPage()
     await waitFor(() => expect(screen.getByText('puser-a')).toBeTruthy())
 
-    await userEvent.click(screen.getByRole('button', { name: '审 核' }))
+    await userEvent.click(screen.getByRole('button', { name: '审核' }))
     expect(await screen.findByText('审核门户账号')).toBeTruthy()
 
     const checkbox = screen.getByRole('checkbox') as HTMLInputElement
@@ -112,7 +116,7 @@ describe('门户账号审核页 GrantExpert', () => {
     renderPage()
     await waitFor(() => expect(screen.getByText('expert-a')).toBeTruthy())
 
-    await userEvent.click(screen.getByRole('button', { name: '审 核' }))
+    await userEvent.click(screen.getByRole('button', { name: '审核' }))
     expect(await screen.findByText('审核门户账号')).toBeTruthy()
     expect(screen.getByText('通过')).toBeTruthy()
     expect(screen.queryByRole('checkbox')).toBeNull()
@@ -132,7 +136,7 @@ describe('门户账号审核页 GrantExpert', () => {
     renderPage()
     await waitFor(() => expect(screen.getByText('puser-b')).toBeTruthy())
 
-    await userEvent.click(screen.getByRole('button', { name: '审 核' }))
+    await userEvent.click(screen.getByRole('button', { name: '审核' }))
     await screen.findByText('审核门户账号')
     expect(screen.getByRole('checkbox')).toBeTruthy()
 

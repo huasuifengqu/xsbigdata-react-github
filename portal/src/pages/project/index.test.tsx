@@ -68,7 +68,7 @@ describe('项目申报列表(ProjectListView)', () => {
     expect(screen.getByText('申报期:2026-01-01 ~ 2026-12-31')).toBeTruthy()
     expect(screen.getByText('公示摘要一句话')).toBeTruthy()
 
-    fireEvent.click(screen.getByTitle('2'))
+    fireEvent.click(screen.getByRole('button', { name: '页 2' }))
     expect(await screen.findByText('第二页申报事项')).toBeTruthy()
     expect(
       mock.mock.calls.some(

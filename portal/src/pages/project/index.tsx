@@ -140,12 +140,16 @@ export function ProjectListView() {
 export function ProjectDetailView({ id }: { id: string }) {
   const detailId = Number(id)
   const navigate = useNavigate()
+  // React Compiler purity:渲染期不得调用 new Date(),挂载时取一次时间快照即可
+  const [now] = useState(() => Date.now())
   const item = useQuery({
     queryKey: portalKeys.project(detailId),
     queryFn: ({ signal }) => portalApi.projects.detail(detailId, signal),
     enabled: Number.isInteger(detailId) && detailId > 0,
   })
-  const closed = item.data?.endDate ? new Date() > new Date(`${item.data.endDate}T23:59:59`) : false
+  const closed = item.data?.endDate
+    ? now > new Date(`${item.data.endDate}T23:59:59`).getTime()
+    : false
   if (!item.data) {
     return (
       <Card style={{ textAlign: 'center' }} styles={{ body: { padding: 48 } }}>

@@ -95,7 +95,7 @@ describe('供需列表(SupplyListView)', () => {
     fireEvent.click(screen.getByRole('button', { name: /全\s*部/ }))
     expect(await screen.findByText('土地流转供需')).toBeTruthy()
 
-    fireEvent.click(screen.getByTitle('2'))
+    fireEvent.click(screen.getByRole('button', { name: '页 2' }))
     expect(await screen.findByText('第二页供需')).toBeTruthy()
     expect(
       mock.mock.calls.some((c) => String(c[0]) === '/api/portal/supply-demands?page=2&pageSize=12'),

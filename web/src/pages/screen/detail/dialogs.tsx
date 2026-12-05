@@ -189,7 +189,8 @@ export function ValveDialog({
   const btnDisabled = !canControl || !!state?.pending || cmd.isPending
   const pendingCommand =
     state?.state === 'unverified' && state.activeCommandId ? state.activeCommandId : null
-  const canAdjudicate = !!pendingCommand && canControl && basis.trim().length > 0 && !adjudicate.isPending
+  const canAdjudicate =
+    !!pendingCommand && canControl && basis.trim().length > 0 && !adjudicate.isPending
   return (
     <ScreenDialog label={title} onClose={onClose}>
       {/* 弹窗面板:底色 rgba(8,35,29,0.98)、边框 #2c6e5c、浅投影 */}
@@ -231,7 +232,14 @@ export function ValveDialog({
           </div>
         )}
         {pendingCommand && canControl && (
-          <div style={{ marginBottom: 8, padding: '8px 10px', border: '1px dashed #6b5a2c', borderRadius: 4 }}>
+          <div
+            style={{
+              marginBottom: 8,
+              padding: '8px 10px',
+              border: '1px dashed #6b5a2c',
+              borderRadius: 4,
+            }}
+          >
             <div style={{ fontSize: 12, color: '#ffd76e', marginBottom: 6 }}>
               授权裁定：依据现场证据给出终态后才可继续下发
             </div>
@@ -359,16 +367,27 @@ export function ValveDialog({
 /** 命令历史(S4-01):最近 6 条,含待核对、作废与裁定留痕。 */
 function ValveHistory({ rows }: { rows: ValveCommandHistory[] }) {
   const color = (state: string) =>
-    state === 'unverified' ? '#ffd76e' : state === 'closed' ? '#8fd6b0' : state === 'superseded' ? '#8a94a6' : '#6dc8ec'
+    state === 'unverified'
+      ? '#ffd76e'
+      : state === 'closed'
+        ? '#8fd6b0'
+        : state === 'superseded'
+          ? '#8a94a6'
+          : '#6dc8ec'
   return (
     <div style={{ marginTop: 10, borderTop: '1px solid rgba(44,110,92,0.6)', paddingTop: 6 }}>
       <div style={{ fontSize: 12, color: '#5d7092', marginBottom: 4 }}>最近命令</div>
       {rows.slice(0, 6).map((row) => (
-        <div key={row.id} style={{ display: 'flex', gap: 6, fontSize: 11, lineHeight: '16px', color: '#90a4bd' }}>
+        <div
+          key={row.id}
+          style={{ display: 'flex', gap: 6, fontSize: 11, lineHeight: '16px', color: '#90a4bd' }}
+        >
           <span style={{ minWidth: 46 }}>{row.id}</span>
           <span style={{ minWidth: 44 }}>{row.actOrder.replace('AC-', '')}</span>
           <span style={{ color: color(row.state), minWidth: 44 }}>{row.stateLabel}</span>
-          <span style={{ flex: 1, textAlign: 'right' }}>{row.createTime.replace('T', ' ').slice(5, 16)}</span>
+          <span style={{ flex: 1, textAlign: 'right' }}>
+            {row.createTime.replace('T', ' ').slice(5, 16)}
+          </span>
         </div>
       ))}
     </div>

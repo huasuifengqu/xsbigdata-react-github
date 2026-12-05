@@ -57,7 +57,7 @@ describe('资讯/政策列表(ArticleListView)', () => {
     expect(link.getAttribute('href')).toBe('/article/1')
     expect(screen.getByText('2026-01-01')).toBeTruthy()
 
-    fireEvent.click(screen.getByTitle('2'))
+    fireEvent.click(screen.getByRole('button', { name: '页 2' }))
     expect(await screen.findByText('· 第二页文章')).toBeTruthy()
     expect(
       mock.mock.calls.some(
