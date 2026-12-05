@@ -130,6 +130,8 @@ export function IndustryScreen() {
       style={{
         position: 'relative',
         height: '100%',
+        // border-box:否则竖向 padding(8.9vh+1.6vh)会叠加在 100% 之外,把底部产业图标条顶出视口
+        boxSizing: 'border-box',
         display: 'flex',
         gap: '0.65vw',
         padding: '8.9vh 0.8vw 1.6vh',

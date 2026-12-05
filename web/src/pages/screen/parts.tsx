@@ -78,6 +78,12 @@ export function Centered({ children }: { children: ReactNode }) {
   )
 }
 
+/**
+ * ECharts 容器:容器常驻(无 React 子节点——ECharts init 会清空容器,与 React 争节点会抛
+ * "removeChild: not a child of this node",工作台同款问题),空态/加载态走 Centered 覆盖层。
+ * 容器本身绝对定位铺满外壳:外壳在高度未定值的父级下退化为 0 高,不会按 ECharts 内层像素高度
+ * 反向撑开所在栏(否则大屏中栏会被顶出视口,产业图标条溢出)。
+ */
 export function ChartBox({
   option,
   loadingText,
@@ -86,6 +92,13 @@ export function ChartBox({
   loadingText?: string
 }) {
   const { containerRef } = useChart(option)
-  if (!option) return <Centered>{loadingText ?? '暂无数据'}</Centered>
-  return <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
+  return (
+    <div style={{ position: 'relative', width: '100%', height: '100%', minHeight: 0 }}>
+      <div
+        ref={containerRef}
+        style={{ position: 'absolute', inset: 0, visibility: option ? 'visible' : 'hidden' }}
+      />
+      {!option && <Centered>{loadingText ?? '暂无数据'}</Centered>}
+    </div>
+  )
 }

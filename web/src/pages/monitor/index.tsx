@@ -461,16 +461,35 @@ function HistoryChart({ sensorId }: { sensorId: number }) {
   }, [history.data])
 
   const { containerRef } = useChart(option)
-  if (history.isError) return <Alert type="error" title="历史数据加载失败" />
-  if (!option) {
-    return (
-      <Typography.Text
-        type="secondary"
-        style={{ display: 'block', textAlign: 'center', paddingBlock: 48 }}
-      >
-        暂无历史数据
-      </Typography.Text>
-    )
-  }
-  return <div ref={containerRef} style={{ width: '100%', height: 320 }} />
+  // 容器 div 常驻:错误态/空态走覆盖层,切换传感器时不再 dispose+init 抖动,
+  // 容器内也不放 React 子节点(ECharts init 会清空容器,与 React 争节点会抛 removeChild)
+  return (
+    <div style={{ position: 'relative', height: 320 }}>
+      <div
+        ref={containerRef}
+        style={{
+          width: '100%',
+          height: '100%',
+          visibility: option ? 'visible' : 'hidden',
+        }}
+      />
+      {(history.isError || !option) && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          {history.isError ? (
+            <Alert type="error" title="历史数据加载失败" />
+          ) : (
+            <Typography.Text type="secondary">暂无历史数据</Typography.Text>
+          )}
+        </div>
+      )}
+    </div>
+  )
 }

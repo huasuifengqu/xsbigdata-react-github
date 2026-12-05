@@ -87,6 +87,8 @@ export function PowerScreen() {
       style={{
         position: 'relative',
         height: '100%',
+        // border-box:否则竖向 padding 会叠加在 100% 之外,底部面板被顶出视口
+        boxSizing: 'border-box',
         padding: '8.9vh 0.8vw 1.6vh',
         display: 'flex',
         flexDirection: 'column',
