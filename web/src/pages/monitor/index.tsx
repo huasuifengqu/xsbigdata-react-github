@@ -4,36 +4,46 @@ import { PERMS } from '@/api/perms'
 
 import { Can } from '@/components/Can'
 
-import { useChart } from '@/hooks/useChart'
+import { OnlineStateChip } from '@/components/OnlineStateChip'
+import { QueryFailure } from '@/components/QueryFailure'
 
 import { useHlsPlayer } from '@/hooks/useHlsPlayer'
 
+import { useAuthStore } from '@/stores/auth'
 import { toast } from '@/stores/toast'
 
 import { PlayCircleOutlined } from '@ant-design/icons'
 
 import { apiErrorMessage } from '@shared/api/http'
 
-import { monitorKeys } from '@shared/api/queries'
+import { monitorKeys, screenKeys } from '@shared/api/queries'
 import { ConfirmDialog } from '@shared/components/ConfirmDialog'
 
 import { formatDateTime } from '@shared/utils/format'
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { Alert, Button, Card, Flex, Modal, Select, Space, Table, Tag, Typography } from 'antd'
+import { Alert, Button, Card, Flex, Modal, Select, Space, Table, Typography } from 'antd'
 
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+
+const HistoryChart = lazy(() => import('./HistoryChart').then((m) => ({ default: m.HistoryChart })))
+const ValveStatusDialog = lazy(() =>
+  import('./ValveStatusDialog').then((m) => ({ default: m.ValveStatusDialog })),
+)
 
 /** 摄像机拉取口径(L-x6):弹窗切换器需要全量清单,单页上限一次拉满。 */
 const CAMERA_FETCH_PAGE_SIZE = 200
 
 /**
- * 监控中心:左(视频监控 + 设备远程控制)/ 中(实时读数,节点切换)/ 右(24h 历史曲线,行点击联动)。
+ * 监控中心：视频监控、设备远程控制、实时读数及历史曲线。点击读数行切换历史曲线。
  * 读数来自 map-nodes 内嵌 latest(进入页面装载一次,不做轮询);
  * 历史曲线经 sensor-history(后端缺省 7 天窗口)。
  */
 export function MonitorPage() {
+  const canViewValveStatus = useAuthStore((state) =>
+    state.me?.permissions.includes(PERMS.screen.view),
+  )
   const nodes = useQuery({
     queryKey: monitorKeys.nodes(),
     queryFn: ({ signal }) => devicesApi.screen.mapNodes(signal),
@@ -53,7 +63,7 @@ export function MonitorPage() {
   const defaultNode = useMemo(() => {
     const withData =
       nodeList.find((n) => n.sensors.some((s) => s.latest != null)) ??
-      nodeList.find((n) => n.sensors.some((s) => s.online)) ??
+      nodeList.find((n) => n.sensors.some((s) => s.online === 'Online')) ??
       nodeList[0]
     return withData
   }, [nodeList])
@@ -62,7 +72,9 @@ export function MonitorPage() {
 
   // 打开中的摄像机按 id 记(L-x7):同名录像机不再互混,选中态/弹窗初值同源
   const [cameraOpen, setCameraOpen] = useState<number | null>(null)
+  const playableCameras = (cameras.data?.items ?? []).filter((camera) => camera.videoUrl)
   const [historySensor, setHistorySensor] = useState<{ id: number; name: string } | null>(null)
+  const [valveStatus, setValveStatus] = useState<{ id: number; name: string } | null>(null)
   // 阀门指令待确认项:物理动作必须二次确认(触屏误触即下发),确认后才真正 mutate
   const [pendingCmd, setPendingCmd] = useState<{ id: number; name: string; on: boolean } | null>(
     null,
@@ -71,12 +83,14 @@ export function MonitorPage() {
   const queryClient = useQueryClient()
   const sendCommand = useMutation({
     // 阀门开/关直发(三态 AC-STOP 弹窗仅大屏使用);确认弹窗落定后进入
-    mutationFn: ({ id, on }: { id: number; on: boolean }) =>
+    mutationFn: ({ id, on }: { id: number; name: string; on: boolean }) =>
       devicesApi.screen.valveCommand(id, on ? 'AC-OPEN' : 'AC-CLOSE'),
-    onSuccess: () => {
+    onSuccess: (_, { id, name }) => {
       toast.success('控制命令已提交')
       setPendingCmd(null)
       void queryClient.invalidateQueries({ queryKey: monitorKeys.ctrl() })
+      void queryClient.invalidateQueries({ queryKey: screenKeys.valve(id) })
+      if (canViewValveStatus) setValveStatus({ id, name })
     },
   })
 
@@ -101,21 +115,31 @@ export function MonitorPage() {
             styles={{ body: { maxHeight: 320, overflow: 'auto' } }}
           >
             <Flex vertical gap={4}>
-              {(cameras.data?.items ?? [])
-                .filter((c) => c.videoUrl)
-                .map((c) => (
-                  <Button
-                    key={c.id}
-                    size="small"
-                    icon={<PlayCircleOutlined />}
-                    type={cameraOpen === c.id ? 'primary' : 'text'}
-                    style={{ justifyContent: 'flex-start' }}
-                    onClick={() => setCameraOpen(c.id)}
-                  >
-                    {c.name}
-                  </Button>
-                ))}
-              {(cameras.data?.items ?? []).filter((c) => c.videoUrl).length === 0 && (
+              {cameras.isError && (
+                <QueryFailure
+                  title="摄像机列表加载失败"
+                  retry={() => void cameras.refetch()}
+                  retrying={cameras.isFetching}
+                />
+              )}
+              {cameras.isPending && (
+                <Typography.Text type="secondary" role="status">
+                  摄像机加载中…
+                </Typography.Text>
+              )}
+              {playableCameras.map((c) => (
+                <Button
+                  key={c.id}
+                  size="small"
+                  icon={<PlayCircleOutlined />}
+                  type={cameraOpen === c.id ? 'primary' : 'text'}
+                  style={{ justifyContent: 'flex-start' }}
+                  onClick={() => setCameraOpen(c.id)}
+                >
+                  {c.name}
+                </Button>
+              ))}
+              {cameras.isSuccess && playableCameras.length === 0 && (
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                   暂无已配置拉流地址的摄像机
                 </Typography.Text>
@@ -124,8 +148,20 @@ export function MonitorPage() {
           </Card>
           <Card size="small" title="设备远程控制">
             <Flex vertical gap={8}>
+              {controllers.isError && (
+                <QueryFailure
+                  title="控制设备列表加载失败"
+                  retry={() => void controllers.refetch()}
+                  retrying={controllers.isFetching}
+                />
+              )}
+              {controllers.isPending && (
+                <Typography.Text type="secondary" role="status">
+                  控制设备加载中…
+                </Typography.Text>
+              )}
               {(controllers.data ?? []).map((d) => (
-                <Flex key={d.id} align="center" gap={8}>
+                <Flex key={d.id} align="center" gap={8} wrap="wrap">
                   <Flex vertical style={{ flexGrow: 1, minWidth: 0 }}>
                     <Typography.Text ellipsis>{d.name}</Typography.Text>
                     <Typography.Text type="secondary" style={{ fontSize: 12 }} ellipsis>
@@ -137,7 +173,7 @@ export function MonitorPage() {
                       size="small"
                       color="green"
                       variant={d.onOff ? 'solid' : 'outlined'}
-                      disabled={sendCommand.isPending}
+                      disabled={sendCommand.isPending || controllers.isError}
                       onClick={() => setPendingCmd({ id: d.id, name: d.name, on: true })}
                     >
                       开
@@ -146,15 +182,20 @@ export function MonitorPage() {
                       size="small"
                       color="gold"
                       variant={!d.onOff ? 'solid' : 'outlined'}
-                      disabled={sendCommand.isPending}
+                      disabled={sendCommand.isPending || controllers.isError}
                       onClick={() => setPendingCmd({ id: d.id, name: d.name, on: false })}
                     >
                       关
                     </Button>
                   </Can>
+                  {canViewValveStatus && (
+                    <Button size="small" type="link" onClick={() => setValveStatus(d)}>
+                      状态与历史
+                    </Button>
+                  )}
                 </Flex>
               ))}
-              {(controllers.data ?? []).length === 0 && (
+              {controllers.isSuccess && (controllers.data ?? []).length === 0 && (
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                   暂无可控设备
                 </Typography.Text>
@@ -167,11 +208,29 @@ export function MonitorPage() {
         </Flex>
 
         {/* 中栏:实时读数 */}
-        <Card size="small" style={{ flexGrow: 1, minWidth: 0 }} title="实时读数">
+        <Card
+          size="small"
+          style={{ flexGrow: 1, minWidth: 0 }}
+          title="实时读数"
+          extra={
+            <Button
+              size="small"
+              aria-label="刷新读数"
+              loading={nodes.isFetching}
+              disabled={nodes.isFetching}
+              onClick={() => void nodes.refetch()}
+            >
+              刷新读数
+            </Button>
+          }
+        >
           <Typography.Text
             type="secondary"
             style={{ fontSize: 12, display: 'block', marginBottom: 8 }}
           >
+            {nodes.dataUpdatedAt
+              ? `最后刷新 ${formatDateTime(new Date(nodes.dataUpdatedAt).toISOString())} · `
+              : ''}
             点击行查看该传感器历史曲线
           </Typography.Text>
           <Space size={[4, 4]} wrap style={{ marginBottom: 12 }}>
@@ -190,11 +249,17 @@ export function MonitorPage() {
               </Button>
             ))}
           </Space>
-          {nodes.isError ? (
-            <Alert type="error" title="节点读数加载失败" />
-          ) : (
+          {nodes.isError && (
+            <QueryFailure
+              title="节点读数加载失败"
+              retry={() => void nodes.refetch()}
+              retrying={nodes.isFetching}
+            />
+          )}
+          {(!nodes.isError || nodes.data !== undefined) && (
             <Table
               size="small"
+              loading={nodes.isPending}
               rowKey="id"
               pagination={false}
               columns={[
@@ -225,9 +290,7 @@ export function MonitorPage() {
                 { title: '上报时间', render: (_, s) => formatDateTime(s.time) },
                 {
                   title: '状态',
-                  render: (_, s) => (
-                    <Tag color={s.online ? 'success' : 'default'}>{s.online ? '在线' : '离线'}</Tag>
-                  ),
+                  render: (_, s) => <OnlineStateChip state={s.online} />,
                 },
               ]}
               dataSource={current?.sensors ?? []}
@@ -255,7 +318,7 @@ export function MonitorPage() {
             点击中栏读数行联动;窗口为近 7 天
           </Typography.Text>
           {historySensor ? (
-            <HistoryChart sensorId={historySensor.id} />
+            <HistoryPanel sensorId={historySensor.id} />
           ) : (
             <Typography.Text
               type="secondary"
@@ -274,6 +337,16 @@ export function MonitorPage() {
           onClose={() => setCameraOpen(null)}
         />
       )}
+      {valveStatus && canViewValveStatus && (
+        <Suspense fallback={<Typography.Text role="status">阀门状态加载中…</Typography.Text>}>
+          <ValveStatusDialog
+            key={valveStatus.id}
+            deviceId={valveStatus.id}
+            name={valveStatus.name}
+            onClose={() => setValveStatus(null)}
+          />
+        </Suspense>
+      )}
       {pendingCmd && (
         <ConfirmDialog
           open
@@ -289,10 +362,45 @@ export function MonitorPage() {
             setPendingCmd(null)
           }}
           // mutate(非 mutateAsync):失败反馈走弹窗内错误 Alert(页面级 Alert 会被 Modal 遮挡),不产生逃逸 rejection
-          onConfirm={() => sendCommand.mutate({ id: pendingCmd.id, on: pendingCmd.on })}
+          onConfirm={() => sendCommand.mutate(pendingCmd)}
         />
       )}
     </Flex>
+  )
+}
+
+function HistoryPanel({ sensorId }: { sensorId: number }) {
+  // 请求和图表模块同时启动。
+  const history = useQuery({
+    queryKey: monitorKeys.history(sensorId),
+    queryFn: ({ signal }) => devicesApi.screen.sensorHistory(sensorId, signal),
+  })
+  const showChart = !history.isError && !!history.data?.points.length
+  return (
+    <div style={{ position: 'relative', height: 320 }}>
+      <Suspense
+        fallback={showChart && <Typography.Text role="status">图表加载中…</Typography.Text>}
+      >
+        <HistoryChart data={history.data ?? null} visible={showChart} />
+      </Suspense>
+      {!showChart && (
+        <Flex align="center" justify="center" style={{ position: 'absolute', inset: 0 }}>
+          {history.isError ? (
+            <QueryFailure
+              title="历史数据加载失败"
+              retry={() => void history.refetch()}
+              retrying={history.isFetching}
+            />
+          ) : history.isPending ? (
+            <Typography.Text type="secondary" role="status">
+              历史数据加载中…
+            </Typography.Text>
+          ) : (
+            <Typography.Text type="secondary">暂无历史数据</Typography.Text>
+          )}
+        </Flex>
+      )}
+    </div>
   )
 }
 
@@ -427,68 +535,6 @@ function StreamPlayer({ url }: { url: string | null }) {
             {isPipActive ? '退出画中画' : '画中画'}
           </Button>
         </Flex>
-      )}
-    </div>
-  )
-}
-
-/** 24h(实际 7 天窗口)历史曲线:单 series 平滑折线 + 渐变面积。 */
-function HistoryChart({ sensorId }: { sensorId: number }) {
-  const history = useQuery({
-    queryKey: monitorKeys.history(sensorId),
-    queryFn: ({ signal }) => devicesApi.screen.sensorHistory(sensorId, signal),
-  })
-
-  const option = useMemo(() => {
-    const points = history.data?.points ?? []
-    if (points.length === 0) return null
-    return {
-      tooltip: { trigger: 'axis' },
-      grid: { left: 48, right: 16, top: 32, bottom: 48 },
-      xAxis: { type: 'category', data: points.map((p) => p.time) },
-      yAxis: { type: 'value', scale: true, name: history.data?.unit ?? '' },
-      series: [
-        {
-          type: 'line',
-          data: points.map((p) => p.value),
-          smooth: true,
-          symbol: 'none',
-          lineStyle: { color: '#39d0a4', width: 1.6 },
-          areaStyle: { color: 'rgba(57,208,164,0.1)' },
-        },
-      ],
-    }
-  }, [history.data])
-
-  const { containerRef } = useChart(option)
-  // 容器 div 常驻:错误态/空态走覆盖层,切换传感器时不再 dispose+init 抖动,
-  // 容器内也不放 React 子节点(ECharts init 会清空容器,与 React 争节点会抛 removeChild)
-  return (
-    <div style={{ position: 'relative', height: 320 }}>
-      <div
-        ref={containerRef}
-        style={{
-          width: '100%',
-          height: '100%',
-          visibility: option ? 'visible' : 'hidden',
-        }}
-      />
-      {(history.isError || !option) && (
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          {history.isError ? (
-            <Alert type="error" title="历史数据加载失败" />
-          ) : (
-            <Typography.Text type="secondary">暂无历史数据</Typography.Text>
-          )}
-        </div>
       )}
     </div>
   )

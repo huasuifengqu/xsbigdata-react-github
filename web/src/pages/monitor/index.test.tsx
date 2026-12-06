@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   controlDevices: vi.fn(),
   sensorHistory: vi.fn(),
   valveCommand: vi.fn(),
+  valve: vi.fn(),
+  valveCommands: vi.fn(),
   success: vi.fn(),
   warning: vi.fn(),
   error: vi.fn(),
@@ -31,6 +33,15 @@ vi.mock('@/api/devices', () => ({
       controlDevices: mocks.controlDevices,
       sensorHistory: mocks.sensorHistory,
       valveCommand: mocks.valveCommand,
+    },
+  },
+}))
+
+vi.mock('@/api/screen', () => ({
+  screenApi: {
+    industryScreen: {
+      valve: mocks.valve,
+      valveCommands: mocks.valveCommands,
     },
   },
 }))
@@ -65,7 +76,7 @@ const NODES = [
         unit: '℃',
         latest: 24.5,
         time: '2026-09-30T08:00:00',
-        online: true,
+        online: 'Online',
       },
     ],
   },
@@ -81,7 +92,7 @@ const NODES = [
         unit: '%',
         latest: null,
         time: null,
-        online: false,
+        online: 'Offline',
       },
     ],
   },
@@ -102,6 +113,15 @@ beforeEach(() => {
   ])
   mocks.sensorHistory.mockResolvedValue({ unit: '℃', points: [] })
   mocks.valveCommand.mockResolvedValue({ id: 9 })
+  mocks.valve.mockResolvedValue({
+    pending: true,
+    state: 'pending',
+    stateLabel: '待派发',
+    activeCommandId: 9,
+  })
+  mocks.valveCommands.mockResolvedValue([
+    { id: 8, actOrder: 'AC-CLOSE', stateLabel: '已执行', createTime: '2026-09-30T08:00:00' },
+  ])
 })
 
 describe('监控中心:节点与读数', () => {
@@ -122,6 +142,7 @@ describe('监控中心:节点与读数', () => {
 
     await userEvent.click(screen.getByText('二号田'))
     await waitFor(() => expect(screen.getByText('土壤墒情')).toBeTruthy())
+    expect(screen.getByText('离线')).toBeTruthy()
     expect(screen.queryByText('水温计')).toBeNull()
   })
 
@@ -139,6 +160,13 @@ describe('监控中心:节点与读数', () => {
     mocks.mapNodes.mockRejectedValueOnce(new Error('boom'))
     renderPage(<MonitorPage />, { permissions: ['controller:control'] })
     expect(await screen.findByText('节点读数加载失败')).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: '重试：节点读数加载失败' }))
+    expect(await screen.findByText('水温计')).toBeTruthy()
+    expect(screen.getByText(/最后刷新/)).toBeTruthy()
+    const refresh = screen.getByRole<HTMLButtonElement>('button', { name: '刷新读数' })
+    await waitFor(() => expect(refresh.disabled).toBe(false))
+    await userEvent.click(refresh)
+    await waitFor(() => expect(mocks.mapNodes).toHaveBeenCalledTimes(3))
   })
 })
 
@@ -160,6 +188,22 @@ describe('监控中心:视频监控', () => {
     renderPage(<MonitorPage />, { permissions: ['controller:control'] })
     expect(await screen.findByText('暂无已配置拉流地址的摄像机')).toBeTruthy()
   })
+
+  it('摄像机和控制设备失败各自呈现重试入口，成功空态不会提前出现', async () => {
+    mocks.cameras.mockRejectedValueOnce(new Error('offline'))
+    mocks.controlDevices.mockRejectedValueOnce(new Error('offline'))
+    renderPage(<MonitorPage />)
+    const retryCameras = await screen.findByRole('button', { name: '重试：摄像机列表加载失败' })
+    const retryControllers = await screen.findByRole('button', {
+      name: '重试：控制设备列表加载失败',
+    })
+    expect(screen.queryByText('暂无已配置拉流地址的摄像机')).toBeNull()
+    expect(screen.queryByText('暂无可控设备')).toBeNull()
+    await userEvent.click(retryCameras)
+    expect(await screen.findByText('塘口北')).toBeTruthy()
+    await userEvent.click(retryControllers)
+    expect(await screen.findByText('泵控器')).toBeTruthy()
+  })
 })
 
 describe('监控中心:设备远程控制', () => {
@@ -169,11 +213,13 @@ describe('监控中心:设备远程控制', () => {
 
     await userEvent.click(screen.getByRole('button', { name: '开' }))
     expect(await screen.findByText(/确认向「泵控器」下发开阀指令/)).toBeTruthy()
+    expect(mocks.valveCommand).not.toHaveBeenCalled()
 
     const dialog = screen.getByRole('dialog')
     await userEvent.click(within(dialog).getByRole('button', { name: /确\s*认\s*开\s*阀/ }))
     await waitFor(() => expect(mocks.valveCommand).toHaveBeenCalledWith(9, 'AC-OPEN'))
     await waitFor(() => expect(mocks.success).toHaveBeenCalledWith('控制命令已提交'))
+    await waitFor(() => expect(mocks.controlDevices).toHaveBeenCalledTimes(2))
   })
 
   it('关阀走 AC-CLOSE,确认文案随动作切换', async () => {
@@ -212,6 +258,17 @@ describe('监控中心:设备远程控制', () => {
     await waitFor(() => expect(screen.getByText('泵控器')).toBeTruthy())
     expect(screen.queryByRole('button', { name: '开' })).toBeNull()
     expect(screen.queryByRole('button', { name: '关' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '状态与历史' })).toBeNull()
+    expect(mocks.valve).not.toHaveBeenCalled()
+  })
+
+  it('具备大屏查看权限时，下发成功后展示活动命令和历史', async () => {
+    renderPage(<MonitorPage />, { permissions: ['controller:control', 'screen:view'] })
+    await userEvent.click(await screen.findByRole('button', { name: '开' }))
+    await userEvent.click(screen.getByRole('button', { name: /确\s*认\s*开\s*阀/ }))
+    const panel = await screen.findByRole('dialog', { name: '泵控器 · 阀门状态与历史' })
+    expect(await within(panel).findByText('命令 9 · 待派发')).toBeTruthy()
+    expect(await within(panel).findByText('已执行')).toBeTruthy()
   })
 
   it('暂无可控设备时空态呈现', async () => {

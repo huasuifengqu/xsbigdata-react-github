@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { PortalLayout } from '../layouts/PortalLayout'
 import { RequirePortalAuth } from './guards'
-import { NotFound } from './lazy-pages'
+import { NotFound, PortalLayout } from './lazy-pages'
 import { routeTree } from './route-tree'
 
 /**

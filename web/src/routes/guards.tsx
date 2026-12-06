@@ -6,6 +6,7 @@ import { useEffect, type ReactNode } from 'react'
 
 import { useAuthActions } from '../hooks/useAuthActions'
 import { useAuthStore } from '../stores/auth'
+import { loadWorkbench } from './lazy-pages'
 
 // Splash/LazySuspense/RouteError 实现单点在 @shared/components/routePrimitives(R5-2 收编)
 // RouteError 供 route-tree 作 errorComponent;LazySuspense/Splash 仅本文件内部使用,不再转出
@@ -13,6 +14,16 @@ export { RouteError } from '@shared/components/routePrimitives'
 
 /** 路由根:统一懒加载 Suspense(实际页面由子路由渲染)。 */
 export function AppRoot() {
+  const authenticated = useAuthStore((s) => s.loaded && s.me !== null)
+  const isWorkbench = useLocation({
+    select: (location) => location.pathname === '/console/workbench',
+  })
+  useEffect(() => {
+    if (authenticated && isWorkbench) {
+      // 工作台与布局同时下载，正式渲染时由路由错误边界处理加载失败。
+      void loadWorkbench().catch(() => {})
+    }
+  }, [authenticated, isWorkbench])
   return (
     <LazySuspense>
       <Outlet />

@@ -47,9 +47,9 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       outDir: 'dist',
+      manifest: true,
       // 产物语法统一 ES2024(与各 tsconfig target/lib 同档;tsconfig 漂移时 tsc 先红)
       target: 'es2024',
-      // vendor-antd 单块(antd+rc+icons+dayjs 同组)gzip 约 310KB,上限随之放宽
       chunkSizeWarningLimit: 1000,
       // 开源组件声明的前端数据源(2026-11-02):同 portal,产物 dist/licenses.json 供
       // scripts/gen-notices.mjs 合并成声明数据(前端+后端一份口径)
@@ -65,11 +65,6 @@ export default defineConfig(({ mode }) => {
                 // ——同组缓存稳定,版本演进节奏一致
                 name: 'vendor-react',
                 test: /node_modules[\\/](react|react-dom|@tanstack)[\\/]/,
-              },
-              // antd + @rc-component + @ant-design + dayjs 同组(rc 组件体量大,单独切组反而碎)
-              {
-                name: 'vendor-antd',
-                test: /node_modules[\\/](antd|@rc-component|@ant-design|dayjs)[\\/]/,
               },
               { name: 'vendor-echarts', test: /node_modules[\\/](echarts|zrender)[\\/]/ },
             ],

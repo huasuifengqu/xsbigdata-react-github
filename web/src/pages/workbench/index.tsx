@@ -8,11 +8,10 @@ import { devicesApi } from '@/api/devices'
 
 import { INDUSTRIES } from '@/api/perms'
 
-import { screenApi, type MonthCount } from '@/api/screen'
+import { screenApi } from '@/api/screen'
 
+import { QueryFailure } from '@/components/QueryFailure'
 import { SectionCard } from '@/components/SectionCard'
-
-import { useChart } from '@/hooks/useChart'
 
 import type { EChartsOptionLike } from '@/lib/echartsTypes'
 
@@ -29,11 +28,15 @@ import { useAuthStore } from '@/stores/auth'
 
 import { baseKeys, plotKeys, settingKeys, wbKeys } from '@shared/api/queries'
 
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 
-import { Card, Col, Flex, Modal, Row, Select, Typography, theme } from 'antd'
+import { Button, Card, Col, Flex, Modal, Row, Select, Typography, theme } from 'antd'
 
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
+
+const ChartCanvas = lazy(() =>
+  import('@/components/ChartCanvas').then((m) => ({ default: m.ChartCanvas })),
+)
 
 /**
  * 工作台:指标卡(设备/摄像机/控制/报警/品种)+ 三栏(产业三图 / 园区介绍+视频 /
@@ -145,12 +148,7 @@ function MetricCards() {
     queryFn: ({ signal }) => censusApi.plants.list({ page: 1, pageSize: 1 }, signal),
   })
 
-  const items: {
-    label: string
-    unit: string
-    value: string | number | undefined
-    accent: string
-  }[] = [
+  const items = [
     {
       label: '感知设备总数',
       unit: '个',
@@ -158,8 +156,15 @@ function MetricCards() {
         ? deviceStatus.data.sensorOnline + deviceStatus.data.sensorOffline
         : undefined,
       accent: METRIC_ACCENT,
+      query: deviceStatus,
     },
-    { label: '视频数量', unit: '个', value: cameras.data?.total, accent: METRIC_ACCENT },
+    {
+      label: '视频数量',
+      unit: '个',
+      value: cameras.data?.total,
+      accent: METRIC_ACCENT,
+      query: cameras,
+    },
     {
       label: '控制设备总数',
       unit: '个',
@@ -167,9 +172,22 @@ function MetricCards() {
         ? deviceStatus.data.controllerOnline + deviceStatus.data.controllerOffline
         : undefined,
       accent: METRIC_WARN,
+      query: deviceStatus,
     },
-    { label: '触发报警', unit: '次', value: alerts.data?.total ?? 0, accent: METRIC_WARN },
-    { label: '作物品种数量', unit: '种', value: plants.data?.total ?? 0, accent: METRIC_WARN },
+    {
+      label: '触发报警',
+      unit: '次',
+      value: alerts.data?.total,
+      accent: METRIC_WARN,
+      query: alerts,
+    },
+    {
+      label: '作物品种数量',
+      unit: '种',
+      value: plants.data?.total,
+      accent: METRIC_WARN,
+      query: plants,
+    },
   ]
   return (
     <Flex gap={12} wrap="wrap">
@@ -180,12 +198,28 @@ function MetricCards() {
           style={{ flex: '1 1 150px', textAlign: 'center' }}
           styles={{ body: { padding: '12px 8px' } }}
         >
-          <Typography.Title level={3} style={{ color: m.accent, margin: 0 }}>
-            <span>{m.value ?? '-'}</span>
-            <Typography.Text style={{ fontSize: 12, color: m.accent, marginInlineStart: 2 }}>
-              {m.unit}
+          {m.query.isError ? (
+            <Button
+              type="link"
+              size="small"
+              loading={m.query.isFetching}
+              aria-label={`重试加载${m.label}`}
+              onClick={() => void m.query.refetch()}
+            >
+              加载失败，重试
+            </Button>
+          ) : m.value === undefined ? (
+            <Typography.Text type="secondary" role="status">
+              {m.query.isPending ? '加载中…' : '暂无数据'}
             </Typography.Text>
-          </Typography.Title>
+          ) : (
+            <Typography.Title level={3} style={{ color: m.accent, margin: 0 }}>
+              <span>{m.value}</span>
+              <Typography.Text style={{ fontSize: 12, color: m.accent, marginInlineStart: 2 }}>
+                {m.unit}
+              </Typography.Text>
+            </Typography.Title>
+          )}
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             {m.label}
           </Typography.Text>
@@ -291,7 +325,7 @@ function OutputRankChart() {
       ],
     }
   }, [ranks.data])
-  return <ChartBox option={option} loading={ranks.isPending} />
+  return <ChartBox option={option} query={ranks} errorTitle="产业产值排行加载失败" />
 }
 
 function IndustryAreaChart() {
@@ -317,7 +351,7 @@ function IndustryAreaChart() {
       ],
     }
   }, [areas.data])
-  return <ChartBox option={option} loading={areas.isPending} />
+  return <ChartBox option={option} query={areas} errorTitle="产业面积加载失败" />
 }
 
 /** 产业产量卡:卡头挂产业下拉,切换即按新产业重拉年趋势。 */
@@ -373,7 +407,12 @@ function YieldCard() {
       style={chartCardStyle}
       bodyStyle={chartBodyStyle}
     >
-      <ChartBox option={option} loading={trends.isPending} emptyText="暂无年度产量数据" />
+      <ChartBox
+        option={option}
+        query={trends}
+        errorTitle="年度产量加载失败"
+        emptyText="暂无年度产量数据"
+      />
     </SectionCard>
   )
 }
@@ -484,11 +523,8 @@ function AlarmMonthlyCard() {
     queryKey: wbKeys.alarmMonthly(),
     queryFn: ({ signal }) => screenApi.industryScreen.alarmMonthly(undefined, signal),
   })
-  return <AlarmBars data={monthly.data ?? []} />
-}
-
-function AlarmBars({ data }: { data: MonthCount[] }) {
   const option = useMemo<EChartsOptionLike | null>(() => {
+    const data = monthly.data ?? []
     // 全零序列(近 12 月无报警)出空态,免得画一排空柱;空数组 every 亦为真,同样落空态
     if (data.every((d) => d.count === 0)) return null
     return {
@@ -509,8 +545,15 @@ function AlarmBars({ data }: { data: MonthCount[] }) {
         },
       ],
     }
-  }, [data])
-  return <ChartBox option={option} loading={data.length === 0} emptyText="近 12 月无报警记录" />
+  }, [monthly.data])
+  return (
+    <ChartBox
+      option={option}
+      query={monthly}
+      errorTitle="月度报警加载失败"
+      emptyText="近 12 月无报警记录"
+    />
+  )
 }
 
 /**
@@ -522,19 +565,31 @@ function AlarmBars({ data }: { data: MonthCount[] }) {
  */
 function ChartBox({
   option,
-  loading,
+  query,
+  errorTitle,
   emptyText = '暂无数据',
 }: {
   option: EChartsOptionLike | null
-  loading?: boolean
+  query: Pick<UseQueryResult, 'isPending' | 'isError' | 'isFetching' | 'refetch'>
+  errorTitle: string
   emptyText?: string
 }) {
   const { token } = theme.useToken()
-  const { containerRef } = useChart(option)
+  const showStatus = query.isError || query.isPending || !option
   return (
     <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex' }}>
-      <div ref={containerRef} style={{ flex: 1, minWidth: 0, minHeight: 0 }} />
-      {(loading || !option) && (
+      <Suspense
+        fallback={
+          !showStatus && (
+            <Typography.Text type="secondary" role="status">
+              图表加载中…
+            </Typography.Text>
+          )
+        }
+      >
+        <ChartCanvas option={option} style={{ flex: 1, minWidth: 0, minHeight: 0 }} />
+      </Suspense>
+      {showStatus && (
         <div
           style={{
             position: 'absolute',
@@ -545,8 +600,16 @@ function ChartBox({
             background: token.colorBgContainer,
           }}
         >
-          {loading ? (
-            <Typography.Text type="secondary">加载中…</Typography.Text>
+          {query.isError ? (
+            <QueryFailure
+              title={errorTitle}
+              retry={() => void query.refetch()}
+              retrying={query.isFetching}
+            />
+          ) : query.isPending ? (
+            <Typography.Text type="secondary" role="status">
+              加载中…
+            </Typography.Text>
           ) : (
             <Typography.Text disabled>{emptyText}</Typography.Text>
           )}

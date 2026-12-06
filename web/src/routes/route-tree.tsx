@@ -1,11 +1,9 @@
 import { useGuardRedirect } from '@shared/hooks/useGuardRedirect'
 import { loginSearchSchema } from '@shared/schema/search'
 import { createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
+import { lazy } from 'react'
 
 import { PERMS } from '../api/perms'
-import { MainLayout } from '../layouts/MainLayout'
-import { ScreenLayout, ScreenTheme } from '../pages/screen/ScreenLayout'
-
 import {
   AppRoot,
   HomeRedirect,
@@ -54,6 +52,13 @@ import {
   VarietyPage,
   WorkbenchPage,
 } from './lazy-pages'
+
+const MainLayout = lazy(() =>
+  import('../layouts/MainLayout').then((m) => ({ default: m.MainLayout })),
+)
+const ScreenShell = lazy(() =>
+  import('../pages/screen/ScreenLayout').then((m) => ({ default: m.ScreenShell })),
+)
 
 // TanStack Router 侧的路由树(代码式路由,getParentRoute 链 + addChildren 手动装配;
 // 无生成产物,类型注册走文件尾的 Register 声明合并)。本文件自旧 createBrowserRouter
@@ -339,11 +344,7 @@ const screenDomainGate = createRoute({
 const screenShellRoute = createRoute({
   getParentRoute: () => screenDomainGate,
   id: 'screen-shell',
-  component: () => (
-    <ScreenTheme>
-      <ScreenLayout />
-    </ScreenTheme>
-  ),
+  component: ScreenShell,
 })
 // /screen 落产业大屏(旧树的原地重定向):跳转经 useGuardRedirect effect 落位——
 // TanStack 的 <Navigate> 组件以 props 对象身份为去重基准,本路由在转场异步窗口内

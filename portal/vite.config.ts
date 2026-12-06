@@ -41,6 +41,7 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       outDir: 'dist',
+      manifest: true,
       // 产物语法统一 ES2024(与各 tsconfig target/lib 同档;tsconfig 漂移时 tsc 先红)
       target: 'es2024',
       chunkSizeWarningLimit: 650,
@@ -56,11 +57,6 @@ export default defineConfig(({ mode }) => {
                 // ——同组缓存稳定,版本演进节奏一致
                 name: 'vendor-react',
                 test: /node_modules[\\/](react|react-dom|@tanstack)[\\/]/,
-              },
-              // antd + @rc-component + @ant-design + dayjs 同组(rc 组件体量大,单独切组反而碎)
-              {
-                name: 'vendor-antd',
-                test: /node_modules[\\/](antd|@rc-component|@ant-design|dayjs)[\\/]/,
               },
             ],
           },

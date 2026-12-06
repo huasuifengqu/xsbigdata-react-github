@@ -13,9 +13,8 @@ export const SetupPage = lazy(() =>
 export const NotFoundPage = lazy(() =>
   import('../pages/not-found').then((m) => ({ default: m.NotFoundPage })),
 )
-export const WorkbenchPage = lazy(() =>
-  import('../pages/workbench').then((m) => ({ default: m.WorkbenchPage })),
-)
+export const loadWorkbench = () => import('../pages/workbench')
+export const WorkbenchPage = lazy(() => loadWorkbench().then((m) => ({ default: m.WorkbenchPage })))
 export const UserListPage = lazy(() =>
   import('../pages/system/user').then((m) => ({ default: m.UserListPage })),
 )

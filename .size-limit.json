@@ -24,12 +24,6 @@
     "gzip": true
   },
   {
-    "name": "web vendor-antd (gzip)",
-    "path": "web/dist/assets/vendor-antd-*.js",
-    "limit": "340 kB",
-    "gzip": true
-  },
-  {
     "name": "web vendor-echarts (gzip)",
     "path": "web/dist/assets/vendor-echarts-*.js",
     "limit": "250 kB",

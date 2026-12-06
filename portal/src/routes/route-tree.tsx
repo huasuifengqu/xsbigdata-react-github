@@ -2,7 +2,6 @@ import { loginSearchSchema } from '@shared/schema/search'
 import { createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
 import type { ComponentType } from 'react'
 
-import { PortalLayout } from '../layouts/PortalLayout'
 import { IfPortalAuthedToHome, RequirePortalAuth, RouteError } from './guards'
 import {
   ArticleListView,
@@ -14,6 +13,7 @@ import {
   MySupplyView,
   NotFound,
   OpenSourceLicensesPage,
+  PortalLayout,
   ProfileView,
   ProjectListView,
   RegisterPage,

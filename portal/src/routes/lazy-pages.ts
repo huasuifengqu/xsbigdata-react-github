@@ -1,6 +1,9 @@
 import { lazy } from 'react'
 
 /** 门户懒加载页面注册表(与路由表分文件,满足 react-refresh 约束)。 */
+export const PortalLayout = lazy(() =>
+  import('../layouts/PortalLayout').then((m) => ({ default: m.PortalLayout })),
+)
 export const LoginPage = lazy(() =>
   import('../pages/auth/Login').then((m) => ({ default: m.LoginPage })),
 )

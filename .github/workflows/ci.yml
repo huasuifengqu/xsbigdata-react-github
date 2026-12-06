@@ -102,6 +102,11 @@ jobs:
       - name: 体积预算(size-limit)
         run: npm run size
 
+      - name: Chromium 前端关键链路
+        run: |
+          npx --no-install playwright install --with-deps --only-shell chromium
+          npm run test:e2e
+
       - name: 死代码巡检(knip)
         run: npx knip
 

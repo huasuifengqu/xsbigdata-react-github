@@ -127,6 +127,17 @@ describe('工作台:指标卡', () => {
     expect(screen.getByText('4')).toBeTruthy() // 触发报警
     expect(screen.getByText('9')).toBeTruthy() // 作物品种数量
   })
+
+  it('统计查询失败可重试，刷新成功后的真实零值正常显示', async () => {
+    mocks.alertsList.mockRejectedValueOnce(new Error('offline'))
+    mocks.alertsList.mockResolvedValue({ items: [], total: 0 })
+    renderPage(<WorkbenchPage />)
+    const retry = await screen.findByRole('button', { name: '重试加载触发报警' })
+    expect(screen.queryByText('0')).toBeNull()
+    await userEvent.click(retry)
+    expect(await screen.findByText('0')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '重试加载触发报警' })).toBeNull()
+  })
 })
 
 describe('工作台:图表 option 映射与空态', () => {
@@ -162,6 +173,16 @@ describe('工作台:图表 option 映射与空态', () => {
       { month: '2026-09', count: 0 },
     ])
     renderPage(<WorkbenchPage />)
+    expect(await screen.findByText('近 12 月无报警记录')).toBeTruthy()
+  })
+
+  it('月度报警请求失败可重试，成功返回空数组进入空态', async () => {
+    mocks.alarmMonthly.mockRejectedValueOnce(new Error('offline'))
+    mocks.alarmMonthly.mockResolvedValue([])
+    renderPage(<WorkbenchPage />)
+    expect(await screen.findByText('月度报警加载失败')).toBeTruthy()
+    expect(screen.queryByText('近 12 月无报警记录')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: '重试：月度报警加载失败' }))
     expect(await screen.findByText('近 12 月无报警记录')).toBeTruthy()
   })
 })

@@ -39,10 +39,14 @@ function mountAt(path: string) {
 
 /** 等路由器地址落定(TanStack 转场异步完成,轮询读 router 状态)。 */
 async function waitForLocation(router: ReturnType<typeof mountAt>, expected: string) {
-  await waitFor(() => {
-    const { pathname, searchStr } = router.state.location
-    expect(pathname + searchStr).toBe(expected)
-  })
+  await waitFor(
+    () => {
+      const { pathname, searchStr } = router.state.location
+      expect(pathname + searchStr).toBe(expected)
+    },
+    // 首次访问受保护页要等待布局模块装载后，页面权限守卫才能判定。
+    { timeout: 3000 },
+  )
 }
 
 describe('守卫跳转收敛性(生产路由树)', () => {

@@ -7,6 +7,14 @@ import { ConfigProvider, theme as antdTheme } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 
+export function ScreenShell() {
+  return (
+    <ScreenTheme>
+      <ScreenLayout />
+    </ScreenTheme>
+  )
+}
+
 /**
  * 大屏深色主题(嵌套在管理端 XsTheme 内,仅 /screen/* 路由生效):
  * inherit:false 与全局明暗彻底隔离(固定深色,不随主题切换),青绿主色 #45e0b0;
