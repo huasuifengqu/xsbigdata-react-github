@@ -93,13 +93,13 @@ public sealed class PasswordDerivationGatePipelineTests : IAsyncLifetime
         app.MapGet("/api/health", (HttpContext ctx) => ctx.Response.WriteAsJsonAsync(new { ok = true }));
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await app.StartAsync();
         client = app.GetTestClient();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         client.Dispose();
         await app.DisposeAsync();

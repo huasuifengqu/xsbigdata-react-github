@@ -25,11 +25,10 @@ public static class PowerEndpoints
     private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(5);
 
     /// <summary>IMemoryCache 键。</summary>
-    private const string CacheKey = "power:alarms";
+    internal const string CacheKey = "power:alarms";
 
-    /// <summary>最后已知值:上游失败时回退(宁旧值不报错)。IMemoryCache 过期条目不可读,另存一份单点兜底。</summary>
-    // 安全审查 P5(2026-09-12):跨请求静态可变引用标注 volatile,读写语义显式化
-    private static volatile IReadOnlyList<PowerAlarmRow>? _lastKnown;
+    /// <summary>同一宿主最近一次成功值，与五分钟缓存的过期时间分开。</summary>
+    private const string LastKnownCacheKey = "power:alarms:last-known";
 
     /// <summary>报警记录行(老版表格列:厂站/通道/设备/记录时间/报警状态)。</summary>
     public sealed record PowerAlarmRow(
@@ -63,7 +62,7 @@ public static class PowerEndpoints
         {
             var fresh = await FetchAsync(db, factory, ct);
             cache.Set(CacheKey, fresh, CacheTtl);
-            _lastKnown = fresh;
+            cache.Set(LastKnownCacheKey, fresh);
             return Results.Ok(ApiResponse<IReadOnlyList<PowerAlarmRow>>.Ok(fresh));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -74,7 +73,7 @@ public static class PowerEndpoints
         {
             // 审查 L-1:上游/DNS/解析细节只进服务端日志,客户端一律固定文案
             logger.LogWarning(ex, "老 BI 报警列表获取失败");
-            if (_lastKnown is { } stale)
+            if (cache.TryGetValue(LastKnownCacheKey, out IReadOnlyList<PowerAlarmRow>? stale) && stale is not null)
             {
                 return Results.Ok(ApiResponse<IReadOnlyList<PowerAlarmRow>>.Ok(stale));
             }

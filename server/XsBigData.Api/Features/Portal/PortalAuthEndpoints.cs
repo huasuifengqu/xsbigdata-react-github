@@ -117,6 +117,9 @@ public static class PortalAuthEndpoints
         // 门户 Origin 的防伪令牌签发:管理端由"页面 GET 签发 XSRF"覆盖(Program.cs),门户是独立 origin,
         // 由本端点在门户应用启动时调用一次补齐令牌对(XSRF-TOKEN cookie + XSRF-REQUEST cookie),
         // 门户 http 层从 XSRF-REQUEST 读令牌随写请求回传——口径与管理端完全一致。
+        var auth = await http.AuthenticateAsync(PortalAuth.SchemeName);
+        // 门户写端点在授权阶段使用门户主体，签发也绑定同一个身份。
+        http.User = auth.Principal ?? new ClaimsPrincipal(new ClaimsIdentity());
         var tokens = http.RequestServices.GetRequiredService<IAntiforgery>().GetAndStoreTokens(http);
         if (!string.IsNullOrEmpty(tokens.RequestToken))
         {
@@ -130,7 +133,6 @@ public static class PortalAuthEndpoints
         }
 
         // 会话身份显式按门户方案认证:默认方案是管理端 XS.Auth,不能代表门户会话
-        var auth = await http.AuthenticateAsync(PortalAuth.SchemeName);
         var user = int.TryParse(auth.Principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var uid)
             ? await db.PortalUsers.AsNoTracking().FirstOrDefaultAsync(u => u.Id == uid, ct)
             : null;
@@ -160,7 +162,7 @@ public static class PortalAuthEndpoints
             return Results.Json(ApiResponse<ApiResult>.Fail("不支持的请求内容类型"), statusCode: 415);
         }
 
-        if (!altcha.Verify(req.Altcha))
+        if (!await altcha.VerifyAsync(req.Altcha, db, ct))
         {
             // 文案分档:未附 payload = 还没做人机验证;附了但未过 = 提示重试(与管理端登录同口径)
             return Results.Ok(ApiResult.Fail(AltchaGuard.DescribeFailure(req.Altcha)));
@@ -235,7 +237,7 @@ public static class PortalAuthEndpoints
             return Results.Json(ApiResponse<PortalSessionUser>.Fail("不支持的请求内容类型"), statusCode: 415);
         }
 
-        if (!altcha.Verify(req.Altcha))
+        if (!await altcha.VerifyAsync(req.Altcha, db, ct))
         {
             // 文案分档:未附 payload = 还没做人机验证;附了但未过 = 提示重试(与管理端登录同口径)
             return Results.Ok(ApiResponse<PortalSessionUser>.Fail(AltchaGuard.DescribeFailure(req.Altcha)));

@@ -11,27 +11,28 @@ namespace XsBigData.Api.Features.EtlGovernance;
 public static class PartitionRequestEndpoints
 {
     internal const string EnsurePath = "/api/internal/partitions/ensure";
+    internal const string RateLimitPolicyName = "partition-ensure";
 
     public static IEndpointRouteBuilder MapPartitionRequestEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapPost(EnsurePath, EnsureAsync)
             .AllowAnonymous()
+            .RequireRateLimiting(RateLimitPolicyName)
             .WithTags("ETL 内部");
         return app;
     }
 
     private static async Task<IResult> EnsureAsync(
         HttpContext http,
-        IConfiguration configuration,
+        PartitionRequestKey apiKey,
         PartitionMaintenanceService service,
         PartitionMaintenanceQueue queue,
         IHostEnvironment environment,
         EnsurePartitionsRequest request,
         CancellationToken ct)
     {
-        var expected = configuration["Etl:PartitionApiKey"];
         var provided = http.Request.Headers["X-Partition-Key"].ToString();
-        if (string.IsNullOrEmpty(expected)
+        if (apiKey.Value is not { } expected
             || string.IsNullOrEmpty(provided)
             || !CryptographicOperations.FixedTimeEquals(
                 Encoding.UTF8.GetBytes(expected), Encoding.UTF8.GetBytes(provided)))
@@ -70,3 +71,8 @@ public static class PartitionRequestEndpoints
 }
 
 public sealed record EnsurePartitionsRequest(string[]? Tables, DateOnly FromMonth, DateOnly ToMonth);
+
+internal sealed class PartitionRequestKey(string? value)
+{
+    internal string? Value { get; } = value;
+}

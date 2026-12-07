@@ -32,6 +32,7 @@ public static class PortalRateLimiter
     public static IServiceCollection AddPortalRateLimiter(this IServiceCollection services, IConfiguration? configuration = null)
     {
         var authPermit = configuration?.GetValue<int?>(AuthPermitLimitKey) ?? 10;
+        var writePermit = configuration?.GetValue("RateLimiting:PortalWritePermitLimit", 30) ?? 30;
         services.AddRateLimiter(o =>
         {
             // 超限回 429(默认 503;429 才是语义正确的"稍后再试")
@@ -56,7 +57,7 @@ public static class PortalRateLimiter
                 RemoteIpKeys.PartitionKey(ctx.Connection.RemoteIpAddress),
                 _ => new FixedWindowRateLimiterOptions
                 {
-                    PermitLimit = 30,
+                    PermitLimit = writePermit,
                     Window = TimeSpan.FromMinutes(1),
                 }));
         });

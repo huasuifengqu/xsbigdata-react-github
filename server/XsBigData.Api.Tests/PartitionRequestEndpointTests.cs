@@ -11,15 +11,32 @@ using XsBigData.Api.Infrastructure.Partitioning;
 
 namespace XsBigData.Api.Tests;
 
-public sealed class PartitionRequestEndpointTests
+[Collection(ServerFixture.CollectionName)]
+public sealed class PartitionRequestEndpointTests(ServerFixture fixture)
 {
+    [Fact]
+    public async Task 未配置密钥的请求返回401并占用限流额度()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = fixture.Factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Etl:PartitionApiKey", "");
+            builder.UseSetting("RateLimiting:PartitionEnsurePermitLimit", "1");
+        });
+        using var client = factory.CreateClient();
+        const string path = "/api/internal/partitions/ensure";
+        var body = new { tables = new[] { "alert_events" }, fromMonth = "2137-08-01", toMonth = "2137-08-01" };
+        using var first = await client.PostAsJsonAsync(path, body, ct);
+        using var second = await client.PostAsJsonAsync(path, body, ct);
+        Assert.Equal(HttpStatusCode.Unauthorized, first.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, second.StatusCode);
+        Assert.NotNull(second.Headers.RetryAfter);
+    }
+
     [Fact]
     public async Task 生产补建请求先落队列且维护任务可重复执行()
     {
-        if (!await PostgresTestDatabase.EnsureAvailableAsync())
-            return;
-
-        await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        await using var factory = fixture.Factory.WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Development");
             builder.UseSetting("Partitioning:Enabled", "false");
@@ -64,8 +81,8 @@ public sealed class PartitionRequestEndpointTests
 
     private static async Task InterruptDetachAsync(XsBigDataDbContext db)
     {
-        await using var reader = new NpgsqlConnection(PostgresTestDatabase.EffectiveConnectionString());
-        await using var maintenance = new NpgsqlConnection(PostgresTestDatabase.EffectiveConnectionString());
+        await using var reader = new NpgsqlConnection(db.Database.GetConnectionString());
+        await using var maintenance = new NpgsqlConnection(db.Database.GetConnectionString());
         await reader.OpenAsync();
         await maintenance.OpenAsync();
         await using var readerTransaction = await reader.BeginTransactionAsync();
@@ -93,13 +110,8 @@ public sealed class PartitionRequestEndpointTests
     [Fact]
     public async Task MachineKey_EnsuresOnePartition_AndReattachesArchivedRows()
     {
-        if (!await PostgresTestDatabase.EnsureAvailableAsync())
-        {
-            return;
-        }
-
         var key = Guid.NewGuid().ToString("N");
-        await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        await using var factory = fixture.Factory.WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Development");
             builder.UseSetting("Etl:PartitionApiKey", key);
@@ -113,7 +125,7 @@ public sealed class PartitionRequestEndpointTests
         Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
 
         client.DefaultRequestHeaders.Add("X-Partition-Key", key);
-        await using var conn = new NpgsqlConnection(PostgresTestDatabase.EffectiveConnectionString());
+        await using var conn = new NpgsqlConnection(fixture.ConnectionString);
         await conn.OpenAsync();
         const string drop = "DROP TABLE IF EXISTS public.alert_events_2137_08";
         try

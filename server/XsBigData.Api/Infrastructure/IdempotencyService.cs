@@ -1,6 +1,7 @@
 using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
 using XsBigData.Api.Infrastructure.Data;
 
 namespace XsBigData.Api.Infrastructure;
@@ -34,6 +35,31 @@ public class IdempotencyService(XsBigDataDbContext db)
 
     internal Task<IDbContextTransaction> BeginAtomicAsync(CancellationToken ct) =>
         db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+
+    internal async Task<AtomicClaimResult> TryClaimAtomicAsync(
+        int userId, string route, string key, string? bodyFingerprint, CancellationToken ct)
+    {
+        var originalLockTimeout = await db.Database
+            .SqlQueryRaw<string>("SELECT current_setting('lock_timeout') AS \"Value\"")
+            .SingleAsync(ct);
+        await db.Database.ExecuteSqlRawAsync("SET LOCAL lock_timeout = '3s'", ct);
+
+        bool claimed;
+        try
+        {
+            claimed = await TryClaimAsync(userId, route, key, bodyFingerprint, ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested
+            && ex.GetBaseException() is PostgresException { SqlState: PostgresErrorCodes.LockNotAvailable })
+        {
+            db.ChangeTracker.Clear();
+            return AtomicClaimResult.LockWaitExpired;
+        }
+
+        // 恢复部署原有锁等待档。超时分支由调用方回滚整个事务，随事务还原 SET LOCAL。
+        await db.Database.ExecuteSqlAsync($"SELECT set_config('lock_timeout', {originalLockTimeout}, true)", ct);
+        return claimed ? AtomicClaimResult.Acquired : AtomicClaimResult.Occupied;
+    }
 
     /// <summary>
     /// 尝试以(用户, 路由, 键)占位。返回 true = 占位成功,调用方执行端点并在完成后
@@ -115,4 +141,11 @@ public class IdempotencyService(XsBigDataDbContext db)
     /// 为不存在的场景加分支等于把测试夹具的依赖装进出站产物</summary>
     private static bool IsDuplicate(DbUpdateException ex) =>
         ex.InnerException is Npgsql.PostgresException { SqlState: "23505" };
+}
+
+internal enum AtomicClaimResult
+{
+    Acquired,
+    Occupied,
+    LockWaitExpired,
 }

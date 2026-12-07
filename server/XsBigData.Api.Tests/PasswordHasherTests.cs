@@ -13,16 +13,16 @@ public sealed class PasswordHasherTests : IAsyncLifetime
 {
     private const string Password = "XsBig#Argon2id-2026!";
 
-    public Task InitializeAsync()
+    public ValueTask InitializeAsync()
     {
         PasswordHasher.Configure(memoryKiB: 8192, timeCost: 1);
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
-    public Task DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         PasswordHasher.Configure(memoryKiB: 65_536, timeCost: 3);
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     /// <summary>从 PHC 串解析串内 m/t/p(断言辅助)。</summary>

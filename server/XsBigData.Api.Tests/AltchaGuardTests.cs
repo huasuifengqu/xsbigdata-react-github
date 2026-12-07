@@ -1,7 +1,9 @@
 using System.Text.Json;
 using Altcha;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using XsBigData.Api.Infrastructure;
-using XsBigData.Api.Infrastructure.Security;
+using XsBigData.Api.Infrastructure.Data;
 using Xunit;
 using OfficialPow = Altcha.AltchaPow;
 using Pow = XsBigData.Api.Infrastructure.Security.AltchaPow;
@@ -11,18 +13,21 @@ namespace XsBigData.Api.Tests;
 /// <summary>
 /// ALTCHA 人机验证语义(2026-11-02 切换到 nkyoa 纯 .NET deterministic 实现):签发形状、
 /// 合法 payload 通过、挑战签名一次性(重放拒)、过期拒、跨 secret 拒、伪造解拒、畸形输入拒、
-/// 验证失败不入表、饱和先清扫再拒。合法 payload 由官方库本地解 PoW 组装(等价于 widget 求解),
+/// 验证失败不入表、过期消费标记清理。合法 payload 由官方库本地解 PoW 组装(等价于 widget 求解),
 /// 单次求解约 1s 可接受。
 /// </summary>
-public class AltchaGuardTests : IDisposable
+[Collection(ServerFixture.CollectionName)]
+public class AltchaGuardTests(ServerFixture fixture)
 {
     private const string Secret = "unit-test-hmac-secret";
     private static readonly JsonSerializerOptions WireOptions = new(JsonSerializerDefaults.Web);
 
-    /// <summary>已消费表为进程级静态,用例间互不污染。</summary>
-    public AltchaGuardTests() => AltchaGuard.ConsumedChallenges.Clear();
-
-    public void Dispose() => AltchaGuard.ConsumedChallenges.Clear();
+    private async Task<bool> VerifyAsync(AltchaGuard guard, string? payload)
+    {
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
+        return await guard.VerifyAsync(payload, db, TestContext.Current.CancellationToken);
+    }
 
     /// <summary>把本实现的挑战转成官方线类型(验证 canonicalJSON 兼容),再本地解 PoW。</summary>
     private static Challenge ToOfficial(Pow.Challenge challenge) =>
@@ -69,83 +74,71 @@ public class AltchaGuardTests : IDisposable
     }
 
     [Fact]
-    public void 合法payload验证通过且挑战签名一次性消费()
+    public async Task 两个验证实例并发提交同一挑战时只有一个成功()
     {
         var guard = new AltchaGuard(Secret);
         var payload = SolvePayload(guard.Issue());
 
-        Assert.True(guard.Verify(payload));
-        // 重放:同一 payload 二次提交即拒(首次验证已消费挑战签名)——每次登录/注册尝试
-        // 都必须重新付一次 PoW 成本,这是防爆破价值的来源
-        Assert.False(guard.Verify(payload));
+        var results = await Task.WhenAll(VerifyAsync(guard, payload),
+            VerifyAsync(new AltchaGuard(Secret), payload));
+        Assert.Single(results, result => result);
+        Assert.False(await VerifyAsync(new AltchaGuard(Secret), payload));
     }
 
     [Fact]
-    public void 过期挑战验证被拒()
+    public async Task 过期挑战验证被拒()
     {
         // 同一主密钥派生的密钥对,签名有效但过期:确保拒因是过期而非验签
         var challenge = new Pow(Secret).CreateChallenge(1, 0, 255, DateTimeOffset.UtcNow.AddMinutes(-1));
 
-        Assert.False(new AltchaGuard(Secret).Verify(SolvePayload(challenge)));
+        Assert.False(await VerifyAsync(new AltchaGuard(Secret), SolvePayload(challenge)));
     }
 
     [Fact]
-    public void 跨secret签发的payload被拒()
+    public async Task 跨secret签发的payload被拒()
     {
         var payload = SolvePayload(new AltchaGuard("another-secret").Issue());
 
-        Assert.False(new AltchaGuard(Secret).Verify(payload));
+        Assert.False(await VerifyAsync(new AltchaGuard(Secret), payload));
     }
 
     [Fact]
-    public void 伪造解被拒()
+    public async Task 伪造解被拒()
     {
         var guard = new AltchaGuard(Secret);
 
-        Assert.False(guard.Verify(ForgedPayload(guard.Issue())));
+        Assert.False(await VerifyAsync(guard, ForgedPayload(guard.Issue())));
     }
 
     [Fact]
-    public void 畸形输入一律拒绝且不入表()
+    public async Task 畸形输入一律拒绝()
     {
         var guard = new AltchaGuard(Secret);
 
-        Assert.False(guard.Verify(null));
-        Assert.False(guard.Verify(string.Empty));
-        Assert.False(guard.Verify("not-base64!!!"));
-        Assert.False(guard.Verify(Convert.ToBase64String("[]"u8))); // 合法 base64,非法形状
-        Assert.False(guard.Verify(Convert.ToBase64String("{}"u8))); // 缺 challenge/solution
-        // 失败不消费:表条目仅在验签通过后产生,无效请求灌不进表
-        Assert.Empty(AltchaGuard.ConsumedChallenges);
+        Assert.False(await VerifyAsync(guard, null));
+        Assert.False(await VerifyAsync(guard, string.Empty));
+        Assert.False(await VerifyAsync(guard, "not-base64!!!"));
+        Assert.False(await VerifyAsync(guard, Convert.ToBase64String("[]"u8)));
+        Assert.False(await VerifyAsync(guard, Convert.ToBase64String("{}"u8)));
     }
 
     [Fact]
-    public void 饱和先清扫过期条目_清扫后新验证仍通过()
+    public async Task 新验证清理过期标记但保留有效标记()
     {
-        for (var i = 0; i < AltchaGuard.MaxEntries; i++)
-        {
-            AltchaGuard.ConsumedChallenges[$"stale-{i}"] = DateTimeOffset.UtcNow.AddMinutes(-1);
-        }
-
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
+        var ct = TestContext.Current.CancellationToken;
         var guard = new AltchaGuard(Secret);
         var payload = SolvePayload(guard.Issue());
-
-        // 饱和触发惰性清扫(B1 同款),过期条目清空后合法验证照常通过
-        Assert.True(guard.Verify(payload));
-    }
-
-    [Fact]
-    public void 清扫后仍饱和则拒绝()
-    {
-        for (var i = 0; i < AltchaGuard.MaxEntries; i++)
-        {
-            AltchaGuard.ConsumedChallenges[$"live-{i}"] = DateTimeOffset.UtcNow.AddMinutes(5);
-        }
-
-        var guard = new AltchaGuard(Secret);
-        var payload = SolvePayload(guard.Issue());
-
-        // 全是未过期条目,无从清扫——拒绝即匿名面内存防线(正常水位远不可达)
-        Assert.False(guard.Verify(payload));
+        var expired = Guid.NewGuid().ToString("N");
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO auth_altcha_consumptions (challenge_signature, expires_at)
+            VALUES ({expired}, CURRENT_TIMESTAMP - INTERVAL '1 minute')
+            """, ct);
+        Assert.True(await VerifyAsync(guard, payload));
+        Assert.False(await db.Database.SqlQuery<bool>($"""
+            SELECT EXISTS (SELECT 1 FROM auth_altcha_consumptions WHERE challenge_signature = {expired}) AS "Value"
+            """).SingleAsync(ct));
+        Assert.False(await VerifyAsync(new AltchaGuard(Secret), payload));
     }
 }

@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using XsBigData.Api.Bootstrap;
 using XsBigData.Api.Infrastructure;
 using Xunit;
@@ -135,5 +137,51 @@ public class BootstrapConfigGuardTests
 
         // Act + Assert
         Assert.Equal(key, ServiceRegistration.ResolveAltchaHmacKey(key));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void 分区密钥缺省关闭机器入口(string? key) =>
+        Assert.Null(ServiceRegistration.ResolvePartitionApiKey(key));
+
+    [Fact]
+    public void 分区密钥最少32字符()
+    {
+        var key = new string('x', 32);
+        Assert.Throws<InvalidOperationException>(() => ServiceRegistration.ResolvePartitionApiKey(key[..31]));
+        Assert.Equal(key, ServiceRegistration.ResolvePartitionApiKey(key));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void 证书相对路径按内容根解析并要求私钥(bool absolutePath)
+    {
+        var root = Directory.CreateTempSubdirectory("xs-dp-");
+        try
+        {
+            using var rsa = RSA.Create(2048);
+            var request = new CertificateRequest("CN=xs-test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            using var full = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+            using var publicOnly = X509CertificateLoader.LoadCertificate(full.Export(X509ContentType.Cert));
+            var certificatePath = Path.Combine(root.FullName, "cert.pfx");
+            var publicPath = Path.Combine(root.FullName, "public.pfx");
+            File.WriteAllBytes(certificatePath, full.Export(X509ContentType.Pfx));
+            File.WriteAllBytes(publicPath, publicOnly.Export(X509ContentType.Pfx));
+            var configured = absolutePath ? certificatePath : "cert.pfx";
+
+            using var loaded = ServiceRegistration.LoadDataProtectionCertificate(configured, root.FullName, null);
+            Assert.True(loaded.HasPrivateKey);
+            Assert.Equal(full.Thumbprint, loaded.Thumbprint);
+            var error = Assert.Throws<InvalidOperationException>(() =>
+                ServiceRegistration.LoadDataProtectionCertificate("public.pfx", root.FullName, null));
+            Assert.Contains(publicPath, error.Message);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
     }
 }

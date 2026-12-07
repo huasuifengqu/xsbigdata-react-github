@@ -1,5 +1,8 @@
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
+using System.Security.Claims;
 using XsBigData.Api.Features.EtlGovernance;
+using XsBigData.Api.Features.Portal;
 
 namespace XsBigData.Api.Infrastructure;
 
@@ -59,7 +62,13 @@ public static class CsrfMiddleware
             if (isUnsafe && path.StartsWithSegments("/api") && !isExempt)
             {
                 // 门户 login/register 的豁免前提与管理端相同:跨站表单发不出 application/json,
-                // 且端点内显式校验 content-type(PortalAuthEndpoints,审查 L-3 同款钉死);验证码为一次性内存凭据,跨站也无法预取
+                // 且端点内显式校验 content-type(PortalAuthEndpoints,审查 L-3 同款钉死);验证码在共享数据库一次性消费
+                // 门户登出允许匿名，授权阶段不会选门户方案。防伪仍与门户 /auth/state 的签发主体一致。
+                if (path.StartsWithSegments("/api/portal/auth/logout"))
+                {
+                    var portal = await ctx.AuthenticateAsync(PortalAuth.SchemeName);
+                    ctx.User = portal.Principal ?? new ClaimsPrincipal(new ClaimsIdentity());
+                }
                 var antiforgery = ctx.RequestServices.GetRequiredService<IAntiforgery>();
                 if (!await antiforgery.IsRequestValidAsync(ctx))
                 {

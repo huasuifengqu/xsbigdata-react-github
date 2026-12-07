@@ -267,7 +267,7 @@ public static class ValveControlEndpoints
             return Results.Json(ApiResponse<object>.Fail("裁定依据必填且不超过 200 字"), statusCode: 400);
         }
 
-        var log = await db.ControlLogs.FirstOrDefaultAsync(l => l.Id == commandId, ct);
+        var log = await db.ControlLogs.AsNoTracking().FirstOrDefaultAsync(l => l.Id == commandId, ct);
         if (log is null)
         {
             return Results.Json(ApiResponse<object>.Fail("命令不存在"), statusCode: 404);
@@ -297,22 +297,43 @@ public static class ValveControlEndpoints
             return Results.Json(ApiResponse<object>.Fail("命令已作废,无需裁定"), statusCode: StatusCodes.Status409Conflict);
         }
 
-        log.ExecuteResult = req.Outcome == "success" ? "1" : "7";
-        log.ExecutedAt = BeijingClock.Now;
-        log.DispatchHoldReason = null;
-        log.ReconciledBy = http.User.CurrentUserId;
-        log.ReconciledAt = BeijingClock.Now;
-        log.ReconcileBasis = basis;
-        await db.SaveChangesAsync(ct);
+        if (log.DispatchState != ValveCommandStates.Unverified)
+        {
+            return Results.Json(ApiResponse<object>.Fail("仅待核对命令可裁定"), statusCode: StatusCodes.Status409Conflict);
+        }
+
+        var result = req.Outcome == "success" ? "1" : "7";
+        var now = BeijingClock.Now;
+        var operatorId = http.User.CurrentUserId;
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var updated = await db.ControlLogs
+            .Where(l => l.Id == commandId && l.ExecutedAt == null && l.SupersededAt == null
+                && l.DispatchState == ValveCommandStates.Unverified)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(l => l.ExecuteResult, result)
+                .SetProperty(l => l.ExecutedAt, now)
+                .SetProperty(l => l.DispatchHoldReason, (string?)null)
+                .SetProperty(l => l.ReconciledBy, operatorId)
+                .SetProperty(l => l.ReconciledAt, now)
+                .SetProperty(l => l.ReconcileBasis, basis), ct);
+        if (updated == 0)
+        {
+            await transaction.RollbackAsync(ct);
+            return Results.Json(ApiResponse<object>.Fail("命令已完结、已作废或不再待核对,无需裁定"),
+                statusCode: StatusCodes.Status409Conflict);
+        }
+
         await audit.LogAsync(
-            http.User.CurrentUserId,
+            operatorId,
             http.User.CurrentUserName,
             "阀门控制",
             $"裁定命令 {log.Id}（控制器 {deviceName}）为 {(req.Outcome == "success" ? "成功完结" : "失败完结")}，依据：{basis}",
             ct);
 
+        var state = await db.ControlLogs.Where(l => l.Id == commandId).Select(l => l.DispatchState).SingleAsync(ct);
+        await transaction.CommitAsync(ct);
         return Results.Ok(ApiResponse<ValveCommandResult>.Ok(new ValveCommandResult(
-            log.Id, log.DispatchState, ValveCommandStates.Label(log.DispatchState))));
+            commandId, state, ValveCommandStates.Label(state))));
     }
 
     /// <summary>超窗活动命令转待核对:只补原因,不改结论,不解除设备占用。</summary>

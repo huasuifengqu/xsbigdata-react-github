@@ -9,7 +9,6 @@ using Microsoft.Extensions.DependencyInjection;
 using XsBigData.Api.Domain.Portal;
 using XsBigData.Api.Infrastructure.Data;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace XsBigData.Api.Tests;
 

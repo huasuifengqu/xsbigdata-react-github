@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using XsBigData.Api.Infrastructure;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace XsBigData.Api.Tests;
 

@@ -5,10 +5,12 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
+using System.Security.Cryptography.X509Certificates;
 using System.Threading.RateLimiting;
 using XsBigData.Api.Features.Alerts;
 using XsBigData.Api.Features.Auth;
 using XsBigData.Api.Features.DeviceInfo;
+using XsBigData.Api.Features.EtlGovernance;
 using XsBigData.Api.Features.Portal;
 using XsBigData.Api.Features.Settings;
 using XsBigData.Api.Infrastructure;
@@ -156,8 +158,8 @@ public static class ServiceRegistration
         var certPath = builder.Configuration["XsBigData:DataProtection:CertificatePath"];
         if (!string.IsNullOrWhiteSpace(certPath))
         {
-            var cert = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadPkcs12FromFile(
-                certPath, builder.Configuration["XsBigData:DataProtection:CertificatePassword"]);
+            var cert = LoadDataProtectionCertificate(certPath, builder.Environment.ContentRootPath,
+                builder.Configuration["XsBigData:DataProtection:CertificatePassword"]);
             dataProtectionBuilder.ProtectKeysWithCertificate(cert);
         }
         else if (OperatingSystem.IsWindows())
@@ -285,12 +287,25 @@ public static class ServiceRegistration
         // 独立请求速率档,锁定中的请求每次仍打锁定表查询,海量 IP 即构成低成本 DB 负载放大。
         // permit 可经 RateLimiting:AuthLoginPermitLimit 覆盖(默认 30,prod 不变):NAT 大出口误伤
         // 与集成测试对 TestServer 同 IP 高密度打点均走配置调档,口径同 PortalRateLimiter
+        builder.Services.AddSingleton(new PartitionRequestKey(
+            ResolvePartitionApiKey(builder.Configuration["Etl:PartitionApiKey"])));
+        var partitionPermitLimit = builder.Configuration.GetValue("RateLimiting:PartitionEnsurePermitLimit", 60);
+        if (partitionPermitLimit <= 0)
+            throw new InvalidOperationException("RateLimiting:PartitionEnsurePermitLimit 必须为正整数。");
+
         builder.Services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             // 限流 429 补统一文案与 Retry-After(RateLimitRejection):AddRateLimiter 多次调用
             // 合并同一 RateLimiterOptions,此处设置对全站策略生效;下方门户/管理端档再设同款
             o.OnRejected = RateLimitRejection.OnRejectedAsync;
+            o.AddPolicy(PartitionRequestEndpoints.RateLimitPolicyName, ctx => RateLimitPartition.GetFixedWindowLimiter(
+                RemoteIpKeys.PartitionKey(ctx.Connection.RemoteIpAddress),
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = partitionPermitLimit,
+                    Window = TimeSpan.FromMinutes(1),
+                }));
             o.AddPolicy(AuthEndpoints.SetupRateLimitPolicyName, ctx => RateLimitPartition.GetFixedWindowLimiter(
                 RemoteIpKeys.PartitionKey(ctx.Connection.RemoteIpAddress),
                 _ => new FixedWindowRateLimiterOptions
@@ -481,6 +496,27 @@ public static class ServiceRegistration
         }
 
         return configured;
+    }
+
+    internal static string? ResolvePartitionApiKey(string? configured)
+    {
+        if (string.IsNullOrWhiteSpace(configured))
+            return null;
+        if (configured.Length < 32)
+            throw new InvalidOperationException("Etl:PartitionApiKey 必须至少 32 个字符。");
+        return configured;
+    }
+
+    internal static X509Certificate2 LoadDataProtectionCertificate(string path, string contentRoot, string? password)
+    {
+        var resolvedPath = Path.GetFullPath(path, contentRoot);
+        var certificate = X509CertificateLoader.LoadPkcs12FromFile(resolvedPath, password);
+        if (certificate.HasPrivateKey)
+            return certificate;
+
+        certificate.Dispose();
+        throw new InvalidOperationException(
+            $"XsBigData:DataProtection:CertificatePath 配置的证书缺少私钥: {resolvedPath}");
     }
 
     /// <summary>

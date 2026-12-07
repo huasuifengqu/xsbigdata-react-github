@@ -1039,6 +1039,45 @@ public class PortalWriteFlowEndpointTests(ServerFixture fixture)
     }
 
     [Fact]
+    public async Task 供需发布_同键占位等待超时返回409_首请求回滚可立即重试()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var marker = ScreenSeedHelpers.NewMarker();
+        var title = $"claim-wait-{marker}";
+        var key = Guid.NewGuid().ToString("N");
+        const string route = "POST /api/portal/my/supply-demands";
+        var portal = await PortalAsync();
+        var owner = await PortalUserIdAsync(portal);
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
+        var svc = scope.ServiceProvider.GetRequiredService<IdempotencyService>();
+        try
+        {
+            await using (var first = await svc.BeginAtomicAsync(ct))
+            {
+                Assert.True(await svc.TryClaimAsync(owner, route, key, "test-first", ct));
+                using var concurrent = SupplyRequest(portal, title, key);
+                using var response = await portal.SendAsync(concurrent)
+                    .WaitAsync(TimeSpan.FromSeconds(12), ct);
+                Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+                Assert.Equal("in-flight", Assert.Single(response.Headers.GetValues("X-Idempotent-Replay")));
+                await first.RollbackAsync(ct);
+            }
+
+            using var retry = SupplyRequest(portal, title, key);
+            using var completed = await portal.SendAsync(retry);
+            Assert.True((await completed.ReadEnvelopeAsync()).Success);
+            Assert.Equal(1, await db.PortalSupplyDemands.CountAsync(r => r.UserId == owner && r.Title == title, ct));
+        }
+        finally
+        {
+            await db.PortalSupplyDemands.Where(r => r.UserId == owner && r.Title == title)
+                .ExecuteDeleteAsync(CancellationToken.None);
+            await svc.ReleaseClaimAsync(owner, route, key, CancellationToken.None);
+        }
+    }
+
+    [Fact]
     public async Task 供需发布_快照写入故障会回滚记录和占位()
     {
         const string key = "xs-test-p0-supply-snapshot-failure";

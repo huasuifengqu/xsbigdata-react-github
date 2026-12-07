@@ -1,5 +1,6 @@
-using System.Collections.Concurrent;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using XsBigData.Api.Infrastructure.Data;
 using XsBigData.Api.Infrastructure.Security;
 
 namespace XsBigData.Api.Infrastructure;
@@ -27,23 +28,15 @@ public sealed class AltchaGuard
     /// <summary>目标 counter 随机区间上界(含)</summary>
     private const int CounterMax = 12000;
 
-    /// <summary>已消费挑战表(挑战签名 → 可清理时刻);静态保证跨请求共享,条目只经 TryAdd 原子入表。</summary>
-    /// <remarks>internal:一次性消费/饱和清扫语义由测试直读断言(InternalsVisibleTo 已授予测试工程)。</remarks>
-    internal static readonly ConcurrentDictionary<string, DateTimeOffset> ConsumedChallenges = new();
-
-    /// <summary>防重放表容量硬上限:条目仅在"验签通过"后产生(= 成功验证次数),正常水位极低;
-    /// 上限只为匿名面内存防线,对齐原题底表口径。</summary>
-    internal const int MaxEntries = 4096;
-
-    /// <summary>表条目保留时长:挑战过期(TTL)再加余量——过期挑战本身已被验签拒掉,
-    /// 条目多活几分钟只是让重放拒绝更早发生,无正确性影响。</summary>
-    private static readonly TimeSpan RetainAfterTtl = TimeSpan.FromMinutes(15);
+    /// <summary>从消费时刻起保留 15 分钟，覆盖剩余挑战有效期和少量跨宿主时钟偏差。</summary>
+    private static readonly TimeSpan ConsumptionRetention = TimeSpan.FromMinutes(15);
 
     /// <summary>挑战线序列化口径(camelCase,与官方 AltchaJson 输出一致);Batch 6 起不再依赖官方包,
     /// 由本类自带 options,前端官方 widget 的线格式保持不变。</summary>
     public static readonly JsonSerializerOptions WireSerializerOptions = new(JsonSerializerDefaults.Web);
 
     private readonly AltchaPow pow;
+    private long nextSweepUtcTicks;
 
     public AltchaGuard(string hmacSecret) => pow = new AltchaPow(hmacSecret);
 
@@ -70,42 +63,34 @@ public sealed class AltchaGuard
     /// 使每次登录/注册尝试都要重新付一次 PoW 成本(防爆破的价值所在)。
     /// 任何畸形输入一律 false,不向匿名调用方区分失败原因。
     /// </summary>
-    public bool Verify(string? payloadBase64)
+    public async Task<bool> VerifyAsync(string? payloadBase64, XsBigDataDbContext db, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(payloadBase64))
         {
             return false;
         }
 
-        var verdict = pow.Verify(payloadBase64, DateTimeOffset.UtcNow);
+        var now = DateTimeOffset.UtcNow;
+        var verdict = pow.Verify(payloadBase64, now);
         if (!verdict.Verified || verdict.ChallengeSignature is null)
         {
             return false;
         }
 
-        // 一次性消费:挑战签名覆盖参数(签发方生成),不可伪造;TryAdd 失败 = 已消费 = 重放
-        if (ConsumedChallenges.Count >= MaxEntries)
+        var nextSweep = Interlocked.Read(ref nextSweepUtcTicks);
+        if (now.UtcTicks >= nextSweep
+            && Interlocked.CompareExchange(ref nextSweepUtcTicks, now.AddMinutes(1).UtcTicks, nextSweep) == nextSweep)
         {
-            SweepExpired();
-            if (ConsumedChallenges.Count >= MaxEntries)
-            {
-                return false; // 表灌满(远超正常水位)时拒绝,匿名面内存防线
-            }
+            await db.Database.ExecuteSqlRawAsync("""
+                DELETE FROM auth_altcha_consumptions WHERE expires_at <= CURRENT_TIMESTAMP
+                """, ct);
         }
 
-        return ConsumedChallenges.TryAdd(verdict.ChallengeSignature, DateTimeOffset.UtcNow + RetainAfterTtl);
-    }
-
-    /// <summary>清扫过期条目(枚举快照上逐条条件移除)。验证热路径惰性触发,不再需要后台 sweeper。</summary>
-    internal static void SweepExpired()
-    {
-        var now = DateTimeOffset.UtcNow;
-        foreach (var (signature, expiresAt) in ConsumedChallenges)
-        {
-            if (expiresAt <= now)
-            {
-                ConsumedChallenges.TryRemove(new KeyValuePair<string, DateTimeOffset>(signature, expiresAt));
-            }
-        }
+        var inserted = await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO auth_altcha_consumptions (challenge_signature, expires_at)
+            VALUES ({verdict.ChallengeSignature}, CURRENT_TIMESTAMP + {ConsumptionRetention})
+            ON CONFLICT (challenge_signature) DO NOTHING
+            """, ct);
+        return inserted == 1;
     }
 }

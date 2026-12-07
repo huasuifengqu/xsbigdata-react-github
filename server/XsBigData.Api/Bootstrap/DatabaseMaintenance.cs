@@ -62,6 +62,7 @@ internal static class DatabaseMaintenance
 
         var ready = await db.Database.SqlQuery<bool>($"""
             SELECT to_regclass('public.auth_login_throttle') IS NOT NULL
+                AND to_regclass('public.auth_altcha_consumptions') IS NOT NULL
                 AND to_regclass('public.partition_maintenance_requests') IS NOT NULL AS "Value"
             """).SingleAsync(ct);
         if (!ready || !await db.Users.AnyAsync(u => u.Username == "admin" && u.PasswordHash != null, ct))

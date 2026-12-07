@@ -188,7 +188,7 @@ public static class ScreenSeedHelpers
     /// 品种普查底料(种植种类占比专用):粮油(数字码 1)下水稻 100+50、玉米 30、无品种 9,
     /// 另插一条蔬菜(数字码 2)的水稻 500。产业字典种子默认 ["",粮油,蔬菜,…],中文参数反查即命中码。
     /// </summary>
-    public static async Task SeedVarietySurveyAsync(this ServerFixture fixture, string marker)
+    public static async Task SeedVarietySurveyAsync(this ServerFixture fixture, string marker, bool includeUncategorized = false)
     {
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
@@ -201,8 +201,9 @@ public static class ScreenSeedHelpers
             new CensusVarietySurvey { PlantItemId = rice.Id, Industry = "1", Area = 100, State = true, CreateTime = now },
             new CensusVarietySurvey { PlantItemId = rice.Id, Industry = "1", Area = 50, State = true, CreateTime = now },
             new CensusVarietySurvey { PlantItemId = corn.Id, Industry = "1", Area = 30, State = true, CreateTime = now },
-            new CensusVarietySurvey { Industry = "1", Area = 9, State = true, CreateTime = now },
             new CensusVarietySurvey { PlantItemId = rice.Id, Industry = "2", Area = 500, State = true, CreateTime = now });
+        if (includeUncategorized)
+            db.CensusVarietySurveys.Add(new CensusVarietySurvey { Industry = "1", Area = 9, State = true, CreateTime = now });
         await db.SaveChangesAsync();
     }
 

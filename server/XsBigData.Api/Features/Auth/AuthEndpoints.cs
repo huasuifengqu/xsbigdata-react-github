@@ -181,7 +181,7 @@ public static class AuthEndpoints
         // 计失败只会让被定向攻击的受害者更快触锁
         var altchaRequired = verdict.RemainingAttempts != int.MaxValue
             && verdict.RemainingAttempts <= loginGuard.MaxFailedAttempts - CaptchaFreeAttempts;
-        if (altchaRequired && !altcha.Verify(req.Altcha))
+        if (altchaRequired && !await altcha.VerifyAsync(req.Altcha, db, ct))
         {
             // 文案分档:未附 payload = 还没做人机验证;附了但未过 = 提示重试(AltchaGuard.DescribeFailure)
             return Results.Ok(ApiResponse<LoginResult>.Fail(AltchaGuard.DescribeFailure(req.Altcha)));

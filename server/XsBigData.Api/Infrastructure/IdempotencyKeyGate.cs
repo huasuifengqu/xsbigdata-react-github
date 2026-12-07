@@ -99,14 +99,28 @@ public static class IdempotencyKeyGate
         await using var transaction = atomic ? await svc.BeginAtomicAsync(ct) : null;
 
         // 占位冲突时，原子端点可再查一次快照。仍无可回放结果时返回 409。
-        if (!await svc.TryClaimAsync(userId, route, key, fingerprint, ct))
+        var claim = atomic
+            ? await svc.TryClaimAtomicAsync(userId, route, key, fingerprint, ct)
+            : await svc.TryClaimAsync(userId, route, key, fingerprint, ct)
+                ? AtomicClaimResult.Acquired
+                : AtomicClaimResult.Occupied;
+        if (claim != AtomicClaimResult.Acquired)
         {
+            if (claim == AtomicClaimResult.LockWaitExpired)
+            {
+                await transaction!.RollbackAsync(CancellationToken.None);
+                logger.LogDebug("幂等占位等待数据库锁超时:{Route}", route);
+            }
+
             // 唯一键冲突可能在并发事务提交后才返回，此时可直接回放其完成结果。
             if (atomic && await TryReplayAsync(ctx, svc, userId, route, key, fingerprint, ct))
                 return;
 
             ctx.Response.Headers["X-Idempotent-Replay"] = "in-flight";
-            await Results.Json(ApiResult.Fail("同一提交正在处理中,请稍候查看结果"),
+            var message = claim == AtomicClaimResult.LockWaitExpired
+                ? "提交暂时无法取得处理资格,请稍后重试"
+                : "同一提交正在处理中,请稍候查看结果";
+            await Results.Json(ApiResult.Fail(message),
                     statusCode: StatusCodes.Status409Conflict)
                 .ExecuteAsync(ctx);
             return;

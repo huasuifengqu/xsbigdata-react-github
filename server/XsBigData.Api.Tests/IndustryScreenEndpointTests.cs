@@ -18,7 +18,7 @@ public class IndustryScreenEndpointTests(ServerFixture fixture)
     public async Task 种植种类占比_按品种汇总面积降序且无品种归入未分类()
     {
         var marker = ScreenSeedHelpers.NewMarker();
-        await fixture.SeedVarietySurveyAsync(marker);
+        await fixture.SeedVarietySurveyAsync(marker, includeUncategorized: true);
         var admin = await fixture.AdminAsync();
 
         var body = await admin.GetEnvelopeAsync("/api/industry-screen/variety-occupation");

@@ -231,6 +231,35 @@ public class ValveControlEndpointTests(ServerFixture fixture)
     }
 
     [Fact]
+    public async Task 待核对命令并发裁定只落一个结论和一条审计()
+    {
+        var marker = ScreenSeedHelpers.NewMarker();
+        var ids = await fixture.SeedScreenGraphAsync(marker, $"蔬菜{marker}");
+        var commandId = await SeedPendingLogAsync(ids.ControlOnId, Infrastructure.BeijingClock.Now.AddMinutes(-30));
+        var firstAdmin = await fixture.AdminClientAsync();
+        var secondAdmin = await fixture.AdminClientAsync();
+        var path = $"/api/industry-screen/valve-command/{commandId}/adjudicate";
+
+        using var early = await firstAdmin.PostJsonAsync(path, new { outcome = "success", basis = "仍在等待派发" });
+        Assert.Equal(HttpStatusCode.Conflict, early.StatusCode);
+        await firstAdmin.GetEnvelopeAsync($"/api/industry-screen/valve/{ids.ControlOnId}");
+        var responses = await Task.WhenAll(
+            firstAdmin.PostJsonAsync(path, new { outcome = "success", basis = "并发裁定成功" }),
+            secondAdmin.PostJsonAsync(path, new { outcome = "failure", basis = "并发裁定失败" }));
+        using var first = responses[0];
+        using var second = responses[1];
+        Assert.Equal(new[] { HttpStatusCode.OK, HttpStatusCode.Conflict },
+            new[] { first.StatusCode, second.StatusCode }.Order());
+
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
+        var ct = TestContext.Current.CancellationToken;
+        var row = await db.ControlLogs.AsNoTracking().SingleAsync(l => l.Id == commandId, ct);
+        Assert.Equal(first.IsSuccessStatusCode ? "1" : "7", row.ExecuteResult);
+        Assert.Equal(1, await db.AuditLogs.CountAsync(a => a.Content.StartsWith($"裁定命令 {commandId}（"), ct));
+    }
+
+    [Fact]
     public async Task 裁定_缺少依据400()
     {
         var marker = ScreenSeedHelpers.NewMarker();

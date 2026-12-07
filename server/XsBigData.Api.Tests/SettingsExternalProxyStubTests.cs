@@ -2,7 +2,6 @@ using System.Net;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using Xunit.Abstractions;
 using XsBigData.Api.Infrastructure;
 
 namespace XsBigData.Api.Tests;
@@ -24,7 +23,7 @@ public class SettingsExternalProxyStubTests(ServerFixture fixture, ITestOutputHe
     private Func<HttpRequestMessage, HttpResponseMessage> respond = _ =>
         new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("pong") };
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
@@ -40,7 +39,7 @@ public class SettingsExternalProxyStubTests(ServerFixture fixture, ITestOutputHe
             "admin", ServerFixture.AdminPassword);
     }
 
-    public async Task DisposeAsync() => await factory.DisposeAsync();
+    public async ValueTask DisposeAsync() => await factory.DisposeAsync();
 
     [Fact]
     public async Task 连通性探测_上游可达_回传上游状态码()

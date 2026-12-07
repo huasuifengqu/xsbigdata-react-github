@@ -61,13 +61,13 @@ public sealed class IdempotencyGatePlacementTests : IAsyncLifetime
             });
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await _app.StartAsync();
         _client = _app.GetTestClient(); // 客户端要等宿主起来才拿得到(TestServer 未启动即取会抛)
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         _client.Dispose();
         await _app.DisposeAsync();

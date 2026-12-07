@@ -14,7 +14,6 @@ namespace XsBigData.Api.Tests;
 /// GrantExpert 审核授予闭环、上传配额与 magic number(A3/M-7)、登出轮换。
 /// </summary>
 [Collection(ServerFixture.CollectionName)]
-[TestCaseOrderer("XsBigData.Api.Tests.PortalWriteFirstOrderer", "XsBigData.Api.Tests")]
 public class PortalAuthFlowIntegrationTests(ServerFixture fixture)
 {
     // 门户口令样本与管理端共用同一常量(策略统一,样本统一;见 ServerFixture 注释)
@@ -135,7 +134,6 @@ public class PortalAuthFlowIntegrationTests(ServerFixture fixture)
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
     }
 
-    [PortalWriteTest]
     [Fact]
     public async Task 附件上传_magic_number与配额双重闸()
     {

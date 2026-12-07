@@ -34,6 +34,15 @@
     "RequireHttps": true,
     "UseHsts": true
   },
+  "Etl": {
+    // 启用迁移器分区补建时注入至少 32 字符的强随机值，与 Control__PartitionApiKey 一致。
+    // 建议用 Etl__PartitionApiKey 环境变量注入，留空关闭入口。
+    "PartitionApiKey": ""
+  },
+  "RateLimiting": {
+    // 每个实例、每个来源 IP 每分钟的分区补建请求额度。
+    "PartitionEnsurePermitLimit": 60
+  },
   "XsBigData": {
     // 创建生产管理员时向数据库准备任务注入强密码。API 只检查管理员已初始化。
     // 口令策略(密码方案批次 2,2026-10-07):≥15 位且大写/小写/数字/特殊字符四类各至少
@@ -44,7 +53,7 @@
     "BootstrapAdminPassword": "REPLACE_ME_StrongPassword_15chars+",
     "DataProtection": {
       // 维护任务和 API 共用受限目录，建议放在版本目录之外的持久卷。
-      // 跨宿主恢复还需设置 CertificatePath，并独立保管证书和密码。
+      // 跨宿主恢复还需设置 CertificatePath，并独立保管带私钥的证书和密码。相对路径基于内容根。
       "KeyDirectory": ""
     }
   }
