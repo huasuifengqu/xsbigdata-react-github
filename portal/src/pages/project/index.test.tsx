@@ -3,6 +3,13 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  clearXsrfCookie,
+  envelopeOk,
+  jsonResponse,
+  stubFetch,
+  type FetchMock,
+} from '../../test/http-stub'
+import {
   MY_ACCEPTANCE_ITEM,
   MY_APPLY_ACCEPTED,
   MY_APPLY_PENDING,
@@ -11,16 +18,12 @@ import {
   paged,
 } from '../../test/payloads'
 import { muteUnhandledRejection } from '../../test/processGuard'
-import {
-  clearXsrfCookie,
-  envelopeOk,
-  jsonResponse,
-  stubFetch,
-  type FetchMock,
-} from '../../test/http-stub'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { renderPage } from '../../test/ui'
-import { ApplyFormView, MyProjectView, ProjectDetailView, ProjectListView } from './index'
+import { ApplyFormView } from './ApplyFormView'
+import { MyProjectView } from './MyProjectView'
+import { ProjectDetailView } from './ProjectDetailView'
+import { ProjectListView } from './ProjectListView'
 
 /**
  * 项目申报页面族判据:

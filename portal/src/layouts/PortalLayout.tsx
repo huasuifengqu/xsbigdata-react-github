@@ -53,7 +53,7 @@ export function PortalLayout() {
     void portalApi.auth
       .state()
       .then((state) => {
-        if (state) usePortalAuth.setState({ unreadMessages: state.unreadMessages })
+        if (state) usePortalAuth.getState().setUnreadMessages(state.unreadMessages)
       })
       .catch(() => {})
   }, [location.pathname, user])

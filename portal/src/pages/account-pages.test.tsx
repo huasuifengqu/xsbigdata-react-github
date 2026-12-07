@@ -2,34 +2,34 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { usePortalAuth } from '../../stores/auth'
+import { usePortalAuth } from '../stores/auth'
 import {
   clearXsrfCookie,
   envelopeOk,
   jsonResponse,
   stubFetch,
   type FetchMock,
-} from '../../test/http-stub'
+} from '../test/http-stub'
 import {
   ENTERPRISE_PROFILE,
   MESSAGE_FROM_SELF,
   MESSAGE_FROM_STAFF,
   PROFILE,
   THREAD_ITEM,
-} from '../../test/payloads'
-import { muteUnhandledRejection } from '../../test/processGuard'
-import { renderWithRouter } from '../../test/renderWithRouter'
-import { renderPage } from '../../test/ui'
+} from '../test/payloads'
+import { muteUnhandledRejection } from '../test/processGuard'
+import { renderPage } from '../test/ui'
 
-import { ExpertMessagesView, MyMessagesView, NotFound, ProfileView } from './index'
+import { ExpertMessagesView } from './messages/ExpertMessagesView'
+import { MyMessagesView } from './messages/MyMessagesView'
+import { ProfileView } from './profile/ProfileView'
 
 /**
- * 我的消息 / 专家回复 / 我的信息 / 404 判据:
+ * 我的消息 / 专家回复 / 我的信息判据:
  * - 咨询留言:气泡按发送方分侧与称谓、发送载荷、未读角标清零、发送失败文案;
  * - 专家回复:线程队列(未读角标/免名兜底)、会话加载、答复载荷;
  * - 我的信息:档案字段与只读项、企业档公司字段分支、保存载荷(空串折叠)、
- *   改密码一致性前置拦截与提交载荷;
- * - 404:占位文案与返回首页出路。
+ *   改密码一致性前置拦截与提交载荷。
  * fetch 全程桩替,零真实网络。
  */
 
@@ -279,18 +279,5 @@ describe('我的信息(ProfileView)', () => {
       newPassword: 'New#67890',
     })
     expect(await screen.findByText('密码已修改,其他设备的登录已失效')).toBeTruthy()
-  })
-})
-
-describe('404(NotFound)', () => {
-  it('占位文案与返回首页出路', async () => {
-    await renderWithRouter(<NotFound />, {
-      path: '/nowhere',
-      extra: [{ path: '/', element: <div>门户首页探针</div> }],
-    })
-
-    expect(screen.getByText('页面不存在')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /返\s*回\s*首\s*页/ }))
-    expect(await screen.findByText('门户首页探针')).toBeTruthy()
   })
 })

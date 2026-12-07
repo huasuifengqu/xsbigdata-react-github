@@ -1,7 +1,7 @@
 import { MessageBridge } from '@shared/components/MessageBridge'
 import { App as AntdApp, ConfigProvider } from 'antd'
-import { type ReactNode } from 'react'
 import zhCN from 'antd/locale/zh_CN'
+import { type ReactNode } from 'react'
 
 /**
  * 门户主题:公网门户型站点,固定亮色(不做明暗切换,与管理端不同),

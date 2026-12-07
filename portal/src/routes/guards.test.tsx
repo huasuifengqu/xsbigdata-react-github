@@ -1,11 +1,19 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { usePortalAuth } from '../stores/auth'
-import { clearXsrfCookie, envelopeOk, stubFetch } from '../test/http-stub'
-import { paged } from '../test/payloads'
+import { clearXsrfCookie, envelopeOk, jsonResponse, stubFetch } from '../test/http-stub'
+import {
+  MESSAGE_FROM_STAFF,
+  MY_SUPPLY_DETAIL,
+  paged,
+  PROFILE,
+  PUBLICITY_DETAIL,
+  SUPPLY_ITEM,
+  THREAD_ITEM,
+} from '../test/payloads'
 import { routeTree } from './route-tree'
 
 /**
@@ -35,10 +43,10 @@ const AUTHED_STATE = { authenticated: true, user: SESSION_USER, unreadMessages: 
 const ANON_STATE = { authenticated: false, user: null, unreadMessages: 0 }
 
 /** 用生产 routeTree 在指定地址起一台内存路由器(Register 类型注册同源)。 */
-function mountAt(path: string) {
+function mountAt(...entries: string[]) {
   const router = createRouter({
     routeTree,
-    history: createMemoryHistory({ initialEntries: [path] }),
+    history: createMemoryHistory({ initialEntries: entries, initialIndex: entries.length - 1 }),
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
@@ -162,5 +170,117 @@ describe('IfPortalAuthedToHome(生产路由树)', () => {
     mountAt('/login')
     expect(await screen.findByText('登录后可使用供需对接、项目申报等服务')).toBeTruthy()
     expect(screen.getByRole('button', { name: /登\s*录/ })).toBeTruthy()
+  })
+})
+
+describe('生产路由树的独立页面入口', () => {
+  it('直接访问供需详情时把路径 id 接到详情请求', async () => {
+    stubFetch([
+      { method: 'GET', url: '/api/portal/auth/state', respond: () => envelopeOk(AUTHED_STATE) },
+      {
+        method: 'GET',
+        url: '/api/portal/supply-demands/3',
+        respond: () => envelopeOk(SUPPLY_ITEM),
+      },
+    ])
+    const router = mountAt('/supply/3')
+    expect(await screen.findByText(SUPPLY_ITEM.title)).toBeTruthy()
+    await waitForLocation(router, '/supply/3')
+  })
+
+  it('从供需编辑地址重新进入时回填该条记录', async () => {
+    stubFetch([
+      { method: 'GET', url: '/api/portal/auth/state', respond: () => envelopeOk(AUTHED_STATE) },
+      {
+        method: 'GET',
+        url: '/api/portal/my/supply-demands/4',
+        respond: () => envelopeOk(MY_SUPPLY_DETAIL),
+      },
+    ])
+    const router = mountAt('/supply/4/edit')
+    expect(await screen.findByDisplayValue(MY_SUPPLY_DETAIL.title)).toBeTruthy()
+    await waitForLocation(router, '/supply/4/edit')
+  })
+
+  it('直链进入项目申报后可按历史记录回到同一项目详情', async () => {
+    stubFetch([
+      { method: 'GET', url: '/api/portal/auth/state', respond: () => envelopeOk(AUTHED_STATE) },
+      {
+        method: 'GET',
+        url: '/api/portal/projects/9',
+        respond: () => envelopeOk(PUBLICITY_DETAIL),
+      },
+    ])
+    const router = mountAt('/projects/9', '/projects/9/apply')
+    expect(await screen.findByDisplayValue(`「${PUBLICITY_DETAIL.title}」申报`)).toBeTruthy()
+    await waitForLocation(router, '/projects/9/apply')
+
+    act(() => {
+      router.history.back()
+    })
+    await waitForLocation(router, '/projects/9')
+    expect(await screen.findByText(PUBLICITY_DETAIL.title)).toBeTruthy()
+  })
+
+  it.each([
+    ['Expert', THREAD_ITEM.lastContent],
+    ['Personal', '咨询列表加载失败,请稍后重试'],
+  ])('咨询回复直链遵循 %s 账号的服务端权限判定', async (level, text) => {
+    stubFetch([
+      {
+        method: 'GET',
+        url: '/api/portal/auth/state',
+        respond: () => envelopeOk({ ...AUTHED_STATE, user: { ...SESSION_USER, level } }),
+      },
+      {
+        method: 'GET',
+        url: '/api/portal/expert/messages/threads',
+        respond: () =>
+          level === 'Expert'
+            ? envelopeOk([THREAD_ITEM])
+            : jsonResponse(403, { success: false, data: null, message: '仅专家账号可用' }),
+      },
+    ])
+    const router = mountAt('/expert-messages')
+    expect(await screen.findByText(text)).toBeTruthy()
+    await waitForLocation(router, '/expert-messages')
+  })
+
+  it('个人资料直链渲染档案与改密策略', async () => {
+    stubFetch([
+      { method: 'GET', url: '/api/portal/auth/state', respond: () => envelopeOk(AUTHED_STATE) },
+      { method: 'GET', url: '/api/portal/auth/me', respond: () => envelopeOk(PROFILE) },
+      {
+        method: 'GET',
+        url: '/api/portal/auth/password-policy',
+        respond: () => envelopeOk({ description: '服务端口令策略文案' }),
+      },
+    ])
+    const router = mountAt('/me')
+    expect(await screen.findByDisplayValue(PROFILE.customerName)).toBeTruthy()
+    expect(await screen.findByText('服务端口令策略文案')).toBeTruthy()
+    await waitForLocation(router, '/me')
+  })
+
+  it('咨询留言直链加载用户自己的会话', async () => {
+    stubFetch([
+      { method: 'GET', url: '/api/portal/auth/state', respond: () => envelopeOk(AUTHED_STATE) },
+      {
+        method: 'GET',
+        url: '/api/portal/my/messages',
+        respond: () => envelopeOk([MESSAGE_FROM_STAFF]),
+      },
+    ])
+    const router = mountAt('/my-messages')
+    expect(await screen.findByText(MESSAGE_FROM_STAFF.content)).toBeTruthy()
+    await waitForLocation(router, '/my-messages')
+  })
+
+  it('未知地址渲染根 404 页面并保留当前地址', async () => {
+    stubFetch([])
+    const router = mountAt('/no-such-portal-page')
+    expect(await screen.findByText('页面不存在')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /返\s*回\s*首\s*页/ })).toBeTruthy()
+    await waitForLocation(router, '/no-such-portal-page')
   })
 })

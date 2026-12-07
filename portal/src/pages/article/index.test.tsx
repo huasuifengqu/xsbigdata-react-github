@@ -1,8 +1,8 @@
 import { fireEvent, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { ARTICLE_DETAIL, ARTICLE_ITEM, paged } from '../../test/payloads'
 import { clearXsrfCookie, envelopeOk, stubFetch, type FetchMock } from '../../test/http-stub'
+import { ARTICLE_DETAIL, ARTICLE_ITEM, paged } from '../../test/payloads'
 import { renderPage } from '../../test/ui'
 import { ArticleDetailView, ArticleListView } from './index'
 

@@ -8,16 +8,15 @@ import type { PortalSessionUser } from '@shared/api/contracts/guards/portal.guar
 
 /** 与门户 /auth/state 响应同形的子集(user + 未读数)。 */
 export interface PortalAuthSnapshot {
-  user: PortalSessionUser | null
-  unreadMessages: number
+  readonly user: Readonly<PortalSessionUser> | null
+  readonly unreadMessages: number
 }
 
-interface PortalAuthState {
-  user: PortalSessionUser | null
-  ready: boolean
-  unreadMessages: number
+interface PortalAuthState extends PortalAuthSnapshot {
+  readonly ready: boolean
   /** state 写入口(usePortalAuthActions 的 IO 编排落点)。 */
   applyState: (snapshot: PortalAuthSnapshot) => void
+  setUnreadMessages: (unreadMessages: number) => void
   reset: () => void
 }
 
@@ -26,13 +25,14 @@ export const usePortalAuth = create<PortalAuthState>((set) => ({
   ready: false,
   unreadMessages: 0,
 
-  applyState: (snapshot) => {
+  applyState: ({ user, unreadMessages }) => {
     set({
-      user: snapshot.user,
-      unreadMessages: snapshot.unreadMessages,
+      user: user === null ? null : { ...user },
+      unreadMessages,
       ready: true,
     })
   },
 
+  setUnreadMessages: (unreadMessages) => set({ unreadMessages }),
   reset: () => set({ user: null, unreadMessages: 0 }),
 }))

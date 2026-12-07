@@ -3,6 +3,13 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  clearXsrfCookie,
+  envelopeOk,
+  jsonResponse,
+  stubFetch,
+  type FetchMock,
+} from '../../test/http-stub'
+import {
   MY_SUPPLY_DETAIL,
   MY_SUPPLY_PENDING,
   MY_SUPPLY_PUBLISHED,
@@ -12,16 +19,12 @@ import {
   paged,
 } from '../../test/payloads'
 import { muteUnhandledRejection } from '../../test/processGuard'
-import {
-  clearXsrfCookie,
-  envelopeOk,
-  jsonResponse,
-  stubFetch,
-  type FetchMock,
-} from '../../test/http-stub'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { renderPage } from '../../test/ui'
-import { MySupplyView, SupplyDetailView, SupplyListView, SupplyPublishView } from './index'
+import { MySupplyView } from './MySupplyView'
+import { SupplyDetailView } from './SupplyDetailView'
+import { SupplyListView } from './SupplyListView'
+import { SupplyPublishView } from './SupplyPublishView'
 
 /**
  * 供需页面族判据(按用户可见结果与请求载荷断言,不逐 DOM 堆内部断言):

@@ -10,7 +10,7 @@ import { usePortalAuth } from '../stores/auth'
  */
 let loadStatePromise: Promise<void> | null = null
 
-/** 拉取 /auth/state 并折算成 store 快照(兼作防伪令牌重签)。 */
+/** 先访问 /auth/state 引导防伪令牌，再通过 API 封装读取状态快照。 */
 async function fetchPortalAuthState() {
   await ensureCsrfToken('/api/portal/auth/state')
   const state = await portalApi.auth.state()
@@ -37,7 +37,7 @@ export function usePortalAuthActions() {
 
   const login = useCallback(async (loginName: string, password: string, altcha: string) => {
     await portalApi.auth.login({ loginName, password, altcha })
-    // 登录成功即重签防伪令牌对并刷新状态(旧单飞已是登录前的请求,作废直拉一份新的)
+    // 登录后重新签发防伪令牌并读取身份快照。清除缓存引用只避免复用登录前的请求。
     loadStatePromise = null
     usePortalAuth.getState().applyState(await fetchPortalAuthState())
   }, [])
