@@ -8,7 +8,8 @@ Set-Location (Join-Path $PSScriptRoot "..")
 
 # 统一发布脚本:前端构建 → 校验 → 同步管理端 dist 到后端 wwwroot(门户 dist 独立部署,路径自行接管)
 # 用法: pwsh scripts/publish.ps1 [-SkipWeb] [-SkipPortal] [-WwwrootTarget <wwwroot 路径>]
-# 默认同步到仓内配套后端 server/XsBigData.Api/wwwroot(发布到独立 xsbigdata 项目时显式传 -WwwrootTarget)
+# 脚本先切到仓库根目录，再解析目标路径。默认 ../server 指向仓库同级的 server 目录。
+# 同步到仓内后端时，显式传 -WwwrootTarget server/XsBigData.Api/wwwroot（该目录须已存在）。
 
 if (!$SkipWeb) {
     Write-Host "==> 1/3 管理端构建 (web)" -ForegroundColor Cyan

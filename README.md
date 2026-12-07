@@ -33,7 +33,7 @@ npm run build          # 双端构建(web/dist、portal/dist)
 npm run lint           # 全仓 oxlint
 npm run test           # vitest(菜单授权语义/农田图层几何等纯函数单测)
 npm run test:watch     # vitest watch 模式
-pwsh scripts/publish.ps1   # 构建 + 校验 + 同步 web/dist → ../xsbigdata wwwroot
+pwsh scripts/publish.ps1 -WwwrootTarget server/XsBigData.Api/wwwroot  # 构建并同步管理端至仓内后端
 ```
 
 后端联调:先启动 `xsbigdata` 后端(`dotnet run --project server/XsBigData.Api`,端口 5210);

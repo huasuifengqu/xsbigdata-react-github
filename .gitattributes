@@ -1,0 +1,3 @@
+# OpenAPI 生成器输出 LF，契约产物与黄金夹具在各平台保持相同字节。
+/shared/src/api/contracts/** text eol=lf
+/scripts/__fixtures__/contract-gen/expected/** text eol=lf

@@ -9,7 +9,7 @@
 - `web/` — 管理端 SPA(5173;代理 `/api`、`/alert-hub` → 127.0.0.1:5210;生产同源托管)
 - `portal/` — 门户公网 SPA(5174;代理 `/api`;独立部署,刻意不引 echarts/signalr/hls)
 - `shared/` — 纯 TS 源码内部包(alias `@shared/*`):HTTP 封装(信封/CSRF)、契约类型、格式化
-- `server/` — 配套 .NET 10 后端(XsBigData.Api + Tests 两工程;PostgreSQL。ETL migrator 在兄弟私仓 xsbigdata-migrator-github,本地 clone 为 server/ 同级 xsbigdata-migrator 目录,其共享契约以锁定 NuGet 包 XsBigData.Contracts 引用(本地包源见仓库根 nuget.config),不再依赖相邻源码目录)
+- `server/` — 配套 .NET 10 后端(XsBigData.Api + Tests 两工程，使用 PostgreSQL)。ETL migrator 位于独立仓库 `xsbigdata-migrator-github`。本项目从仓内 `packages/` 还原锁定版本的 `XsBigData.Contracts`，本地与 CI 均可独立检出和构建。
 - npm workspaces;`.npmrc` 固定 `legacy-peer-deps=true`(valibot/TS7 生态 peer 冲突)
 
 ## 常用命令
@@ -21,7 +21,7 @@ npm run dev:portal     # 门户开发服
 npm run build          # 双端构建(web/dist、portal/dist)
 npm run lint           # 全仓 oxlint(类型感知变体:npm run lint:type-aware)
 npm run test           # vitest 三端(web/portal/shared)
-pwsh scripts/publish.ps1   # 构建双端 + 同步 web/dist → server/XsBigData.Api/wwwroot(默认;-WwwrootTarget 才发独立项目)
+pwsh scripts/publish.ps1 -WwwrootTarget server/XsBigData.Api/wwwroot  # 构建双端并同步管理端至仓内后端
 ```
 
 ## 权威约定

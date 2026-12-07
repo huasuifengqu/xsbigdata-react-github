@@ -20,45 +20,11 @@ jobs:
     name: lint + build + knip + 四口径覆盖率阈值
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    env:
-      # secrets 不能直接引用在 steps.if 条件里(官方文档口径,直接引用会被判
-      # workflow 无效、run 不产生任何 job)——经 job 级 env 中转成布尔串再供步骤判断。
-      # dependabot PR 的 pull_request 事件拿不到任何 secrets(除 GITHUB_TOKEN),
-      # 该值为 false → 克隆与 dotnet 侧两步跳过,npm 侧照常全量验证
-      HAS_MIGRATOR_KEY: ${{ secrets.MIGRATOR_DEPLOY_KEY != '' }}
     steps:
       # 安全审查 M-4(2026-10-07):actions 一律 pin 到 commit SHA(tag 可被移动,
       # SHA 不可变,防供应链投毒);升级时更新 SHA 并同步行尾版本注释。
       # SHA 均取自对应仓库 tag 的 git ref(github api git/ref/tags/<tag>)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # API 工程编译期链接兄弟仓的 ETL 契约(<Compile Include> ..\..\..\xsbigdata-migrator\Contracts):
-      # 克隆到 workspace 的兄弟目录,目录名必须为 xsbigdata-migrator(与 csproj 相对路径一致)。
-      # 不用 actions/checkout 的两点原因:migrator 是私仓且跨仓,默认 GITHUB_TOKEN 无读权限;
-      # 其 path 入参硬性要求落在 GITHUB_WORKSPACE 之内,.. 逃逸(兄弟目录)被 action 直接拒收。
-      # 改走原生 git clone + migrator 仓只读部署键(私钥存本仓 secret MIGRATOR_DEPLOY_KEY,
-      # 公钥见 migrator 仓部署键「xsbigdata-react-github CI 只读」)
-      # dependabot PR 优雅降级:pull_request 事件由 Dependabot 触发时,GitHub 硬性规则
-      # 不向 workflow 下发任何 secrets(除 GITHUB_TOKEN)——MIGRATOR_DEPLOY_KEY 为空,
-      # 克隆必失败。此时跳过克隆与依赖契约仓的 dotnet 侧两步(契约新鲜度/覆盖率),
-      # npm 侧七步(lint/边界/格式/构建/闭包/size/knip/生成器回归)照常全量验证;
-      # 合入后由 main 的 push CI(有 secrets)跑全量门禁兜底
-      - name: 克隆 migrator 契约仓(部署键只读)
-        if: env.HAS_MIGRATOR_KEY == 'true'
-        env:
-          MIGRATOR_DEPLOY_KEY: ${{ secrets.MIGRATOR_DEPLOY_KEY }}
-        run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "$MIGRATOR_DEPLOY_KEY" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          # 安全审查 M-4(2026-10-07):known_hosts 硬编码 GitHub 官方 SSH 主机公钥,
-          # 不再用 ssh-keyscan 动态采信(首次采集可被中间人投毒,TOFU 攻击面)。
-          # 来源 api.github.com/meta(github.com 官方公布的主机公钥),官方轮换时需同步更新以下三行:
-          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" >> ~/.ssh/known_hosts
-          echo "github.com ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg=" >> ~/.ssh/known_hosts
-          echo "github.com ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCj7ndNxQowgcQnjshcLrqPEiiphnt+VTTvDP6mHBL9j1aNUkY4Ue1gvwnGLVlOhGeYrnZaMgRK6+PKCUXaDbC7qtbW8gIkhL7aGCsOr/C56SJMy/BCZfxd1nWzAOxSDPgVsmerOBYfNqltV9/hWCqBywINIR+5dIg6JTJ72pcEpEjcYgXkE2YEFXV1JHnsKgbLWNlhScqb2UmyRkQyytRLtL+38TGxkxCflmO+5Z8CSSNY7GidjMIZ7Q4zMjA2n1nGrlTDkzwDCsw+wqFPGQA179cnfGWOWRVruj16z6XyvxvjJwbz0wQZ75XK5tKSb7FNyeIEs4TT4jk+S4dhPeAUC5y+bDYirYgM4GC7uEnztnZyaVWQ7B381AK4Qdrwt51ZqExKbQpTUNn+EjqoTwvqNj4kqx5QUCI0ThS/YkOxJCXmPUWZbhjpCg56i+2aB6CmK2JGhn57K5mj0MNdBXA4/WnwH6XoPWJzK5Nyu2zB3nAZp+S5hpQs+p1vN1/wsjk=" >> ~/.ssh/known_hosts
-          git clone --depth 1 --branch main git@github.com:huasuifengqu/xsbigdata-migrator-github.git \
-            "${GITHUB_WORKSPACE}/../xsbigdata-migrator"
 
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
@@ -81,14 +47,12 @@ jobs:
 
       # 纯源码静态检查(不依赖任何构建产物),趁早跑、失败快
       - name: 分层边界检查(lint 边界守则)
-        run: npm run check:boundaries
+        run: npm run test:boundaries && npm run check:boundaries
 
       - name: 格式检查(oxfmt --check)
         run: npm run check:format
 
-      # 构建前置:还原 NuGet 依赖(只需 project.assets.json,不编译;因此私仓契约未克隆也可跑)。
-      # 开源声明(gen-notices)读 project.assets.json 取 NuGet 闭包——Dependabot PR 拿不到
-      # migrator 部署键时,这一步仍能让声明产物反映本次升级后的真实依赖。
+      # 开源声明从 project.assets.json 读取 NuGet 依赖闭包，跨仓契约由仓内 packages/ 提供。
       - name: 还原 NuGet 依赖(供开源声明读取依赖闭包)
         run: dotnet restore server/XsBigData.Api
 
@@ -126,11 +90,11 @@ jobs:
       # 该模式迁移/种子/后台服务全部短路,CI 无数据库可安全跑),生成 OpenAPI 文档后比对入库产物。
       # 这一步在前,后面 coverage 的 dotnet test 增量复用本次构建,不重复编译
       - name: 契约产物新鲜度(契约模式构建生成 OpenAPI 文档后比对)
-        if: env.HAS_MIGRATOR_KEY == 'true'
         run: |
           XS_CONTRACT_GEN=1 dotnet build server/XsBigData.Api -p:OpenApiGenerateDocuments=true --nologo
           npm run contracts:check
 
       - name: 四口径覆盖率与阈值拦截(dotnet 集成测试经 Testcontainers 起 postgres:18-alpine)
-        if: env.HAS_MIGRATOR_KEY == 'true'
-        run: npm run coverage -- --check
+        env:
+          XSBIGDATA_REQUIRE_TEST_DB: '1'
+        run: npm run test:coverage-summary && npm run coverage -- --check

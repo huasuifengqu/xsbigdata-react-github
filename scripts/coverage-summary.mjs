@@ -91,16 +91,23 @@ function checkThreshold(agg, thKey, floor) {
 // ---- 服务端(Cobertura) ----
 if (coberturaPath) {
   const xml = await readFile(coberturaPath, 'utf8')
+  const apiClasses =
+    xml.match(/<package\b[^>]*\bname="XsBigData\.Api"[^>]*>([\s\S]*?)<\/package>/)?.[1] ?? ''
+  const apiSourceRoot = [...xml.matchAll(/<source>([^<]+)<\/source>/g)].some(([, source]) =>
+    /(?:^|\/)XsBigData\.Api\/?$/.test(source.trim().replaceAll(BS, '/')),
+  )
   // coverlet 会为编译器生成的状态机再发一个指向同源码行的 class 块——
   // 以 (文件,行号) 去重取最大命中,否则可执行行被重复计数(总量虚增近一倍)
   const perFile = new Map()
-  for (const m of xml.matchAll(
+  for (const m of apiClasses.matchAll(
     /<class name="[^"]*" filename="([^"]+)"[^>]*>([\s\S]*?)<\/class>/g,
   )) {
-    let file = decodeURIComponent(m[1]).replaceAll(BS, '/')
-    const marker = 'XsBigData.Api/'
-    if (!file.includes(marker)) continue
-    file = file.slice(file.indexOf(marker) + marker.length)
+    // Coverlet 的源根可以落在 API 项目内或上级目录，filename 因此有两种相对口径。
+    const filename = decodeURIComponent(m[1]).replaceAll(BS, '/')
+    const projectPath = filename.match(/(?:^|\/)XsBigData\.Api\/(.+)$/)?.[1]
+    // 源根在上级目录时，没有 API 路径段的行也可能来自编译链接的其他项目。
+    if (!projectPath && (!apiSourceRoot || /^(?:\/|[a-z]+:|\.\.\/)/i.test(filename))) continue
+    const file = projectPath ?? filename.replace(/^\.\//, '')
     if (file.startsWith('obj/') || file.startsWith('Migrations/')) continue
     const lines = perFile.get(file) ?? new Map()
     for (const ln of m[2].matchAll(/<line number="(\d+)" hits="(\d+)"/g)) {
