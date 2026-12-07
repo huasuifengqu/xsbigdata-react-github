@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
@@ -23,6 +24,23 @@ namespace XsBigData.Api.Tests;
 public class AlertEvaluationServiceTests(ServerFixture fixture)
 {
     private Task<SessionClient> AdminAsync() => fixture.AdminAsync();
+
+    [Fact]
+    public async Task 告警后台任务已启动且评估服务按作用域解析()
+    {
+        var services = fixture.Factory.Services;
+        var background = Assert.Single(services.GetServices<IHostedService>().OfType<AlertEvaluationBackgroundService>());
+        var execution = background.ExecuteTask;
+        Assert.NotNull(execution);
+        Assert.False(execution.IsCompleted);
+
+        await using var firstScope = services.CreateAsyncScope();
+        await using var secondScope = services.CreateAsyncScope();
+        var first = firstScope.ServiceProvider.GetRequiredService<AlertEvaluationService>();
+        Assert.Same(first, firstScope.ServiceProvider.GetRequiredService<AlertEvaluationService>());
+        Assert.NotSame(first, secondScope.ServiceProvider.GetRequiredService<AlertEvaluationService>());
+        Assert.Single(firstScope.ServiceProvider.GetServices<IAlertNotifier>().OfType<SmsHttpNotifier>());
+    }
 
     /// <summary>评估服务 + 参数:窗口/静默期由用例指定,通知渠道由用例给桩。</summary>
     private AlertEvaluationService NewService(

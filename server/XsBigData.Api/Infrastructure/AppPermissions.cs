@@ -147,7 +147,7 @@ public static class AppPermissions
         public const string CensusCatalogs = "dropdown:censusCatalogs";
     }
 
-    public static readonly string[] All =
+    public static IReadOnlyList<string> All { get; } = Array.AsReadOnly<string>(
     [
         UserList, UserAdd, UserEdit, UserDelete, UserResetPwd, UserAssignRole,
         RoleList, RoleAdd, RoleEdit, RoleDelete, RoleAuth,
@@ -170,5 +170,5 @@ public static class AppPermissions
         EtlGovernanceList, QuarantineList, QuarantineHandle, DataQualityList,
         PortalUserAudit, PortalSupplyAudit, PortalApplyAudit, PortalPublicityManage, PortalAcceptanceManage, PortalMessageManage,
         ScreenView,
-    ];
+    ]);
 }

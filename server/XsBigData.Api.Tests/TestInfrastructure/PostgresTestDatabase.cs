@@ -5,12 +5,11 @@ namespace XsBigData.Api.Tests;
 /// <summary>
 /// 测试用 PostgreSQL 可用性保障(审查 M-3 收口):原先"无库环境静默跳过"让启动冒烟、
 /// 端点授权全量扫描、幂等管线这几道回归防线恰好在最需要它们的 CI 上静默变绿。
-/// 现按序解析(进程内只解析一次,各测试类的 DatabaseReachableAsync 均委托到这里):
+/// 测试类共享同一次解析和结果，解析顺序如下：
 ///   ① 环境变量 XSBIGDATA_TEST_PG(显式连接串,注入 ConnectionStrings__Default);
 ///   ② 测试产物 appsettings.json 的连接串端点 TCP 可达(开发机现状,零行为变化);
-///   ③ Docker 可用时 Testcontainers 拉一次性 postgres 容器(CI 路径;容器串同样经
-///      ConnectionStrings__Default 注入,Program.cs 启动期迁移/种子照常生效);
-///   ④ 均不可用 → 返回 false 跳过,但输出显式 Warning(CI 日志可见,不再无感知静默)。
+///   ③ Testcontainers 尝试启动 PostgreSQL 18 容器，镜像版本与 ServerFixture 一致。
+///   ④ 容器启动失败时，XSBIGDATA_REQUIRE_TEST_DB=1 会让测试失败，其他环境记录警告后允许跳过。
 /// 容器生命周期交由 Testcontainers 资源回收器(Ryuk)随进程退出清理,无需显式 Dispose。
 /// </summary>
 public static class PostgresTestDatabase
@@ -18,29 +17,12 @@ public static class PostgresTestDatabase
     /// <summary>显式连接串覆盖的环境变量名(CI 无 Docker、但有外部测试库时用)。</summary>
     public const string OverrideEnvName = "XSBIGDATA_TEST_PG";
 
-    private static readonly object Gate = new();
-    private static bool resolved;
-    private static bool available;
+    internal const string DefaultImage = "postgres:18-alpine";
 
-    public static async Task<bool> EnsureAvailableAsync()
-    {
-        lock (Gate)
-        {
-            if (resolved)
-            {
-                return available;
-            }
-        }
+    // 并行测试必须共享正在解析的任务，避免各自启动容器并覆盖进程连接串。
+    private static readonly Lazy<Task<bool>> Resolution = new(ResolveAsync);
 
-        var value = await ResolveAsync();
-        lock (Gate)
-        {
-            resolved = true;
-            available = value;
-        }
-
-        return value;
-    }
+    public static Task<bool> EnsureAvailableAsync() => Resolution.Value;
 
     private static async Task<bool> ResolveAsync()
     {
@@ -62,7 +44,7 @@ public static class PostgresTestDatabase
         try
         {
             // Testcontainers 4.15.0 起无参构造已过时(CS0618),镜像改经构造参数传入(语义等价)
-            var c = new PostgreSqlBuilder("postgres:17-alpine")
+            var c = new PostgreSqlBuilder(DefaultImage)
                 .Build();
             await c.StartAsync();
             Environment.SetEnvironmentVariable("ConnectionStrings__Default", c.GetConnectionString());
@@ -70,6 +52,9 @@ public static class PostgresTestDatabase
         }
         catch (Exception e)
         {
+            if (Environment.GetEnvironmentVariable("XSBIGDATA_REQUIRE_TEST_DB") == "1")
+                throw new InvalidOperationException("集成门禁要求可用的 PostgreSQL，测试库启动失败", e);
+
             Console.WriteLine(
                 $"[XsBigData 测试][Warning] PostgreSQL 不可达且无法拉起一次性容器({e.GetType().Name}: {e.Message}),"
                 + "依赖数据库的测试(启动冒烟/授权扫描/幂等管线)将跳过——这些防线在本轮不生效。"

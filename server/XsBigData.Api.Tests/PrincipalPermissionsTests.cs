@@ -86,4 +86,30 @@ public class PrincipalPermissionsTests
         Assert.NotEmpty(PrincipalPermissions.All);
         Assert.Contains(AppPermissions.CensusSurveyList, PrincipalPermissions.All);
     }
+
+    [Fact]
+    public void 公共权限集合不可写且保留注册顺序()
+    {
+        Assert.False(AppPermissions.All is string[]);
+        var codes = Assert.IsAssignableFrom<IList<string>>(AppPermissions.All);
+        Assert.Throws<NotSupportedException>(() => { codes[0] = "test:replacement"; });
+
+        Assert.False(PrincipalPermissions.All is HashSet<string>);
+        var all = Assert.IsAssignableFrom<ISet<string>>(PrincipalPermissions.All);
+        Assert.Throws<NotSupportedException>(() => all.Add("test:replacement"));
+        Assert.Equal(AppPermissions.All.ToArray(), PrincipalPermissions.All.ToArray());
+        Assert.False(PrincipalPermissions.All.Contains("USER:LIST"));
+    }
+
+    [Fact]
+    public async Task 空角色与空菜单共用不可写的空权限集()
+    {
+        var roles = await PrincipalPermissions.OfRolesAsync(null!, [], CancellationToken.None);
+        var menus = await PrincipalPermissions.OfMenusAsync(null!, [], CancellationToken.None);
+        Assert.Same(roles, menus);
+        Assert.Empty(menus);
+        Assert.False(menus is HashSet<string>);
+        var empty = Assert.IsAssignableFrom<ISet<string>>(menus);
+        Assert.Throws<NotSupportedException>(() => empty.Add("test:replacement"));
+    }
 }

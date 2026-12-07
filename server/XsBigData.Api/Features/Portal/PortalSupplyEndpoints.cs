@@ -18,6 +18,8 @@ public static class PortalSupplyEndpoints
 {
     /// <summary>单账号在途信息硬上限:防灌水;拒绝文案同源插值,不硬编码第二份。</summary>
     private const int ActiveSupplyLimit = 20;
+    internal static string SupplyLimitMessage =>
+        $"在途信息已达上限({ActiveSupplyLimit} 条),请先撤销部分后再发布";
 
     public static IEndpointRouteBuilder MapPortalSupplyEndpoints(this IEndpointRouteBuilder app)
     {
@@ -36,7 +38,7 @@ public static class PortalSupplyEndpoints
             .ProducesEnvelope<PagedResult<MySupplyItem>>();
         mine.MapPost("/", PublishAsync)
             .ProducesEnvelope<int>()
-            .AddIdempotencyKey();
+            .AddIdempotencyKey(atomic: true);
         mine.MapGet("/{id:int}", MyDetailAsync)
             .ProducesEnvelope<MySupplyDetail>();
         mine.MapPut("/{id:int}", UpdateAsync)
@@ -129,10 +131,11 @@ public static class PortalSupplyEndpoints
             return Results.Unauthorized();
         }
 
-        // 账号被拒审/停用时票据会在回查窗口内失效,此处兜底再查一次
-        var approved = await db.PortalUsers.AsNoTracking()
-            .AnyAsync(u => u.Id == userId && u.Status == PortalUserStatus.Approved, ct);
-        if (!approved)
+        // 带幂等键的请求由中间件提交；兼容不带键的客户端，额度仍在同一事务中受保护。
+        await using var transaction = db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(ct)
+            : null;
+        if (await LockAccountAsync(db, userId, ct) != PortalUserStatus.Approved)
         {
             return Results.Json(ApiResponse<int>.Fail("账号状态异常,请重新登录"), statusCode: StatusCodes.Status401Unauthorized);
         }
@@ -142,13 +145,9 @@ public static class PortalSupplyEndpoints
             return Results.Ok(ApiResponse<int>.Fail(imageError));
         }
 
-        // 单账号在途上限:防灌水;审核拒绝/撤销不占额度语义复杂化,统一按"未撤销的都算在途"
-        var activeCount = await db.PortalSupplyDemands
-            .CountAsync(s => s.UserId == userId && s.Status != PortalSupplyStatus.Withdrawn, ct);
-        if (activeCount >= ActiveSupplyLimit)
+        if (await AtSupplyLimitAsync(db, userId, ct))
         {
-            return Results.Ok(ApiResponse<int>.Fail(
-                $"在途信息已达上限({ActiveSupplyLimit} 条),请先撤销部分后再发布"));
+            return Results.Ok(ApiResponse<int>.Fail(SupplyLimitMessage));
         }
 
         var now = Infrastructure.BeijingClock.Now;
@@ -167,8 +166,24 @@ public static class PortalSupplyEndpoints
         };
         db.PortalSupplyDemands.Add(entity);
         await db.SaveChangesAsync(ct);
+        if (transaction is not null)
+            await transaction.CommitAsync(ct);
         return Results.Ok(ApiResponse<int>.Ok(entity.Id, "发布成功,审核通过后公开展示"));
     }
+
+    internal static async Task<PortalUserStatus?> LockAccountAsync(
+        XsBigDataDbContext db, int userId, CancellationToken ct)
+    {
+        // 每个账号独立串行。NO KEY UPDATE 允许其它请求通过外键引用该账号。
+        var statuses = await db.Database.SqlQuery<int>($"""
+            SELECT status AS "Value" FROM portal_users WHERE id = {userId} FOR NO KEY UPDATE
+            """).ToListAsync(ct);
+        return statuses.Count == 0 ? null : (PortalUserStatus)statuses[0];
+    }
+
+    internal static async Task<bool> AtSupplyLimitAsync(XsBigDataDbContext db, int userId, CancellationToken ct) =>
+        await db.PortalSupplyDemands
+            .CountAsync(s => s.UserId == userId && s.Status != PortalSupplyStatus.Withdrawn, ct) >= ActiveSupplyLimit;
 
     /// <summary>我的供需详情(属主视角,任意状态可见;含拒绝原因)。</summary>
     public sealed record MySupplyDetail(
@@ -197,6 +212,8 @@ public static class PortalSupplyEndpoints
         int id, PortalSupplyPublishRequest req, HttpContext http, XsBigDataDbContext db, CancellationToken ct)
     {
         var userId = CurrentUserId(http);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await LockAccountAsync(db, userId, ct);
         var entity = await db.PortalSupplyDemands.FirstOrDefaultAsync(s => s.Id == id, ct);
         if (entity is null || entity.UserId != userId)
         {
@@ -213,6 +230,11 @@ public static class PortalSupplyEndpoints
             return Results.Ok(ApiResult.Fail(imageError));
         }
 
+        if (entity.Status == PortalSupplyStatus.Withdrawn && await AtSupplyLimitAsync(db, userId, ct))
+        {
+            return Results.Ok(ApiResult.Fail(SupplyLimitMessage));
+        }
+
         entity.Category = req.Category;
         entity.Title = req.Title.Trim();
         entity.Content = req.Content.Trim();
@@ -223,10 +245,11 @@ public static class PortalSupplyEndpoints
         entity.RejectReason = null;
         entity.UpdateTime = Infrastructure.BeijingClock.Now;
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return Results.Ok(ApiResult.Ok("已更新,重新进入审核队列"));
     }
 
-    /// <summary>删除:仅限非公开态(审核拒绝/已撤销);物理删除——内容从未公开,发布者有权彻底移除。</summary>
+    /// <summary>发布者可物理删除已驳回或已撤回的信息。已公开的记录须先撤回。</summary>
     private static async Task<IResult> DeleteAsync(
         int id, HttpContext http, XsBigDataDbContext db, CancellationToken ct)
     {

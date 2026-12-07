@@ -3,10 +3,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using XsBigData.Api.Domain.Alert;
 using XsBigData.Api.Domain.Device;
-using XsBigData.Api.Features.Alerts;
+using XsBigData.Api.Infrastructure;
+using XsBigData.Api.Infrastructure.Alerting;
 using XsBigData.Api.Infrastructure.Data;
 
-namespace XsBigData.Api.Infrastructure.Alerting;
+namespace XsBigData.Api.Features.Alerts;
 
 /// <summary>
 /// 传感器阈值告警评估:取回看窗口内每台传感器的最新读数,与 UpLimit/DownLimit 比较,

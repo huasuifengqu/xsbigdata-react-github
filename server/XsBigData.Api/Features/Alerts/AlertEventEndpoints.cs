@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using XsBigData.Api.Domain.Alert;
 using XsBigData.Api.Infrastructure;
-using XsBigData.Api.Infrastructure.Alerting;
 using XsBigData.Api.Infrastructure.Data;
 
 namespace XsBigData.Api.Features.Alerts;

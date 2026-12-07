@@ -1,6 +1,7 @@
 using XsBigData.Api.Bootstrap;
 using XsBigData.Api.Infrastructure;
 
+var maintenanceMode = DatabaseMaintenance.ReadMode(args);
 var builder = WebApplication.CreateBuilder(args);
 
 // ============ 装配期(builder 阶段):DI 注册、配置防呆、认证/限流/文档服务 ============
@@ -13,6 +14,16 @@ var bootstrap = builder.AddXsBigDataServices();
 var isContractGen = bootstrap.IsContractGen;
 
 var app = builder.Build();
+if (maintenanceMode is not null)
+{
+    if (isContractGen)
+        throw new InvalidOperationException("数据库维护与契约生成不能同时执行");
+
+    await using var maintenanceApp = app;
+    await DatabaseMaintenance.RunAsync(app.Services, maintenanceMode, app.Lifetime.ApplicationStopping);
+    app.Logger.LogInformation("数据库维护完成 {Mode}", maintenanceMode);
+    return;
+}
 if (bootstrap.PlaintextKeyWarningDir is { } keyDir)
 {
     app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DataProtection").LogWarning(
@@ -26,7 +37,7 @@ if (!app.Environment.IsDevelopment() && bootstrap.IsSuperuserConnectionString)
     app.Logger.LogWarning(
         "当前连接串使用 postgres 超级用户:生产环境必须改用专用低权业务账号"
         + "(仅 DML + pg_advisory_lock,通过 ConnectionStrings__Default 注入),"
-        + "迁移以独立高权账号脱机执行并设 Database:AutoMigrate=false(README 生产检查清单 S2 项)");
+        + "请用数据库维护任务的专用账号执行迁移和分区维护");
 }
 
 // 审查 S-3 彻底修(三层防御):
@@ -63,8 +74,7 @@ app.UseForwardedHeaders();
 app.UseSecurityHeaders();
 
 
-// 补充报告 B2:全局异常兜底。Production 下未捕获异常统一回 ProblemDetails 而非裸 500;
-// Development 仍由 WebApplication 自动挂的 DeveloperExceptionPage 优先接管,便于本地排障
+// 全局异常兜底。异常交给处理器且响应尚未开始时，返回带 traceId 的 ProblemDetails。
 app.UseExceptionHandler();
 
 if (bootstrap.AuthOptions.ShouldUseHsts(app.Environment.IsDevelopment()))
@@ -89,7 +99,7 @@ if (bootstrap.AuthOptions.ShouldRequireHttps(app.Environment.IsDevelopment()))
 app.UseDefaultFiles();
 app.UseResponseCompression();
 // 审查 XS-SEC-02:申报/验收文档(docs)不再是匿名静态资源,在静态中间件前经访问门鉴权
-// (门户会话或具审核权限的管理端会话);图片仍走 GUID 能力 URL(低敏、量大)
+// (有效门户会话按文件归属核对。门户认证不成功时检查管理端审核权限)。图片继续由静态中间件提供。
 app.UsePortalDocsAccessGate();
 // H-2(2026-10-07):门户上传根迁出 wwwroot——旧布局里它随 wwwroot 一起被发布脚本搬移删除,
 // 每次发布即物理销毁用户上传材料。新根默认 ContentRootPath/portal-files(与 wwwroot 平级,
@@ -181,18 +191,15 @@ if (isContractGen)
     return;
 }
 
-// 启动期自动迁移 + 幂等种子(工作区惯例:无需手动 database update)
-// 补充报告 A3:生产环境可设 Database:AutoMigrate=false,改由运维在发布窗口内脱机执行迁移,
-// 运行期账号便可降为仅 DML 权限(分区维护仍需 CREATE TABLE 权限,见变更记录文档)
-// A-P2-15:两支仅 applyMigrations 布尔不同,合并为一次调用
-// 审查修复 2026-10-07 Q-9:种子链路补取消令牌——关停打断迁移/种子时不至于带着已取消的
-// 意志继续跑完剩余 DDL/写入;传 ApplicationStopping(请求排空后、宿主停止时触发)
+// 生产进程以业务账号在监听前只读校验。非生产环境启动时仍自动准备。
 using (var scope = app.Services.CreateScope())
 {
-    await scope.ServiceProvider.GetRequiredService<DbSeeder>().SeedAsync(
-        scope.ServiceProvider,
-        builder.Configuration.GetValue("Database:AutoMigrate", true),
-        app.Lifetime.ApplicationStopping);
+    var ct = app.Lifetime.ApplicationStopping;
+    if (app.Environment.IsProduction())
+        await DatabaseMaintenance.VerifyAsync(scope.ServiceProvider, ct);
+    else
+        await scope.ServiceProvider.GetRequiredService<DbSeeder>().SeedAsync(
+            scope.ServiceProvider, builder.Configuration.GetValue("Database:AutoMigrate", true), ct);
 }
 
 // 补充报告 C8:未知 API 路径回 404,而非落进 SPA fallback 回 index.html(200)——

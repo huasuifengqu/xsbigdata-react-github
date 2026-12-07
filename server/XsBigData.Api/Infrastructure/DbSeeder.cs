@@ -11,7 +11,7 @@ using XsBigData.Api.Infrastructure.Data;
 namespace XsBigData.Api.Infrastructure;
 
 /// <summary>
-/// 启动期种子:自动迁移 + 幂等播种菜单树/超管角色/admin 账号(工作区惯例,先 Any 再插)。
+/// 数据库准备任务：迁移、创建附属设施并幂等播种菜单树、超管角色和 admin 账号。
 /// admin 密码初始化二选一:配置了 XsBigData:BootstrapAdminPassword(自动化部署/CI)直接固定;
 /// 未配置则建成"无密码"账号,由操作者首次打开管理端在设置页自行设定(AuthEndpoints Setup)。
 /// </summary>
@@ -38,8 +38,7 @@ public sealed class DbSeeder
     private const string PublishedSamplePasswordPrefix = "harvest#";
 
     /// <param name="applyMigrations">
-    /// 补充报告 A3:设为 false 时跳过 <see cref="MigrateAsync"/>,由运维在发布窗口内脱机执行迁移,
-    /// 让运行期数据库账号不必具备 DDL 权限。注意:迁移未执行时种子查询会失败,属预期 fail-fast。
+    /// 非生产环境可用 false 跳过 EF 迁移。生产 API 仅校验，由独立准备任务调用本方法。
     /// </param>
     /// <param name="cancellationToken">
     /// 审查修复 2026-10-07 Q-9:启动期一次性链路补取消——调用点(Program.cs)传
@@ -70,6 +69,15 @@ public sealed class DbSeeder
                 window_start   timestamptz NOT NULL,
                 failure_count  int NOT NULL,
                 locked_until   timestamptz
+            )
+            """, cancellationToken);
+        await db.Database.ExecuteSqlAsync($"""
+            CREATE TABLE IF NOT EXISTS partition_maintenance_requests (
+                table_name      text NOT NULL,
+                month           date NOT NULL,
+                next_attempt_at timestamptz NOT NULL DEFAULT now(),
+                completed_at    timestamptz,
+                PRIMARY KEY (table_name, month)
             )
             """, cancellationToken);
 

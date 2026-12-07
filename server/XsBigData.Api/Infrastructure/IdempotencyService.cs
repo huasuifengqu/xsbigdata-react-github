@@ -1,4 +1,6 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using XsBigData.Api.Infrastructure.Data;
 
 namespace XsBigData.Api.Infrastructure;
@@ -15,8 +17,8 @@ namespace XsBigData.Api.Infrastructure;
 /// <item>本仓 DbContext 走 AddDbContextPool(scoped),服务随请求作用域取上下文即可;</item>
 /// <item>响应快照只存(状态码, JSON 体),回放是纯字节复读,无副作用;另存请求体指纹,
 /// 用途是把"同键换体"的错用挡在复读之前;</item>
-/// <item>失败不占键:端点异常与业务失败(信封 success=false / 非 2xx)都释放占位,
-/// 同键重提立即重新执行——「提交失败要能重提」靠机制兑现,不靠等 TTL 过期。</item>
+/// <item>原子端点失败时回滚占位和业务写入。传统端点遇到业务失败或端点异常时尝试释放占位，
+/// 业务成功但快照写入失败时保留占位至过期。</item>
 /// </list>
 /// </summary>
 public class IdempotencyService(XsBigDataDbContext db)
@@ -26,9 +28,12 @@ public class IdempotencyService(XsBigDataDbContext db)
     public static readonly TimeSpan RecordTtl = TimeSpan.FromHours(24);
 
     /// <summary>占位(StatusCode=0,执行未完成)行的存活窗:只需盖住单次请求的最长在途,
-    /// 到期自愈——进程中断等残留占位不至于把同键锁在 409「处理中」;完成时 SaveResponseAsync
+    /// 到期自愈，传统端点因进程中断等原因遗留的占位不会无限期返回 409。完成时 SaveResponseAsync
     /// 把同一行续期到 <see cref="RecordTtl"/></summary>
     public static readonly TimeSpan ClaimTtl = TimeSpan.FromMinutes(10);
+
+    internal Task<IDbContextTransaction> BeginAtomicAsync(CancellationToken ct) =>
+        db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
 
     /// <summary>
     /// 尝试以(用户, 路由, 键)占位。返回 true = 占位成功,调用方执行端点并在完成后
@@ -40,7 +45,9 @@ public class IdempotencyService(XsBigDataDbContext db)
     public async Task<bool> TryClaimAsync(int userId, string route, string key, string? bodyFingerprint, CancellationToken ct)
     {
         var now = BeijingClock.Now;
-        await db.IdempotencyRecords.Where(r => r.ExpiresAt < now).ExecuteDeleteAsync(ct);
+        await db.IdempotencyRecords
+            .Where(r => r.UserId == userId && r.Route == route && r.Key == key && r.ExpiresAt < now)
+            .ExecuteDeleteAsync(ct);
 
         db.IdempotencyRecords.Add(new IdempotencyRecord
         {
@@ -78,12 +85,14 @@ public class IdempotencyService(XsBigDataDbContext db)
     public async Task SaveResponseAsync(int userId, string route, string key, int statusCode, string body, CancellationToken ct)
     {
         var now = BeijingClock.Now;
-        await db.IdempotencyRecords
+        var updated = await db.IdempotencyRecords
             .Where(r => r.UserId == userId && r.Route == route && r.Key == key)
             .ExecuteUpdateAsync(u => u
                 .SetProperty(r => r.StatusCode, statusCode)
                 .SetProperty(r => r.ResponseBody, body)
                 .SetProperty(r => r.ExpiresAt, now + RecordTtl), ct);
+        if (updated != 1)
+            throw new InvalidOperationException("幂等占位记录丢失，无法保存响应");
     }
 
     /// <summary>读取既有记录的响应快照(回放用);进行中(StatusCode=0)与过期都返回 null、放行执行。

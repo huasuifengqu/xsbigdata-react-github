@@ -13,10 +13,9 @@ using Xunit;
 namespace XsBigData.Api.Tests;
 
 /// <summary>
-/// 服务端集成测试基建(覆盖率提升方案批次 B,2026-09-29 裁定:Testcontainers 一次性容器,
-/// 消除"无库静默跳过"):整测集合共享一个 postgres 容器与一个真实 Host(容器内自动迁移+种子),
-/// 各用例经 NewSessionClient 取独立 Cookie 罐,互不串会话。Docker Hub 不可达的环境先
-/// `docker pull docker.1ms.run/library/postgres:18-alpine` 并 tag 为 postgres:18-alpine。
+/// 同一个集成测试集合共享 PostgreSQL 18 容器和应用 Host。Host 在启动时应用迁移和种子。
+/// 各测试通过 NewSessionClient 使用独立 Cookie。该夹具必须能启动容器，
+/// XSBIGDATA_TEST_PG 只覆盖 PostgresTestDatabase 的数据库解析流程。
 /// </summary>
 public sealed class ServerFixture : IAsyncLifetime
 {
@@ -31,7 +30,7 @@ public sealed class ServerFixture : IAsyncLifetime
     public const string CollectionName = "server-integration";
 
     // Testcontainers 4.15.0 起无参构造已过时(CS0618),镜像改经构造参数传入(语义等价)
-    private readonly PostgreSqlContainer container = new PostgreSqlBuilder("postgres:18-alpine")
+    private readonly PostgreSqlContainer container = new PostgreSqlBuilder(PostgresTestDatabase.DefaultImage)
         .Build();
     private DirectoryInfo? keyDirectory;
 
@@ -45,7 +44,7 @@ public sealed class ServerFixture : IAsyncLifetime
         await container.StartAsync();
         // 覆盖率批次 S3:Host 启动/种子之前按契约建 legacy_mirror 四表——启动种子里
         // LegacyMirrorEnsure 的幂等补列随即走"表存在"真实路径,治理端点(隔离/同步运维/数据质量)
-        // 的就绪分支全进程可用(缺表兜底分支本就无行为差异:同样回空集)
+        // 的测试可以读写实际的治理数据。未建表时会走空结果或不可用分支。
         await LegacyMirrorSeedHelpers.BootstrapAsync(container.GetConnectionString());
         var keys = Directory.CreateTempSubdirectory("xsb-api-test-keys-");
         keyDirectory = keys;

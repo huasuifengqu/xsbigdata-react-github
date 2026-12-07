@@ -8,11 +8,8 @@
     // 口径:业务时间戳为北京时间墙钟(见 Infrastructure/BeijingClock),会话时区保持一致
     "Default": "Host=<PG主机>;Port=5432;Database=xsbigdata;Username=<运行账号>;Password=<强密码>;Timezone=Asia/Shanghai"
   },
-  "Database": {
-    // 审查 D-4:生产关闭自动迁移,由运维在发布窗口脱机执行 dotnet ef database update,
-    // 运行期账号仅需 DML 与分区维护所需权限(变更记录见文档)
-    "AutoMigrate": false
-  },
+  // 发布前由独立维护账号运行 --database-maintenance=prepare。
+  // 定时运行 --database-maintenance=partitions。生产 API 的连接串仅配置业务账号。
   "Security": {
     "EnforceProductionEnvironment": true
   },
@@ -38,13 +35,17 @@
     "UseHsts": true
   },
   "XsBigData": {
-    // 安全审查 H-7(2026-09-10):生产必填。未配置且 admin 未完成首设时启动即失败
-    // (DbSeeder fail-fast——旧模板注释宣称的兜底此前并不存在,现已真实落地)。
+    // 创建生产管理员时向数据库准备任务注入强密码。API 只检查管理员已初始化。
     // 口令策略(密码方案批次 2,2026-10-07):≥15 位且大写/小写/数字/特殊字符四类各至少
-    // 1 个,仅限 ASCII 可见字符(32-126,拒汉字/全角);不满足时 DbSeeder 仅告警不阻断启动,
+    // 1 个,仅限 ASCII 可见字符(32-126,拒汉字/全角);不满足时 DbSeeder 仅告警不阻断准备任务,
     // 但弱口令等于把 admin 暴露在公网——务必整串替换为自拟强密码。
     // 安全审查 H-1(2026-10-07):占位符以 REPLACE_ME 开头,连同旧示例值/测试值同族的
-    // harvest# 前缀口令都会被 DbSeeder 启动期 fail-fast 拦下——照抄示例不再可能静默生效
-    "BootstrapAdminPassword": "REPLACE_ME_StrongPassword_15chars+"
+    // harvest# 前缀口令都会被 DbSeeder 在准备任务中 拦下——照抄示例不再可能静默生效
+    "BootstrapAdminPassword": "REPLACE_ME_StrongPassword_15chars+",
+    "DataProtection": {
+      // 维护任务和 API 共用受限目录，建议放在版本目录之外的持久卷。
+      // 跨宿主恢复还需设置 CertificatePath，并独立保管证书和密码。
+      "KeyDirectory": ""
+    }
   }
 }

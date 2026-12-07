@@ -194,7 +194,7 @@ public static class QuarantineEndpoints
     /// </summary>
     private static async Task<IResult> ReplayAsync(
         QuarantineHandleRequest req, XsBigDataDbContext db, HttpContext http, AuditService audit,
-        PartitionMaintenanceService partitions,
+        PartitionMaintenanceService partitions, PartitionMaintenanceQueue queue, IHostEnvironment environment,
         CancellationToken ct)
     {
         if (!LegacyMirrorEnsure.IsQuarantineReady)
@@ -225,7 +225,8 @@ public static class QuarantineEndpoints
             return Results.Ok(ApiResult.Fail("没有本人认领且可重放的行"));
         }
 
-        await EnsurePartitionsForReplayAsync(db, partitions, ct);
+        if (!await EnsurePartitionsForReplayAsync(db, partitions, queue, environment.IsProduction(), ct))
+            return Results.Ok(ApiResult.Fail("已登记缺失分区，维护完成后请重新重放"));
         var inserted = await db.Database.ExecuteSqlRawAsync(QuarantineSql.InsertReplayReadings, ct);
         var finished = await db.Database.ExecuteSqlRawAsync(QuarantineSql.FinishReplay, ct);
         if (finished != picked)
@@ -306,13 +307,22 @@ public static class QuarantineEndpoints
             [from.ToString("yyyy-MM-dd HH:mm:ss"), to.ToString("yyyy-MM-dd HH:mm:ss"), req.Reason!, status!]), true);
     }
 
-    private static async Task EnsurePartitionsForReplayAsync(
-        XsBigDataDbContext db, PartitionMaintenanceService partitions, CancellationToken ct)
+    private static async Task<bool> EnsurePartitionsForReplayAsync(
+        XsBigDataDbContext db, PartitionMaintenanceService partitions, PartitionMaintenanceQueue queue,
+        bool production, CancellationToken ct)
     {
         var months = await db.Database.SqlQueryRaw<DateOnly>(QuarantineSql.ReplayMonths).ToListAsync(ct);
+        var ready = true;
         foreach (var month in months)
         {
             var date = month.ToDateTime(TimeOnly.MinValue);
+            if (production)
+            {
+                // 队列另用连接提交；本次重放的事务回滚后，请求仍可被维护任务处理。
+                ready &= await queue.RequestAsync(["sensor_readings"], date, date, ct);
+                continue;
+            }
+
             var child = "public." + PartitionNaming.Month("sensor_readings", date);
             var attached = await db.Database.SqlQuery<bool>($"""
                 SELECT EXISTS (SELECT FROM pg_inherits WHERE inhparent = to_regclass('public.sensor_readings')
@@ -323,6 +333,7 @@ public static class QuarantineEndpoints
                 await partitions.EnsureMonthsAsync(["sensor_readings"], date, date, ct);
             }
         }
+        return ready;
     }
 
     /// <summary>legacy_table 合法值校验:仅允许字母/数字/下划线/点,长度 1~128,防 SQL 注入。</summary>

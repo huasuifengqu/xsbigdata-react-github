@@ -2,13 +2,94 @@ using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Xunit;
+using XsBigData.Api.Infrastructure.Data;
+using XsBigData.Api.Infrastructure.Partitioning;
 
 namespace XsBigData.Api.Tests;
 
 public sealed class PartitionRequestEndpointTests
 {
+    [Fact]
+    public async Task 生产补建请求先落队列且维护任务可重复执行()
+    {
+        if (!await PostgresTestDatabase.EnsureAvailableAsync())
+            return;
+
+        await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development");
+            builder.UseSetting("Partitioning:Enabled", "false");
+        });
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
+        var queue = scope.ServiceProvider.GetRequiredService<PartitionMaintenanceQueue>();
+        var month = new DateTime(2138, 8, 1);
+        try
+        {
+            Assert.False(await queue.RequestAsync(["alert_events"], month, month, default));
+            Assert.False(await queue.RequestAsync(["alert_events"], month, month, default));
+            Assert.Equal(1, await db.Database.SqlQuery<int>($"""
+                SELECT count(*)::int AS "Value" FROM partition_maintenance_requests
+                WHERE table_name = 'alert_events' AND month = DATE '2138-08-01' AND completed_at IS NULL
+                """).SingleAsync());
+            Assert.False(await db.Database.SqlQuery<bool>($"""
+                SELECT to_regclass('public.alert_events_2138_08') IS NOT NULL AS "Value"
+                """).SingleAsync());
+
+            await queue.RunOnceAsync(db, default);
+            await queue.RunOnceAsync(db, default);
+            Assert.True(await queue.RequestAsync(["alert_events"], month, month, default));
+            Assert.Equal(1, await db.Database.SqlQuery<int>($"""
+                SELECT count(*)::int AS "Value" FROM partition_maintenance_requests
+                WHERE table_name = 'alert_events' AND month = DATE '2138-08-01' AND completed_at IS NOT NULL
+                """).SingleAsync());
+
+            await InterruptDetachAsync(db);
+            Assert.False(await queue.RequestAsync(["alert_events"], month, month, default));
+            await queue.RunOnceAsync(db, default);
+            Assert.True(await queue.RequestAsync(["alert_events"], month, month, default));
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlRawAsync("""
+                DELETE FROM partition_maintenance_requests WHERE table_name = 'alert_events' AND month = DATE '2138-08-01';
+                DROP TABLE IF EXISTS public.alert_events_2138_08;
+                """);
+        }
+    }
+
+    private static async Task InterruptDetachAsync(XsBigDataDbContext db)
+    {
+        await using var reader = new NpgsqlConnection(PostgresTestDatabase.EffectiveConnectionString());
+        await using var maintenance = new NpgsqlConnection(PostgresTestDatabase.EffectiveConnectionString());
+        await reader.OpenAsync();
+        await maintenance.OpenAsync();
+        await using var readerTransaction = await reader.BeginTransactionAsync();
+        await using var read = new NpgsqlCommand("SELECT 1 FROM public.alert_events LIMIT 0", reader, readerTransaction);
+        await read.ExecuteNonQueryAsync();
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await using var detach = new NpgsqlCommand("""
+            ALTER TABLE public.alert_events DETACH PARTITION public.alert_events_2138_08 CONCURRENTLY
+            """, maintenance);
+        var detached = detach.ExecuteNonQueryAsync(timeout.Token);
+        while (!await db.Database.SqlQuery<bool>($"""
+                   SELECT EXISTS (SELECT FROM pg_inherits
+                       WHERE inhrelid = 'public.alert_events_2138_08'::regclass AND inhdetachpending) AS "Value"
+                   """).SingleAsync(timeout.Token))
+        {
+            await Task.Delay(50, timeout.Token);
+        }
+
+        await timeout.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => detached);
+        await readerTransaction.RollbackAsync();
+    }
+
     [Fact]
     public async Task MachineKey_EnsuresOnePartition_AndReattachesArchivedRows()
     {

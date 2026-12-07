@@ -144,35 +144,30 @@ public static class ServiceRegistration
         // 审查 S-2:DataProtection 密钥持久化——Cookie 认证票据与 DVR 凭据加密(DvrEndpoints)都依赖密钥环,
         // 默认落点在重启/换服务账户/容器部署时会轮换,导致全员会话失效、DVR 密码永久不可解。
         // 与 migrator 侧同口径:存公共数据目录(ProgramData 全机可读、服务账户可写),应用名显式固定防路径漂移
+        var keyDirectory = builder.Configuration["XsBigData:DataProtection:KeyDirectory"];
+        var keyPath = string.IsNullOrWhiteSpace(keyDirectory)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                "XsBigData.Api", "DataProtection-Keys")
+            : Path.GetFullPath(keyDirectory, builder.Environment.ContentRootPath);
         var dataProtectionBuilder = builder.Services.AddDataProtection()
             .SetApplicationName("XsBigData.Api")
-            .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-                "XsBigData.Api", "DataProtection-Keys")));
-        // 审查 XS-NET-08:自定义持久化位置后框架不再自动加密密钥文件;Windows 单机部署用 DPAPI
-        // 做静态加密(仅本机可解),配合目录 ACL 只授权服务账号——密钥文件丢失即 Cookie/第三方凭据全部不可解,须纳入备份
-        if (OperatingSystem.IsWindows())
+            .PersistKeysToFileSystem(new DirectoryInfo(keyPath));
+        // 显式证书优先，便于跨宿主恢复。Windows 未配置证书时仍使用本机 DPAPI。
+        var certPath = builder.Configuration["XsBigData:DataProtection:CertificatePath"];
+        if (!string.IsNullOrWhiteSpace(certPath))
+        {
+            var cert = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadPkcs12FromFile(
+                certPath, builder.Configuration["XsBigData:DataProtection:CertificatePassword"]);
+            dataProtectionBuilder.ProtectKeysWithCertificate(cert);
+        }
+        else if (OperatingSystem.IsWindows())
         {
             dataProtectionBuilder.ProtectKeysWithDpapi();
         }
-        else
-        {
-            // 审查 XS-SEC-08:Linux/容器部署下密钥环默认明文,保护 DVR/农机/农联网密码与两套认证票据。
-            // 配置 XsBigData:DataProtection:CertificatePath(+ 可选 Password)即用证书静态加密;
-            // 未配置时启动期告警,要求部署清单把密钥目录挂载为受限卷并纳入该风险的书面接受
-            var certPath = builder.Configuration["XsBigData:DataProtection:CertificatePath"];
-            if (!string.IsNullOrWhiteSpace(certPath))
-            {
-                var cert = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadPkcs12FromFile(
-                    certPath, builder.Configuration["XsBigData:DataProtection:CertificatePassword"]);
-                dataProtectionBuilder.ProtectKeysWithCertificate(cert);
-            }
-        }
         // 非证书加密路径的明文密钥风险,等 Host 构建完再告警(构建前拿不到 ILoggerFactory)
-        var plaintextKeyWarningDir = !OperatingSystem.IsWindows()
-            && string.IsNullOrWhiteSpace(builder.Configuration["XsBigData:DataProtection:CertificatePath"])
-                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "XsBigData.Api", "DataProtection-Keys")
-                : null;
+        var plaintextKeyWarningDir = !OperatingSystem.IsWindows() && string.IsNullOrWhiteSpace(certPath)
+            ? keyPath
+            : null;
 
         // 安全审查 S2(2026-09-12):生产环境以 postgres 超管运行时启动告警。本地开发允许
         // trust/peer 免密(常以 postgres 账号),故不 fail-fast;生产部署必须注入专用低权业务账号
@@ -436,11 +431,13 @@ public static class ServiceRegistration
         builder.Services.AddSingleton<TimeProvider>(XsBigData.Api.Infrastructure.BeijingTimeProvider.Instance);
         // 后台服务在契约生成模式一律不注册:宿主从不 Start(进程内产文档即退出),注册本身虽无副作用,
         // 但"契约模式下后台服务宿主不存在"必须显式成立而非靠"恰好没启动"承载
-        // S1-08:迁移器可经内部端点请求补建月份分区,需要具体实例(不仅是 IHostedService)
+        // 生产 API 仅用队列和只读检查；独立维护命令执行分区变更。
         builder.Services.AddSingleton<PartitionMaintenanceService>();
+        builder.Services.AddSingleton<PartitionMaintenanceQueue>();
         if (!isContractGen)
         {
-            builder.Services.AddHostedService(sp => sp.GetRequiredService<PartitionMaintenanceService>());
+            if (!builder.Environment.IsProduction())
+                builder.Services.AddHostedService(sp => sp.GetRequiredService<PartitionMaintenanceService>());
             builder.Services.AddHostedService<AlertEvaluationBackgroundService>();
             // 会话吊销对常驻 WebSocket 生效:建连后无 HTTP 请求,Cookie 回查覆盖不到
             builder.Services.AddHostedService<AlertConnectionGuard>();

@@ -1,23 +1,22 @@
 namespace XsBigData.Api.Infrastructure.Partitioning;
 
 /// <summary>
-/// 分区维护配置(节名 Partitioning)。缺省内建两张分区表,配置文件可整体覆盖;
-/// 巡检逻辑只依赖「表名_YYYY_MM 月分区命名规约 + RANGE 月粒度」这一条约定(初始迁移均已遵守)。
+/// 分区维护配置，节名为 Partitioning。纳管表使用 RANGE 月分区，分区名为「表名_YYYY_MM」。
 /// </summary>
 public sealed class PartitioningOptions
 {
     public const string SectionName = "Partitioning";
 
-    /// <summary>总开关(false 时不启动维护巡检)。</summary>
+/// <summary>控制非生产宿主巡检及生产预建、归档。关闭后，生产维护命令仍补齐当月并处理已入队请求。</summary>
     public bool Enabled { get; set; } = true;
 
-    /// <summary>巡检间隔(分钟)。巡检是幂等状态比对而非按日期触发,停机跨月由下一轮自动补齐。</summary>
+/// <summary>非生产宿主的巡检间隔，单位为分钟。生产任务的执行频率由外部调度器配置。</summary>
     public int CheckIntervalMinutes { get; set; } = 60;
 
-    /// <summary>预建提前量:保证从当月起未来 N 个月的分区存在。</summary>
+/// <summary>当月之外再预建的月份数。设为 0 时只保证当月分区。</summary>
     public int CreateAheadMonths { get; set; } = 3;
 
-    /// <summary>纳管分区表清单(配置覆盖时须写出全部表)。</summary>
+/// <summary>纳管分区表清单，也作为 ETL 补建请求的表名白名单。</summary>
     public List<PartitionTableOptions> Tables { get; set; } =
     [
         new("sensor_readings", 12),
@@ -26,5 +25,5 @@ public sealed class PartitioningOptions
 }
 
 /// <param name="TableName">分区父表名(snake_case;DDL 标识符无法参数化,须符合 ^[a-z_][a-z0-9_]*$ 白名单)。</param>
-/// <param name="RetainMonths">保留月数(含当月):上界早于「当月起点-RetainMonths」的分区被 DETACH 归档;0 = 只保留当月;负数 = 不归档。</param>
+/// <param name="RetainMonths">当月之外保留的历史月数。分区上界不晚于「当月起点减去保留月数」时可归档。0 只保留当月及预建分区，-1 禁止归档。</param>
 public sealed record PartitionTableOptions(string TableName, int RetainMonths);

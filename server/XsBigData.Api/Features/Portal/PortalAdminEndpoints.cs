@@ -180,6 +180,13 @@ public static class PortalAdminEndpoints
         var rejectReason = req.Approve ? null : req.Reason!.Trim();
         // ExecuteUpdate 即时执行,不经 SaveChanges:显式事务包住"更新+审计"保证原子(审计失败则更新一并回滚)
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        if (entity.Status == PortalSupplyStatus.Withdrawn)
+        {
+            await PortalSupplyEndpoints.LockAccountAsync(db, entity.UserId, ct);
+            if (await PortalSupplyEndpoints.AtSupplyLimitAsync(db, entity.UserId, ct))
+                return Results.Ok(ApiResult.Fail(PortalSupplyEndpoints.SupplyLimitMessage));
+        }
+
         var updated = await db.PortalSupplyDemands
             .Where(s => s.Id == id && s.Status == entity.Status)
             .ExecuteUpdateAsync(s => s

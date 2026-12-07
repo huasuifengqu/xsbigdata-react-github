@@ -5,9 +5,8 @@ using XsBigData.Api.Infrastructure.Partitioning;
 namespace XsBigData.Api.Features.EtlGovernance;
 
 /// <summary>
-/// S1-08:主系统对迁移器暴露的幂等分区补建入口。迁移器写入读数/告警前若缺月分区,
-/// 携带内部密钥请求补齐;补建仍失败时迁移器保留检查点等待,不跨过未覆盖区间。
-/// 仅允许 Partitioning:Tables 纳管的表,端点本身不创建父表或修改保留策略。
+/// 迁移器通过机器密钥请求补建纳管表的月分区。生产环境缺分区时持久登记并返回 503，
+/// 由独立维护任务补齐，迁移器保留检查点后重试。非生产环境可直接补建。
 /// </summary>
 public static class PartitionRequestEndpoints
 {
@@ -25,6 +24,8 @@ public static class PartitionRequestEndpoints
         HttpContext http,
         IConfiguration configuration,
         PartitionMaintenanceService service,
+        PartitionMaintenanceQueue queue,
+        IHostEnvironment environment,
         EnsurePartitionsRequest request,
         CancellationToken ct)
     {
@@ -45,11 +46,20 @@ public static class PartitionRequestEndpoints
 
         try
         {
+            var from = request.FromMonth.ToDateTime(TimeOnly.MinValue);
+            var to = request.ToMonth.ToDateTime(TimeOnly.MinValue);
+            if (environment.IsProduction())
+            {
+                if (await queue.RequestAsync(request.Tables, from, to, ct))
+                    return Results.Ok(new { created = 0 });
+
+                http.Response.Headers.RetryAfter = "60";
+                return Results.Json(new { message = "已登记分区维护请求，请稍后重试" },
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+
             var created = await service.EnsureMonthsAsync(
-                request.Tables,
-                request.FromMonth.ToDateTime(TimeOnly.MinValue),
-                request.ToMonth.ToDateTime(TimeOnly.MinValue),
-                ct);
+                request.Tables, from, to, ct);
             return Results.Ok(new { created });
         }
         catch (ArgumentException ex)

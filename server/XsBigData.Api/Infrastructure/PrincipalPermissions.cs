@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using XsBigData.Api.Domain.Identity;
@@ -33,9 +34,9 @@ public static class PrincipalPermissions
     public const string BuiltInAdminRoleName = "超级管理员";
 
     private static readonly IReadOnlySet<string> AllSet =
-        AppPermissions.All.ToHashSet(StringComparer.Ordinal);
+        new ReadOnlySet<string>(AppPermissions.All.ToHashSet(StringComparer.Ordinal));
 
-    private static readonly IReadOnlySet<string> EmptySet = new HashSet<string>(StringComparer.Ordinal);
+    private static readonly IReadOnlySet<string> EmptySet = ReadOnlySet<string>.Empty;
 
     /// <summary>全量注册权限码(只读)。</summary>
     public static IReadOnlySet<string> All => AllSet;

@@ -34,9 +34,9 @@ public static class SettingEndpoints
         public const string KeyTencent = "map.key.tencent";
         public const string KeyBaidu = "map.key.baidu";
         public const string KeyGaode = "map.key.gaode";
-
-        public static readonly string[] SupportedProviders = ["tencent", "baidu", "gaode"];
     }
+
+    private static readonly string[] SupportedMapProviders = ["tencent", "baidu", "gaode"];
 
     // A-P2-15:HttpClient 名称提为共享常量(与 Program.cs 共用,见 Infrastructure/ExternalServices.cs)
     static SettingEndpoints()
@@ -173,7 +173,7 @@ public static class SettingEndpoints
         MapSettings req, XsBigDataDbContext db, HttpContext http, AuditService audit, CancellationToken ct)
     {
         var provider = Normalize(req.Provider);
-        if (provider is not null && !MapKeys.SupportedProviders.Contains(provider))
+        if (provider is not null && !SupportedMapProviders.Contains(provider))
         {
             return Results.Ok(ApiResponse<object>.Fail($"不支持的地图提供方:{provider}(可选 tencent/baidu/gaode)"));
         }

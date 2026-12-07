@@ -13,16 +13,15 @@ namespace XsBigData.Api.Infrastructure;
 /// 接线是逐端点的事实,这里不存前缀清单——清单不参与判定,改了也不会让覆盖面变化,留着只会误导。
 ///
 /// 请求带 <c>Idempotency-Key</c> 头时按(用户, 路由, 键)仲裁:占位成功 → 端点照常执行,
-/// 响应镜像进内存流后按真实结果分流——2xx 且 success=true 才落快照;键已有完成快照 → 字节回放
-/// (不重跑服务、不重复建记录);并发双发撞上首次仍在执行 → 409 引导稍后查看。
+/// 响应在内存中缓冲。HTTP 2xx 且 success=true 才保存快照，同键重试可回放原响应。
+/// 原子端点的并发请求可能等到首个事务提交后直接回放。占位冲突且仍无可回放快照时返回 409。
 /// 回放前另过一道请求体指纹判据:同一枚键承载了另一份请求体即拒绝复读(口径见
 /// <see cref="ComputeBodyFingerprintAsync"/>)。
 /// 不带头的请求、以及没声明 <see cref="AddIdempotencyKey"/> 的端点零开销放行:客户端是唯一知道
 /// 「哪两次点击是同一个提交意图」的一方,服务端不猜测。
-/// 失败不落快照:客户端失败保留原键,同键重提必须重新执行而不是回放旧错误——
-/// 业务失败(200+success=false 信封或 4xx/5xx 档)与端点异常都立即释放占位,
-/// 「提交失败要能重提」由机制兑现而不是等 TTL 过期。占位行只活 <see cref="IdempotencyService.ClaimTtl"/>,
-/// 进程中断等残留占位到期自愈;完成快照才是 24h 去重窗。
+/// 原子端点（如供需发布）用同一个请求 DbContext 提交业务写入和响应快照，失败时一并回滚。
+/// 传统端点的占位单独落库，业务失败或端点异常时尝试释放。若业务已写入但快照失败，
+/// 保留占位至 <see cref="IdempotencyService.ClaimTtl"/>，避免立即重试时再写一条。完成快照保留 24 小时。
 ///
 /// 为什么是中间件而不是端点过滤器:minimal API 的端点过滤器跑在**参数绑定之后**——轮到过滤器时
 /// JSON 体已被绑定读空,此时取指纹只会得到"空体的 SHA-256"(每份体都一样,判据静默失效)。
@@ -33,26 +32,26 @@ namespace XsBigData.Api.Infrastructure;
 public static class IdempotencyKeyGate
 {
     /// <summary>给「创建类」POST 端点声明幂等键仲裁(口径见 <see cref="IdempotencyKeyGate"/>)。
-    /// 端点必须回 ApiResponse 信封,且路径本身就是路由键的一部分——
-    /// 同用户同键打到别的路径视为不同意图</summary>
-    public static RouteHandlerBuilder AddIdempotencyKey(this RouteHandlerBuilder builder) =>
-        builder.WithMetadata(IdempotencyKeyMetadata.Instance);
+    /// 端点须返回带 success 字段的信封。同一个用户在不同路径上可以使用相同的键。</summary>
+    /// <param name="builder">要启用幂等处理的端点。</param>
+    /// <param name="atomic">启用后，端点须复用请求作用域的 DbContext 及现有事务，由中间件提交。</param>
+    public static RouteHandlerBuilder AddIdempotencyKey(this RouteHandlerBuilder builder, bool atomic = false) =>
+        builder.WithMetadata(atomic ? IdempotencyKeyMetadata.Atomic : IdempotencyKeyMetadata.Instance);
 
-    /// <summary>把闸挂到管线上。位置要在 CSRF 校验/认证/授权/限流之后、端点之前:
-    /// 既拿得到用户身份、防伪不合法的请求也不会占键(400 后占位随即释放,纯浪费)</summary>
+    /// <summary>挂在 CSRF 校验、认证、授权及限流之后，端点之前。被前置校验拒绝的请求不会占键。</summary>
     public static WebApplication UseIdempotencyKey(this WebApplication app)
     {
         app.Use(async (context, next) =>
         {
             if (!context.Request.Headers.TryGetValue("Idempotency-Key", out var raw)
                 || string.IsNullOrWhiteSpace(raw)
-                || context.GetEndpoint()?.Metadata.OfType<IdempotencyKeyMetadata>().Any() != true)
+                || context.GetEndpoint()?.Metadata.GetMetadata<IdempotencyKeyMetadata>() is not { } metadata)
             {
                 await next(context);
                 return;
             }
 
-            await ArbitrateAsync(context, next, raw.ToString(),
+            await ArbitrateAsync(context, next, raw.ToString(), metadata.AtomicCommit,
                 context.RequestServices.GetRequiredService<IdempotencyService>(),
                 // 本类是静态类,当不了 ILogger<T> 的类型参数——日志类别按全名给
                 context.RequestServices.GetRequiredService<ILoggerFactory>()
@@ -61,7 +60,7 @@ public static class IdempotencyKeyGate
         return app;
     }
 
-    private static async Task ArbitrateAsync(HttpContext ctx, RequestDelegate next, string rawKey,
+    private static async Task ArbitrateAsync(HttpContext ctx, RequestDelegate next, string rawKey, bool atomic,
         IdempotencyService svc, ILogger logger)
     {
         var ct = ctx.RequestAborted;
@@ -91,24 +90,21 @@ public static class IdempotencyKeyGate
         var fingerprint = await ComputeBodyFingerprintAsync(ctx.Request, ct);
 
         // 已有完成快照 → 字节回放(标记头供排查;状态码与首次一致)
-        if (await svc.GetCompletedAsync(userId, route, key, ct) is { } done)
+        if (await TryReplayAsync(ctx, svc, userId, route, key, fingerprint, ct))
         {
-            if (SameKeyDifferentBody(done.Fingerprint, fingerprint))
-            {
-                await Results.Json(
-                        ApiResult.Fail("同一枚 Idempotency-Key 承载了不同的请求体,请换新键后重新提交"),
-                        statusCode: StatusCodes.Status400BadRequest)
-                    .ExecuteAsync(ctx);
-                return;
-            }
-            ctx.Response.Headers["X-Idempotent-Replay"] = "true";
-            await Results.Text(done.Body, "application/json", Encoding.UTF8, done.StatusCode).ExecuteAsync(ctx);
             return;
         }
 
-        // 占位失败 = 并发双发中的慢者:首次仍在执行、快照未落——不替它编造结果,409 引导稍后查看
+        // 声明原子提交的端点使用同一个请求 DbContext；响应在事务成功前只写入内存。
+        await using var transaction = atomic ? await svc.BeginAtomicAsync(ct) : null;
+
+        // 占位冲突时，原子端点可再查一次快照。仍无可回放结果时返回 409。
         if (!await svc.TryClaimAsync(userId, route, key, fingerprint, ct))
         {
+            // 唯一键冲突可能在并发事务提交后才返回，此时可直接回放其完成结果。
+            if (atomic && await TryReplayAsync(ctx, svc, userId, route, key, fingerprint, ct))
+                return;
+
             ctx.Response.Headers["X-Idempotent-Replay"] = "in-flight";
             await Results.Json(ApiResult.Fail("同一提交正在处理中,请稍候查看结果"),
                     statusCode: StatusCodes.Status409Conflict)
@@ -118,7 +114,7 @@ public static class IdempotencyKeyGate
 
         // 占位成功:执行端点。旁路缓冲——真实输出先换成内存流,端点写什么就从那里原样读回什么,
         // 成败判据读的正是这份字节(拿到 IResult 是不可能的:闸在端点之前,响应还没成形)
-        var memory = new MemoryStream();
+        using var memory = new MemoryStream();
         var originalBody = ctx.Response.Body;
         ctx.Response.Body = memory;
         try
@@ -130,8 +126,11 @@ public static class IdempotencyKeyGate
             // 端点抛异常=事务没有产出行,立即释放占位让同键可以马上重提——把占位留给 TTL
             // 会让重提被误判成「首次仍在执行」而撞 409 假在途
             ctx.Response.Body = originalBody; // 半截响应不写出:异常交给更外层的兜底处理
-            logger.LogError(ex, "带幂等键的创建请求执行失败,释放占位:{Route}", route);
-            await svc.ReleaseClaimAsync(userId, route, key, CancellationToken.None);
+            if (!atomic)
+            {
+                logger.LogError(ex, "带幂等键的创建请求执行失败,释放占位:{Route}", route);
+                await svc.ReleaseClaimAsync(userId, route, key, CancellationToken.None);
+            }
             throw;
         }
 
@@ -147,16 +146,21 @@ public static class IdempotencyKeyGate
             {
                 // 快照的读存不随请求中止(客户端断开也要落,回放服务的是之后的重提)
                 await svc.SaveResponseAsync(userId, route, key, ctx.Response.StatusCode, body, CancellationToken.None);
+                if (transaction is not null)
+                    await transaction.CommitAsync(CancellationToken.None);
             }
             else
             {
                 // 业务失败(200+success=false 信封或 4xx/5xx 档):失败=服务校验/业务拒绝,
                 // 事务没有产出行,释放占位后同键重提重新执行是安全的;若把失败信封快照回放,
                 // 客户端「失败保留原键」的修正重提就会永远收到旧错误
-                await svc.ReleaseClaimAsync(userId, route, key, CancellationToken.None);
+                if (transaction is not null)
+                    await transaction.RollbackAsync(CancellationToken.None);
+                else
+                    await svc.ReleaseClaimAsync(userId, route, key, CancellationToken.None);
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!atomic)
         {
             // 缓冲/读体/落快照阶段的失败:端点已执行完、记录可能已建,占位必须保留——
             // 此刻释放,同键重提会重复建记录;宁让短期重试拿 409「稍后查看结果」,
@@ -170,6 +174,26 @@ public static class IdempotencyKeyGate
 
         memory.Position = 0;
         await memory.CopyToAsync(ctx.Response.Body, ct);
+    }
+
+    private static async Task<bool> TryReplayAsync(HttpContext ctx, IdempotencyService svc,
+        int userId, string route, string key, string? fingerprint, CancellationToken ct)
+    {
+        if (await svc.GetCompletedAsync(userId, route, key, ct) is not { } done)
+            return false;
+
+        if (SameKeyDifferentBody(done.Fingerprint, fingerprint))
+        {
+            await Results.Json(
+                    ApiResult.Fail("同一枚 Idempotency-Key 承载了不同的请求体,请换新键后重新提交"),
+                    statusCode: StatusCodes.Status400BadRequest)
+                .ExecuteAsync(ctx);
+            return true;
+        }
+
+        ctx.Response.Headers["X-Idempotent-Replay"] = "true";
+        await Results.Text(done.Body, "application/json", Encoding.UTF8, done.StatusCode).ExecuteAsync(ctx);
+        return true;
     }
 
     /// <summary>幂等键长度护栏:UUID 形态 36 字符,超长的键只可能是客户端实现错误。
@@ -246,9 +270,13 @@ public static class IdempotencyKeyGate
 /// ——声明与生效同源,不会各说一套(反查在测试里,真跑在管线用例里)</summary>
 public sealed class IdempotencyKeyMetadata
 {
-    internal static readonly IdempotencyKeyMetadata Instance = new();
+    internal static readonly IdempotencyKeyMetadata Instance = new(false);
+    internal static readonly IdempotencyKeyMetadata Atomic = new(true);
 
-    private IdempotencyKeyMetadata()
+    internal bool AtomicCommit { get; }
+
+    private IdempotencyKeyMetadata(bool atomicCommit)
     {
+        AtomicCommit = atomicCommit;
     }
 }

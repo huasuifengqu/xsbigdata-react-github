@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
+using XsBigData.Api.Infrastructure.Alerting;
 
-namespace XsBigData.Api.Infrastructure.Alerting;
+namespace XsBigData.Api.Features.Alerts;
 
 /// <summary>
 /// 告警评估调度:启动先跑一轮(消化停机期间的存量读数),之后按 EvaluateIntervalMinutes 周期循环;

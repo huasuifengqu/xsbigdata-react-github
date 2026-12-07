@@ -10,7 +10,8 @@ namespace XsBigData.Api.Infrastructure;
 /// 1) 页面/静态资源 GET 且 Accept 为 HTML 导航时顺手签发令牌对(SPA 首载即获得 token,无需独立端点);
 /// 2) /api/auth/csrf 令牌引导端点(CSRF-DEV):前后端分离调试时(Vite :5173)页面 HTML 由 Vite 返回,
 ///    上面的导航签发分支永不触发——由本路径显式签发,签发后固定回 204;
-/// 3) /api 下非安全方法(POST/PUT/DELETE/PATCH)校验 antiforgery token,豁免见 <see cref="ExemptWritePrefixes"/>。
+/// 3) /api 下的 POST、PUT、DELETE、PATCH 校验防伪令牌。匿名认证入口的豁免见
+///    <see cref="ExemptWritePrefixes"/>，另豁免仅使用机器密钥的内部补建分区 POST。
 /// 挂载位置:认证/授权/限流之后、派生闸与幂等闸之前(次序因果见 Program.cs 管线注释)。
 /// </summary>
 public static class CsrfMiddleware

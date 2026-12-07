@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
@@ -956,6 +957,148 @@ public class PortalWriteFlowEndpointTests(ServerFixture fixture)
     }
 
     // ---- 封顶类用例(直插数据顶满后清理,故以"龘"前缀排序垫后) ----
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task 龘_供需发布_并发抢最后一条额度且恢复撤回信息不能超额(bool withKey)
+    {
+        var marker = ScreenSeedHelpers.NewMarker();
+        var portal = await PortalAsync();
+        var owner = await PortalUserIdAsync(portal);
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
+        var active = await db.PortalSupplyDemands.CountAsync(s => s.UserId == owner && s.Status != PortalSupplyStatus.Withdrawn);
+        Assert.InRange(active, 0, 19);
+
+        try
+        {
+            var withdrawn = SupplyRow(owner, $"withdrawn-{marker}", PortalSupplyStatus.Withdrawn);
+            db.PortalSupplyDemands.Add(withdrawn);
+            db.PortalSupplyDemands.AddRange(Enumerable.Range(0, 19 - active)
+                .Select(i => SupplyRow(owner, $"fill-{i}-{marker}", PortalSupplyStatus.PendingReview)));
+            await db.SaveChangesAsync();
+
+            using var a = SupplyRequest(portal, $"post-a-{marker}", withKey ? Guid.NewGuid().ToString("N") : null);
+            using var b = SupplyRequest(portal, $"post-b-{marker}", withKey ? Guid.NewGuid().ToString("N") : null);
+            var responses = await Task.WhenAll(portal.SendAsync(a), portal.SendAsync(b));
+            using var first = responses[0];
+            using var second = responses[1];
+            var envelopes = await Task.WhenAll(first.ReadEnvelopeAsync(), second.ReadEnvelopeAsync());
+            Assert.Single(envelopes, r => r.Success);
+            Assert.Contains("在途信息已达上限", Assert.Single(envelopes, r => !r.Success).Message);
+            Assert.Equal(20, await db.PortalSupplyDemands.CountAsync(s => s.UserId == owner && s.Status != PortalSupplyStatus.Withdrawn));
+
+            var retry = await portal.PutEnvelopeAsync(
+                $"/api/portal/my/supply-demands/{withdrawn.Id}", SupplyBody($"resubmit-{marker}"));
+            Assert.False(retry.Success);
+            Assert.Contains("在途信息已达上限", retry.Message);
+            var review = await ReviewSupplyAsync(withdrawn.Id, approve: true);
+            Assert.False(review.Success);
+            Assert.Contains("在途信息已达上限", review.Message);
+            Assert.Equal(PortalSupplyStatus.Withdrawn, await db.PortalSupplyDemands.AsNoTracking()
+                .Where(s => s.Id == withdrawn.Id).Select(s => s.Status).SingleAsync());
+        }
+        finally
+        {
+            await db.PortalSupplyDemands.Where(row => row.UserId == owner && row.Title!.EndsWith(marker))
+                .ExecuteDeleteAsync();
+        }
+    }
+
+    [Fact]
+    public async Task 供需发布_丢弃首次响应后同键重试返回原记录()
+    {
+        var marker = ScreenSeedHelpers.NewMarker();
+        var portal = await PortalAsync();
+        var owner = await PortalUserIdAsync(portal);
+        var title = $"response-lost-{marker}";
+        var key = Guid.NewGuid().ToString("N");
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
+        try
+        {
+            using (var first = SupplyRequest(portal, title, key))
+            using (var dropped = await portal.SendAsync(first))
+                Assert.Equal(HttpStatusCode.OK, dropped.StatusCode);
+
+            // 模拟客户端没有拿到可用业务结果，客户端不知道原记录 ID。
+            var rowId = await db.PortalSupplyDemands.Where(row => row.UserId == owner && row.Title == title)
+                .Select(row => row.Id).SingleAsync();
+            using var retry = SupplyRequest(portal, title, key);
+            using var response = await portal.SendAsync(retry);
+            Assert.Equal("true", Assert.Single(response.Headers.GetValues("X-Idempotent-Replay")));
+            Assert.Equal(rowId, (await response.ReadEnvelopeAsync()).Data.GetInt32());
+            Assert.Equal(1, await db.PortalSupplyDemands.CountAsync(row => row.UserId == owner && row.Title == title));
+        }
+        finally
+        {
+            await db.PortalSupplyDemands.Where(row => row.UserId == owner && row.Title == title).ExecuteDeleteAsync();
+            await db.IdempotencyRecords.Where(row => row.UserId == owner && row.Key == key).ExecuteDeleteAsync();
+        }
+    }
+
+    [Fact]
+    public async Task 供需发布_快照写入故障会回滚记录和占位()
+    {
+        const string key = "xs-test-p0-supply-snapshot-failure";
+        var marker = ScreenSeedHelpers.NewMarker();
+        var title = $"snapshot-failure-{marker}";
+        var portal = await PortalAsync();
+        var owner = await PortalUserIdAsync(portal);
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
+        // 数据库只拒绝此测试键变为完成态，供需插入和占位写入会照常执行。
+        await db.Database.ExecuteSqlRawAsync("""
+            ALTER TABLE idempotency_records ADD CONSTRAINT test_p0_reject_supply_snapshot
+            CHECK (key <> 'xs-test-p0-supply-snapshot-failure' OR status_code = 0) NOT VALID
+            """);
+        try
+        {
+            using var request = SupplyRequest(portal, title, key);
+            using var response = await portal.SendAsync(request);
+            Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+            Assert.False(await db.PortalSupplyDemands.AnyAsync(row => row.UserId == owner && row.Title == title));
+            Assert.False(await db.IdempotencyRecords.AnyAsync(row => row.UserId == owner && row.Key == key));
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE idempotency_records DROP CONSTRAINT test_p0_reject_supply_snapshot
+                """);
+            await db.PortalSupplyDemands.Where(row => row.UserId == owner && row.Title == title).ExecuteDeleteAsync();
+            await db.IdempotencyRecords.Where(row => row.UserId == owner && row.Key == key).ExecuteDeleteAsync();
+        }
+    }
+
+    private static PortalSupplyDemand SupplyRow(int owner, string title, PortalSupplyStatus status) => new()
+    {
+        UserId = owner,
+        Title = title,
+        Content = "测试供需额度用的有效正文。",
+        Category = PortalSupplyCategory.Other,
+        ContactPhone = "13801380072",
+        Status = status,
+        CreateTime = BeijingClock.Now,
+        UpdateTime = BeijingClock.Now,
+    };
+
+    private static object SupplyBody(string title) => new
+    {
+        category = "Other", title, content = "测试并发、重试与响应的有效供需正文。", contactPhone = "13801380072",
+    };
+
+    private static HttpRequestMessage SupplyRequest(SessionClient portal, string title, string? key)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/portal/my/supply-demands")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(SupplyBody(title)), Encoding.UTF8, "application/json"),
+        };
+        if (key is not null)
+            request.Headers.Add("Idempotency-Key", key);
+        request.Headers.TryAddWithoutValidation("X-XSRF-TOKEN", portal.RawCookie("XSRF-REQUEST"));
+        return request;
+    }
 
     [Fact]
     public async Task 龘_供需发布_在途二十条封顶()

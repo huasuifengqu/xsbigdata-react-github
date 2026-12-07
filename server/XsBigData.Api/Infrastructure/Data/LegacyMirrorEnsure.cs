@@ -35,6 +35,16 @@ public static class LegacyMirrorEnsure
     private const string MissingTableReason =
         "legacy_mirror.quarantine_readings 不存在(Migrator 尚未运行),已跳过补列";
 
+    internal static async Task ProbeRuntimeAsync(XsBigDataDbContext db, ILogger logger, CancellationToken ct)
+    {
+        var exists = await db.Database.SqlQuery<bool>($"""
+            SELECT to_regclass('legacy_mirror.quarantine_readings') IS NOT NULL AS "Value"
+            """).SingleAsync(ct);
+        if (exists)
+            await VerifyQuarantineSchemaAsync(db, logger, ct, force: true);
+        _ready = exists;
+    }
+
     /// <summary>
     /// quarantine_readings 是否已可用(表存在且列已补齐);治理端点据此回退空集。
     /// 缺表(Migrator 未跑过)时保持 false——治理端点走空集兜底而非直查不存在的表。
@@ -86,9 +96,10 @@ public static class LegacyMirrorEnsure
     /// 不一致时记 Critical 并抛异常终止启动——列漂移意味着治理端点 SQL 必然出错,带着错 schema
     /// 上线只会把问题推迟到运行期。仅在表已存在时调用(缺表由 EnsureQuarantineStatusColumnsAsync 跳过)。
     /// </summary>
-    public static async Task VerifyQuarantineSchemaAsync(XsBigDataDbContext db, Microsoft.Extensions.Logging.ILogger logger)
+    public static async Task VerifyQuarantineSchemaAsync(
+        XsBigDataDbContext db, ILogger logger, CancellationToken ct = default, bool force = false)
     {
-        if (_verified)
+        if (_verified && !force)
         {
             return;
         }
@@ -99,12 +110,12 @@ public static class LegacyMirrorEnsure
                 FROM information_schema.columns
                 WHERE table_schema = 'legacy_mirror' AND table_name = 'quarantine_readings'
                 """)
-            .ToListAsync())
+            .ToListAsync(ct))
             .ToDictionary(r => r.ColumnName, r => r.DataType.ToLowerInvariant());
 
         // 2026-09-11:表不存在时 information_schema 返回空集,会把全部期望列判成"缺少"。
         // 缺表不是列漂移,直接返回;正常路径已由 Ensure 的跳过语义拦截,此处为纵深防御。
-        if (actual.Count == 0)
+        if (actual.Count == 0 && !force)
         {
             return;
         }

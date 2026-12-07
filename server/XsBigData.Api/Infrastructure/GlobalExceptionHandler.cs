@@ -7,20 +7,8 @@ using Npgsql;
 namespace XsBigData.Api.Infrastructure;
 
 /// <summary>
-/// 全局异常兜底(安全审查补充报告 B2 / TODO.md:50)。
-///
-/// 此前 <c>Program.cs</c> 管线无任何异常处理中间件,未捕获异常的行为完全取决于环境:
-///   - Development(<c>launchSettings.json</c> 固定为 Development,<c>dotnet run</c> 会读它):
-///     自动挂 DeveloperExceptionPage,回传完整堆栈与 SQL —— README:51 的"生产构建步骤"恰是
-///     <c>dotnet run</c>,等于生产环境也在漏堆栈;
-///   - Production:裸 500,无任何说明,前端只能显示"请求失败(500)"。
-///
-/// 本处理器让 Production 侧有确定行为:统一回 <see cref="ProblemDetails"/>,
-/// 已知异常类型给业务可读的标题(<see cref="DbUpdateException"/> 即 TODO.md:50 提的 FK 冲突裸 500)。
-/// Development 仍保留 DeveloperExceptionPage(WebApplication 会把它插在本中间件之前),便于本地排障。
-///
-/// 细节:响应里只给标题与 traceId,**不含异常消息/堆栈/SQL**——异常文本可能携带连接串片段、
-/// 表结构与约束名,直接回传即是信息泄露。
+/// 记录交给此处理器的异常。响应尚未开始时返回 <see cref="ProblemDetails"/>，含状态、标题、请求路径和 traceId。
+/// 已知数据约束冲突返回可读标题。响应不包含异常详情，可通过 traceId 关联日志。
 /// </summary>
 public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IExceptionHandler
 {
@@ -28,7 +16,7 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
     {
         logger.LogError(exception, "未处理异常 {Method} {Path}", http.Request.Method, http.Request.Path);
 
-        // 响应已开始写出,状态码无法再改;让框架按原路径终止
+        // 响应已开始时标记异常已处理，保留已写出的状态和响应体。
         if (http.Response.HasStarted)
         {
             return true;
@@ -52,7 +40,7 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
             // 其余数据更新异常(并发冲突、约束缺失等)维持通用 409 文案
             DbUpdateException => (StatusCodes.Status409Conflict, "数据保存失败:可能存在重复编号或仍被引用的关联数据"),
 
-            // 任务取消属客户端断开/停机,不是故障,交给框架按 499 语义静默终止
+            // 取消异常进入本处理器时，映射为 499。
             OperationCanceledException => (StatusCodes.Status499ClientClosedRequest, "请求已取消"),
 
             _ => (StatusCodes.Status500InternalServerError, "服务器内部错误"),

@@ -7,7 +7,7 @@ namespace XsBigData.Api.Infrastructure;
 /// </summary>
 public static class DeviceStreamUrl
 {
-    public static readonly string[] AllowedSchemes = ["rtsp", "rtsps", "http", "https", "ws", "wss"];
+    private static readonly string[] AllowedSchemes = ["rtsp", "rtsps", "http", "https", "ws", "wss"];
 
     /// <summary>返回错误文案,null 表示通过(含"未配置")。</summary>
     public static string? Validate(string? url)

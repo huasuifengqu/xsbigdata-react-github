@@ -8,10 +8,9 @@ using XsBigData.Api.Infrastructure.Data;
 namespace XsBigData.Api.Infrastructure.Partitioning;
 
 /// <summary>
-/// 分区维护巡检:每小时比对各分区表「期望分区集合 vs pg_inherits 实际」,
-/// 缺失的未来/当月分区补建(CREATE … PARTITION OF,仅 SHARE UPDATE EXCLUSIVE 锁不阻塞读写),
-/// 超保留期的分区 DETACH CONCURRENTLY 归档。幂等状态检查而非按日期触发——服务重启/宕机后下一轮自动补齐。
-/// DETACH 后不 DROP:分区保留为同名普通表,历史数据可回查/可 ATTACH 回来,人工归档后再清理。
+/// 负责按月补建、挂接和归档分区。非生产环境在 API 内定期巡检，生产环境由独立维护命令调用。
+/// 补建或重新挂接可能取得父表的 ACCESS EXCLUSIVE 锁，维护期间可能短暂阻塞读写。
+/// 超过保留窗口的分区使用 DETACH CONCURRENTLY 分离。同名归档表及其中的数据保留，可重新挂接。
 /// 技术债清单 3.5(A-16 剩余):月边界基准由注入的 TimeProvider 提供(北京时间口径),
 /// 单测可注入固定时钟确定性覆盖跨月判定。
 /// </summary>
@@ -88,22 +87,7 @@ public sealed class PartitionMaintenanceService(
     public async Task<int> EnsureMonthsAsync(
         IReadOnlyCollection<string> tableNames, DateTime fromMonth, DateTime toMonth, CancellationToken ct)
     {
-        var allowed = options.Value.Tables.Select(t => t.TableName).ToHashSet(StringComparer.Ordinal);
-        var tables = tableNames.Distinct(StringComparer.Ordinal).ToArray();
-        var start = new DateTime(fromMonth.Year, fromMonth.Month, 1);
-        var end = new DateTime(toMonth.Year, toMonth.Month, 1);
-        if (end < start || end == new DateTime(9999, 12, 1))
-        {
-            throw new ArgumentException("月份范围非法");
-        }
-
-        foreach (var tableName in tables)
-        {
-            if (tableName is null || !allowed.Contains(tableName) || !TableNameRegex.IsMatch(tableName))
-            {
-                throw new ArgumentException($"分区表未纳管或标识符非法:{tableName}");
-            }
-        }
+        var (tables, start, end) = ValidateMonths(tableNames, fromMonth, toMonth);
 
         var created = 0;
         using var scope = scopeFactory.CreateScope();
@@ -167,7 +151,47 @@ public sealed class PartitionMaintenanceService(
         return created;
     }
 
-    internal async Task MaintainAsync(XsBigDataDbContext db, PartitionTableOptions table, CancellationToken ct)
+    internal (string[] Tables, DateTime Start, DateTime End) ValidateMonths(
+        IReadOnlyCollection<string> tableNames, DateTime fromMonth, DateTime toMonth)
+    {
+        var allowed = options.Value.Tables.Select(t => t.TableName).ToHashSet(StringComparer.Ordinal);
+        var tables = tableNames.Distinct(StringComparer.Ordinal).ToArray();
+        var start = new DateTime(fromMonth.Year, fromMonth.Month, 1);
+        var end = new DateTime(toMonth.Year, toMonth.Month, 1);
+        if (end < start || end == new DateTime(9999, 12, 1))
+            throw new ArgumentException("月份范围非法");
+
+        foreach (var table in tables)
+        {
+            if (table is null || !allowed.Contains(table) || !TableNameRegex.IsMatch(table))
+                throw new ArgumentException($"分区表未纳管或标识符非法:{table}");
+        }
+        return (tables, start, end);
+    }
+
+    internal async Task CompletePendingDetachesAsync(
+        XsBigDataDbContext db, IReadOnlyCollection<string> tableNames, DateTime now, CancellationToken ct)
+    {
+        var (tables, _, _) = ValidateMonths(tableNames, now, now);
+        foreach (var table in tables)
+        {
+            var parent = "public." + table;
+            var children = await db.Database.SqlQuery<string>($"""
+                SELECT format('%I.%I', n.nspname, c.relname) AS "Value"
+                FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE i.inhparent = to_regclass({parent}) AND i.inhdetachpending
+                """).ToListAsync(ct);
+            foreach (var child in children)
+            {
+                // 并发分离分两阶段。进程中断后，先完成分离才能重新挂接。
+                var sql = $"ALTER TABLE {parent} DETACH PARTITION {child} FINALIZE";
+                await db.Database.ExecuteSqlRawAsync(sql, Array.Empty<object>(), ct);
+            }
+        }
+    }
+
+    internal async Task MaintainAsync(XsBigDataDbContext db, PartitionTableOptions table, CancellationToken ct, bool strict = false)
     {
         if (!TableNameRegex.IsMatch(table.TableName))
         {
@@ -220,24 +244,31 @@ public sealed class PartitionMaintenanceService(
 
         var monthStart = new DateTime(now.Year, now.Month, 1);
         var archiveCutoff = monthStart.AddMonths(-table.RetainMonths);
+        // 给补建后重试的迁移器和操作者留出时间。
+        var protectedMonths = (await db.Database.SqlQuery<DateOnly>($"""
+            SELECT month AS "Value" FROM partition_maintenance_requests
+            WHERE table_name = {table.TableName}
+              AND (completed_at IS NULL OR completed_at >= now() - interval '1 day')
+            """).ToListAsync(ct)).ToHashSet();
         foreach (var partitionName in existing)
         {
             var upperBound = ParseUpperBound(partitionName, table.TableName);
-            if (upperBound is null || upperBound > archiveCutoff)
+            if (upperBound is null || upperBound > archiveCutoff
+                || protectedMonths.Contains(DateOnly.FromDateTime(upperBound.Value.AddMonths(-1))))
             {
                 continue;
             }
 
             // CONCURRENTLY 不能在事务块内执行:必须单语句、单次调用。EF 不为单条命令开事务,
             // 但绝不可与其它语句拼接(Npgsql 把同一命令内多语句当隐式事务块),也不可包进 BeginTransaction。
-            // CONCURRENTLY 分两阶段、可能因等待并发事务而失败,失败记日志——状态检查幂等,下一轮自动重试。
+// CONCURRENTLY 分两阶段。生产维护命令会在下一轮先完成中断的分离，再处理补建和归档。
             var detachSql = FormattableString.Invariant($"ALTER TABLE {table.TableName} DETACH PARTITION {partitionName} CONCURRENTLY");
             try
             {
                 await db.Database.ExecuteSqlRawAsync(detachSql, ct);
                 logger.LogInformation("已归档分区 {Partition}(DETACH CONCURRENTLY,保留为普通表)", partitionName);
             }
-            catch (PostgresException ex)
+            catch (PostgresException ex) when (!strict)
             {
                 logger.LogWarning(ex, "分区 {Partition} DETACH CONCURRENTLY 失败,下一轮巡检重试", partitionName);
             }
