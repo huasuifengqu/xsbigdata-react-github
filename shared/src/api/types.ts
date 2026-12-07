@@ -113,15 +113,22 @@ export type PagedResultContractAligned = AssertTrue<AllCellsAligned<PagedAligns>
  * 拼接父 path 前缀(父为 /console、子为 workbench → /console/workbench)。
  */
 export interface NavItem {
-  key: number
-  title: string
-  icon: string | null
-  path: string | null
-  children: NavItem[]
+  readonly key: number
+  readonly title: string
+  readonly icon: string | null
+  readonly path: string | null
+  readonly children: readonly NavItem[]
+}
+
+export type ReadonlyMenuNode = Readonly<Omit<MenuNode, 'children'>> & {
+  readonly children: readonly ReadonlyMenuNode[]
 }
 
 /** 把后端菜单树折算为侧栏导航树(仅 Directory/Page,隐藏与停用项过滤;businessBlocked 由调用方控制)。 */
-export function toNavItems(menus: MenuNode[], parentPath = ''): NavItem[] {
+export function toNavItems(
+  menus: readonly ReadonlyMenuNode[],
+  parentPath = '',
+): readonly NavItem[] {
   const items: NavItem[] = []
   for (const menu of menus) {
     if (!menu.state || !menu.visible || menu.menuType === 'Button') continue
@@ -143,7 +150,7 @@ export function toNavItems(menus: MenuNode[], parentPath = ''): NavItem[] {
 }
 
 /** 第一个可见 Page 的完整路径(登录后的默认落地页);无可见菜单时为 null。 */
-export function firstNavPath(items: NavItem[]): string | null {
+export function firstNavPath(items: readonly NavItem[]): string | null {
   for (const item of items) {
     if (item.path) return item.path
     const found = firstNavPath(item.children)

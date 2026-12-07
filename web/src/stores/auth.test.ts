@@ -1,4 +1,4 @@
-import type { MenuNode } from '@shared/api/types'
+import type { MeInfo, MenuNode } from '@shared/api/types'
 
 import { beforeEach, describe, expect, it } from 'vitest'
 
@@ -99,6 +99,39 @@ describe('auth store:会话状态机', () => {
     const s = useAuthStore.getState()
     expect(s.businessBlocked).toBe(false)
     expect(s.navItems).toHaveLength(1)
+  })
+
+  it('调用方改写响应及其子对象后，既有会话快照和导航保持一致', () => {
+    const input: MeInfo = {
+      user: { id: 3, username: 'op2', displayName: '操作员二', roles: ['操作员'] },
+      permissions: ['user:list'],
+      menus: structuredClone(MENUS),
+      scope: { scopeAll: false, bases: [{ id: 7, name: '东园' }], currentBaseId: 7 },
+    }
+    useAuthStore.getState().setSession(input)
+    const old = useAuthStore.getState()
+    expect(input).toEqual(old.me)
+
+    input.user.roles.push('新角色')
+    input.permissions.splice(0, 1, 'role:auth')
+    const children = input.menus[0]!.children
+    children[0] = { ...children[0]!, name: '新名称' }
+    input.scope.bases[0] = { id: 7, name: '西园' }
+
+    expect(old.me?.user.roles).toEqual(['操作员'])
+    expect(old.me?.permissions).toEqual(['user:list'])
+    expect(old.me?.menus[0]?.children[0]?.name).toBe('工作台')
+    expect(old.me?.scope.bases[0]?.name).toBe('东园')
+    expect(old.navItems[0]?.children[0]?.title).toBe('工作台')
+
+    old.setSession(input)
+
+    const current = useAuthStore.getState()
+    expect(current.me).not.toBe(old.me)
+    expect(current.me).toEqual(input)
+    expect(current.hasPermission('role:auth')).toBe(true)
+    expect(current.navItems[0]?.children[0]?.title).toBe('新名称')
+    expect(old.me?.permissions).toEqual(['user:list'])
   })
 })
 

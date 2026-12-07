@@ -43,9 +43,9 @@ describe('supplyRowActions(状态 × 动作全组合)', () => {
 
 // ---- hooks 部分(useSupplyList / useSupplyRowActions):renderHook + QueryClient 接线 ----
 // @vitest-environment jsdom
-import { createElement, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
+import { createElement, type ReactNode } from 'react'
 
 import { useSupplyList, useSupplyRowActions } from './portal'
 

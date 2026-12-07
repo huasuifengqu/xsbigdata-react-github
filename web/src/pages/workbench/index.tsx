@@ -436,13 +436,11 @@ function LiveMonitorCard() {
   })
   const effectivePlotName = plotName || plots.data?.[0]?.name || ''
 
+  const nodeFilters =
+    effectiveBaseId != null ? { baseId: effectiveBaseId, maxAgeHours: 0 } : { maxAgeHours: 0 }
   const nodes = useQuery({
-    queryKey: wbKeys.nodes(effectiveBaseId),
-    queryFn: ({ signal }) =>
-      screenApi.industryScreen.mapNodes(
-        effectiveBaseId != null ? { baseId: effectiveBaseId, maxAgeHours: 0 } : { maxAgeHours: 0 },
-        signal,
-      ),
+    queryKey: wbKeys.nodes(effectiveBaseId, nodeFilters.maxAgeHours),
+    queryFn: ({ signal }) => screenApi.industryScreen.mapNodes(nodeFilters, signal),
     enabled: effectiveBaseId != null,
   })
 

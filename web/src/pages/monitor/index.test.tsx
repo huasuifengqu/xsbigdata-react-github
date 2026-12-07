@@ -1,8 +1,9 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { renderPage } from '../../test/ui'
+import { HistoryPanel } from '../screen/detail/HistoryPanel'
 
 import { MonitorPage } from './index'
 
@@ -26,20 +27,22 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/api/devices', () => ({
-  devicesApi: {
-    cameras: { list: mocks.cameras },
-    screen: {
-      mapNodes: mocks.mapNodes,
-      controlDevices: mocks.controlDevices,
-      sensorHistory: mocks.sensorHistory,
-      valveCommand: mocks.valveCommand,
-    },
+  devicesApi: { cameras: { list: mocks.cameras } },
+}))
+
+vi.mock('@/api/device-monitoring', () => ({
+  deviceMonitoringApi: {
+    mapNodes: mocks.mapNodes,
+    controlDevices: mocks.controlDevices,
+    sensorHistory: mocks.sensorHistory,
+    valveCommand: mocks.valveCommand,
   },
 }))
 
 vi.mock('@/api/screen', () => ({
   screenApi: {
     industryScreen: {
+      sensorHistory: mocks.sensorHistory,
       valve: mocks.valve,
       valveCommands: mocks.valveCommands,
     },
@@ -112,7 +115,7 @@ beforeEach(() => {
     { id: 9, name: '泵控器', plotName: '一号塘', onOff: false },
   ])
   mocks.sensorHistory.mockResolvedValue({ unit: '℃', points: [] })
-  mocks.valveCommand.mockResolvedValue({ id: 9 })
+  mocks.valveCommand.mockResolvedValue({ id: 9, state: 'pending', stateLabel: '待派发' })
   mocks.valve.mockResolvedValue({
     pending: true,
     state: 'pending',
@@ -125,6 +128,26 @@ beforeEach(() => {
 })
 
 describe('监控中心:节点与读数', () => {
+  it('监控中心与大屏的同一传感器共用正在进行的历史请求', async () => {
+    const pending = Promise.withResolvers<{ unit: string; points: [] }>()
+    mocks.sensorHistory.mockReturnValue(pending.promise)
+
+    renderPage(
+      <>
+        <MonitorPage />
+        <HistoryPanel sensorId={101} name="水温" unit="℃" />
+      </>,
+    )
+
+    await screen.findByText('水温计')
+    expect(mocks.sensorHistory).toHaveBeenCalledTimes(1)
+    await userEvent.click(screen.getByText('水温计'))
+    expect(await screen.findByText('历史曲线:水温计')).toBeTruthy()
+    await act(async () => pending.resolve({ unit: '℃', points: [] }))
+    expect(mocks.sensorHistory).toHaveBeenCalledTimes(1)
+    expect(mocks.sensorHistory).toHaveBeenCalledWith(101, expect.anything())
+  })
+
   it('默认选中第一个有读数的节点,读数行含数值/单位/在线状态', async () => {
     renderPage(<MonitorPage />, { permissions: ['controller:control'] })
 

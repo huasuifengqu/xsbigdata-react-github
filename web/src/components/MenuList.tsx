@@ -23,7 +23,7 @@ function containsCurrent(item: NavItem, pathname: string): boolean {
   )
 }
 
-function collectOpenKeys(items: NavItem[], pathname: string, into: string[]): void {
+function collectOpenKeys(items: readonly NavItem[], pathname: string, into: string[]): void {
   for (const item of items) {
     if (!item.path) {
       if (containsCurrent(item, pathname)) into.push(String(item.key))
@@ -32,7 +32,7 @@ function collectOpenKeys(items: NavItem[], pathname: string, into: string[]): vo
   }
 }
 
-function toMenuItems(items: NavItem[]): NonNullable<MenuProps['items']> {
+function toMenuItems(items: readonly NavItem[]): NonNullable<MenuProps['items']> {
   return items.map((item) =>
     item.path
       ? { key: String(item.path), icon: menuIcon(item.icon), label: item.title }
@@ -45,7 +45,7 @@ function toMenuItems(items: NavItem[]): NonNullable<MenuProps['items']> {
   )
 }
 
-export function MenuList({ items }: { items: NavItem[] }) {
+export function MenuList({ items }: { items: readonly NavItem[] }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const menuItems = useMemo(() => toMenuItems(items), [items])

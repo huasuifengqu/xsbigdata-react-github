@@ -12,7 +12,6 @@ import type {
   MonthCountRow,
   NameValueRow,
   PowerAlarmRow,
-  SensorHistoryRow,
   SensorStatRow,
   StatisticsAnnualTrendRow,
   StatisticsIndustryAreaRow,
@@ -27,6 +26,7 @@ import { withSignal } from '@shared/api/http'
 import { withGuard } from '@shared/api/schemas-loader'
 import { http } from '../app/http'
 import { toFarmlandConfig } from './admin'
+import { deviceMonitoringApi } from './device-monitoring'
 
 /**
  * 大屏域(统计/产业屏/用电/设备信息/天气/农机代登)API。
@@ -66,7 +66,7 @@ export type ValveStateInfo = ValveRow
 /** S4-01 单阀命令历史行(含待核对/作废/裁定留痕)。 */
 export type ValveCommandHistory = ValveCommandHistoryRow
 
-/** 监控节点(GET /api/industry-screen/map-nodes)= 生成契约 MapNodeRow(与 devices.ts 同源)。 */
+/** 监控节点(GET /api/industry-screen/map-nodes)= 生成契约 MapNodeRow。 */
 export type MonitorNodeLike = MapNodeRow
 
 // ---- 统计组(已补 schema,别名保历史名) ----
@@ -225,39 +225,8 @@ export const screenApi = {
         'SensorStatRow[]',
         (g) => g.isIndustryScreenSoilMonthlyData,
       ),
-    controlDevices: (industry?: string, signal?: AbortSignal) => {
-      const sp = new URLSearchParams()
-      if (industry) sp.set('industry', industry)
-      return withGuard(
-        http.get<never, ControlDevice[] | null>(
-          `/api/industry-screen/control-devices${sp.size ? `?${sp}` : ''}`,
-          withSignal(signal),
-        ),
-        'screen',
-        '/api/industry-screen/control-devices',
-        'ControlDeviceRow[]',
-        (g) => g.isIndustryScreenControlDevicesData,
-      )
-    },
-    mapNodes: (
-      q: { industry?: string; baseId?: number; maxAgeHours?: number } = {},
-      signal?: AbortSignal,
-    ): Promise<MonitorNodeLike[] | null> => {
-      const sp = new URLSearchParams()
-      if (q.industry) sp.set('industry', q.industry)
-      if (q.baseId) sp.set('baseId', String(q.baseId))
-      if (q.maxAgeHours !== undefined) sp.set('maxAgeHours', String(q.maxAgeHours))
-      return withGuard(
-        http.get<never, MonitorNodeLike[] | null>(
-          `/api/industry-screen/map-nodes${sp.size ? `?${sp}` : ''}`,
-          withSignal(signal),
-        ),
-        'screen',
-        '/api/industry-screen/map-nodes',
-        'MapNodeRow[]',
-        (g) => g.isIndustryScreenMapNodesData,
-      )
-    },
+    controlDevices: deviceMonitoringApi.controlDevices,
+    mapNodes: deviceMonitoringApi.mapNodes,
     mapPoints: (industry: string, signal?: AbortSignal) =>
       withGuard(
         http.get<never, MapPoint[] | null>(
@@ -280,17 +249,7 @@ export const screenApi = {
         'FarmlandConfigView',
         (g) => g.isIndustryScreenFarmlandConfigData,
       ).then(toFarmlandConfig),
-    sensorHistory: (sensorId: number, signal?: AbortSignal) =>
-      withGuard(
-        http.get<never, SensorHistoryRow | null>(
-          `/api/industry-screen/sensor-history?sensorId=${sensorId}`,
-          withSignal(signal),
-        ),
-        'screen',
-        '/api/industry-screen/sensor-history',
-        'SensorHistoryRow',
-        (g) => g.isIndustryScreenSensorHistoryData,
-      ),
+    sensorHistory: deviceMonitoringApi.sensorHistory,
     valve: (deviceId: number, signal?: AbortSignal) =>
       withGuard(
         http.get<never, ValveStateInfo | null>(
@@ -302,11 +261,7 @@ export const screenApi = {
         'ValveRow',
         (g) => g.isIndustryScreenValveByDeviceIdData,
       ),
-    valveCommand: (deviceId: number, actOrder: 'AC-OPEN' | 'AC-CLOSE' | 'AC-STOP') =>
-      http.post<never, ValveCommandResult | null>('/api/industry-screen/valve-command', {
-        deviceId,
-        actOrder,
-      }),
+    valveCommand: deviceMonitoringApi.valveCommand,
     /** S4-01:单阀命令历史(含待核对、作废与裁定留痕)。 */
     valveCommands: (deviceId: number, signal?: AbortSignal) =>
       withGuard(

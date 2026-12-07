@@ -1,6 +1,6 @@
 import * as signalR from '@microsoft/signalr'
-import { redirectToLogin as redirectToLoginShared } from '@shared/effects/sessionRedirect'
 import { guardsOf, type GuardsOf } from '@shared/api/schemas-loader'
+import { redirectToLogin as redirectToLoginShared } from '@shared/effects/sessionRedirect'
 import type { AlertEventRow } from './devices'
 
 /**
@@ -8,7 +8,7 @@ import type { AlertEventRow } from './devices'
  * - /alert-hub,断线自动重连(指数退避封顶 60s,无限次——有限次放弃会让长断网后的
  *   推送静默失效直到整页刷新;仅 401 会话吊销交还 onclose 走跳登录),cookie 随同源请求携带;
  * - 服务端事件:ALERT(新告警,{event, source})/ ALERT_READ(未读数变更,-1 = 重连后重拉基线);
- * - 推送载荷在回调入口做运行时窄化(hub 消息是 OpenAPI 契约外的唯一外部数据入口,
+ * - 推送载荷在回调入口做运行时校验（Hub 消息不由 OpenAPI 契约描述，
  *   .on 泛型标注只是断言):event 复用 devices 域生成行守卫,source/count 手写核查,
  *   核不过整条丢弃并计入 droppedPushCount(静默,理由见该计数器注释);
  * - 客户端按当前基地过滤(baseId=0 为全域告警不丢),基地获取器由布局层注入避免模块环;
@@ -74,8 +74,8 @@ let reconnectSawUnauthorized = false
  * 判定重连错误是否为会话失效(401):
  * signalr 10.x 的 negotiate 非 200 先 reject 普通 Error(消息含 "negotiate '401'"),
  * 随后 catch 把一切 negotiate 异常包装为 FailedToNegotiateWithServerError——该类直接
- * extends Error,不带 statusCode,故 retryReason 永远不是 HttpError,instanceof 判定
- * 是死代码。这里按"原生 HttpError 状态码 + 错误消息特征"双口径判定:
+ * extends Error，包装后的错误不带 statusCode。未包装的 HttpError 仍可直接按状态码判定。
+ * 对包装错误再匹配消息中的 401 特征：
  * - HttpError 消息模板内嵌 "Status code '401'"(包装错误经字符串拼接后仍保留该特征);
  * - negotiate 层直接拒绝的消息为 "Unexpected status code returned from negotiate '401'"。
  */

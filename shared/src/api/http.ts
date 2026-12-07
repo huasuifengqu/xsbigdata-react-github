@@ -1,7 +1,7 @@
 /**
  * xsbigdata 后端统一 HTTP 基座(P6 换原生 fetch,nkyoa 同款管线):
- * - 信封 `{ success, data, message }` 三态校核:非信封直通(文件流/代理透传)、
- *   带 success 却形状不符当场拒(malformed)、合法信封解包 data;
+ * - 解析 JSON 后识别 `{ success, data, message }` 信封。非信封 JSON 原样返回，
+ *   信封的 success 或 message 形状异常时抛错，合法成功信封解包 data。文件流由调用方另行读取。
  * - 双错误口径:全局异常兜底的 ProblemDetails(title)与业务 ApiResponse(message);
  * - CSRF 双提交维持本仓形态:读 JS 可读的 XSRF-REQUEST cookie → 写 X-XSRF-TOKEN 头
  *   (fetch 直控头,axios 适配器在拦截器后运行的时序坑不复存在);
@@ -9,8 +9,7 @@
  * - 超时 30s 兜底,FormData(附件上传)自动落 300s 上传档;AbortSignal 透传承接 react-query 竞态取消。
  */
 
-/** 后端统一响应信封;文件流等端点不走信封(管线直通原始载荷)。
- * code 是机器可判的业务错误码(可空,存量端点恒缺省):前端按码分支,不靠中文文案子串。 */
+/** 后端统一 JSON 响应信封。code 是可选业务错误码，前端按码分支。 */
 export interface ApiEnvelope<T> {
   success: boolean
   data: T | null
@@ -27,7 +26,7 @@ export const ApiErrorCode = {
 } as const
 
 /** 业务错误:200+success=false(业务拒绝)与 4xx/5xx 同构呈现。
- * code 随信封透传(无则 null),与 message 同为调用方可判的稳定字段。 */
+ * code 随信封透传，缺失时为 null。message 用于向用户展示。 */
 export class ApiError extends Error {
   readonly status: number
   readonly code: string | null
@@ -47,7 +46,7 @@ export function xsrfRequestToken(): string | null {
 /**
  * 引导/重签防伪令牌对。生产同源托管下页面 HTML 导航会触发后端签发;前后端分离调试
  * (Vite 端口)时由前端显式调用本接口签发。令牌 purpose 绑定用户名,登录成功/换号后
- * 必须重签一次。失败静默——引导不成功时后续写请求会以明确错误暴露。
+ * 必须重签一次。此处不检查响应状态，网络异常也交由后续写请求的防伪校验体现。
  * 门户端签发端点不同(/api/portal/auth/state),经 path 参数覆盖。
  */
 export async function ensureCsrfToken(path = '/api/auth/csrf'): Promise<void> {
@@ -66,9 +65,7 @@ export function withSignal(signal: AbortSignal | undefined): { signal?: AbortSig
 /** 默认请求超时:请求挂死时 useQuery 恒 isPending,用户除了刷新没有任何出路。 */
 export const DEFAULT_TIMEOUT_MS = 30_000
 
-/** 附件上传档(请求体是 FormData 时自动落此档):计时从发起覆盖到上传完毕,
- * 30s 默认档要求 ~27Mbps 持续上行才够送满一次贴边体积,慢链路用户的出路只有反复超时;
- * 300s 折算约 2.7Mbps,普通 4G 上行也能完成一次上限上传。mutation 一律不重试,不会叠成 15 分钟 */
+/** FormData 请求默认使用 300 秒超时，为慢链路上传留出时间。响应体读取也受同一中止信号约束。 */
 const UPLOAD_TIMEOUT_MS = 300_000
 
 /** 请求配置(与既有调用方写法同形):signal 合并取消、timeout 覆盖默认档。
@@ -83,15 +80,14 @@ type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE'
 
 /** 信封形状的运行时校核(`ApiEnvelope<T>` 的类型参数只是编译期标记,此处才是真校验):
  * 只核与后端契约同名的稳定字段,`data` 的负载形状由调用方自己的契约负责,不在传输层越权推断。
- * 返回 null 表示"这不是信封"(文件流直通的判据),返回 'malformed' 表示
- * "带 success 字段但形状不符"——反代/错误页/旧版接口替换响应时的形态。 */
+ * not-envelope 表示对象没有 success 字段或输入并非对象。malformed 表示 success 不是布尔值，
+ * 或非空 message 不是字符串。此处不校验 data 字段。 */
 type EnvelopeCheck =
   | { kind: 'not-envelope' }
   | { kind: 'malformed' }
   | { kind: 'ok'; envelope: ApiEnvelope<unknown> }
 
-/** 可选字段:后端未配 DefaultIgnoreCondition,null 恒序列化;undefined 只是防御
- * 反代/错误页把字段整个抹掉的情形(那类响应本来也过不了 success 的判定) */
+/** 信封允许 message 缺省或为 null，存在且非空时须为字符串。 */
 const isOptionalStringOrNull = (v: unknown): boolean =>
   v === undefined || v === null || typeof v === 'string'
 
@@ -126,7 +122,7 @@ function buildHeaders(
 
 /** 网络层失败归一:fetch 以 reject(TypeError) 报连接失败;AbortSignal 合并的信号中止时
  * 以中止方的 reason reject——TimeoutError 是本层超时(与 axios 的 ECONNABORTED 同档),
- * AbortError 是调用方取消(react-query 换页/去重)。超时与断网同以 status 0 呈现,文案分档 */
+ * 调用方取消也可能拒绝 fetch。只有 TimeoutError 使用超时文案，其余 fetch 拒绝统一用网络异常文案。 */
 function normalizeTransportError(e: unknown): ApiError {
   if (e instanceof DOMException && e.name === 'TimeoutError')
     return new ApiError(0, '请求超时,请稍后重试')
@@ -171,12 +167,12 @@ async function transport(
     throw normalizeTransportError(e)
   }
 
-  // 读取失败(响应体读取中途被掐断)与连接失败同归网络层语义
+  // 无 JSON、解析失败或响应体读取被中止都会令 raw 为 undefined，仍按 HTTP 状态分流。
   const raw: unknown = await res.json().catch(() => undefined)
 
   if (res.ok) {
     const checked = checkEnvelope(raw)
-    // 非信封响应(文件流/代理透传)直通原始载荷;信封成功则解包 data
+    // 非信封响应返回 JSON 解码结果，信封成功则解包 data。
     if (checked.kind === 'not-envelope') return raw
     // 带 success 字段却不是合法信封:宁可当场拒绝,也不能把来历不明的载荷当成 T 交给业务层
     if (checked.kind === 'malformed') throw new ApiError(res.status, '服务响应格式异常,请稍后重试')

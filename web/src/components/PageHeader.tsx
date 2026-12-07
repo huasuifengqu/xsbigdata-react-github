@@ -11,7 +11,11 @@ import { useAuthStore } from '../stores/auth'
  */
 
 /** 沿菜单树找当前 pathname 的标题链(父目录 → 页面);未命中返回 null。 */
-function findTrail(items: NavItem[], pathname: string, parents: NavItem[] = []): NavItem[] | null {
+function findTrail(
+  items: readonly NavItem[],
+  pathname: string,
+  parents: readonly NavItem[] = [],
+): readonly NavItem[] | null {
   for (const item of items) {
     if (item.path) {
       if (pathname === item.path || pathname.startsWith(`${item.path}/`)) {

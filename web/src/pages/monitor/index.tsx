@@ -1,3 +1,4 @@
+import { deviceMonitoringApi } from '@/api/device-monitoring'
 import { devicesApi } from '@/api/devices'
 
 import { PERMS } from '@/api/perms'
@@ -46,7 +47,7 @@ export function MonitorPage() {
   )
   const nodes = useQuery({
     queryKey: monitorKeys.nodes(),
-    queryFn: ({ signal }) => devicesApi.screen.mapNodes(signal),
+    queryFn: ({ signal }) => deviceMonitoringApi.mapNodes(undefined, signal),
   })
   const cameras = useQuery({
     queryKey: monitorKeys.cameras(),
@@ -55,7 +56,7 @@ export function MonitorPage() {
   })
   const controllers = useQuery({
     queryKey: monitorKeys.ctrl(),
-    queryFn: ({ signal }) => devicesApi.screen.controlDevices(signal),
+    queryFn: ({ signal }) => deviceMonitoringApi.controlDevices(undefined, signal),
   })
 
   const nodeList = useMemo(() => nodes.data ?? [], [nodes.data])
@@ -84,7 +85,7 @@ export function MonitorPage() {
   const sendCommand = useMutation({
     // 阀门开/关直发(三态 AC-STOP 弹窗仅大屏使用);确认弹窗落定后进入
     mutationFn: ({ id, on }: { id: number; name: string; on: boolean }) =>
-      devicesApi.screen.valveCommand(id, on ? 'AC-OPEN' : 'AC-CLOSE'),
+      deviceMonitoringApi.valveCommand(id, on ? 'AC-OPEN' : 'AC-CLOSE'),
     onSuccess: (_, { id, name }) => {
       toast.success('控制命令已提交')
       setPendingCmd(null)
@@ -370,10 +371,10 @@ export function MonitorPage() {
 }
 
 function HistoryPanel({ sensorId }: { sensorId: number }) {
-  // 请求和图表模块同时启动。
+  // 请求和图表模块同时启动，并与大屏共用同一历史查询缓存。
   const history = useQuery({
-    queryKey: monitorKeys.history(sensorId),
-    queryFn: ({ signal }) => devicesApi.screen.sensorHistory(sensorId, signal),
+    queryKey: screenKeys.sensorHistory(sensorId),
+    queryFn: ({ signal }) => deviceMonitoringApi.sensorHistory(sensorId, signal),
   })
   const showChart = !history.isError && !!history.data?.points.length
   return (

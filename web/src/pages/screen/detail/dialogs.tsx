@@ -161,7 +161,7 @@ export function ValveDialog({
     refetchInterval: 10000,
   })
   const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: screenKeys.valve(deviceId) })
+    void queryClient.invalidateQueries({ queryKey: screenKeys.valve(deviceId), exact: true })
     void queryClient.invalidateQueries({ queryKey: screenKeys.valveCommands(deviceId) })
   }
   const cmd = useMutation({

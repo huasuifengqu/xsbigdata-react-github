@@ -18,8 +18,8 @@ import type { ReactNode } from 'react'
 
 import { useState } from 'react'
 
-import { PasswordPolicyCard } from './PasswordPolicyCard'
 import { NoticeCard } from './NoticeCard'
+import { PasswordPolicyCard } from './PasswordPolicyCard'
 
 /** 外部服务地址四配置项的展示元数据。 */
 const EXTERNAL_ITEMS: {

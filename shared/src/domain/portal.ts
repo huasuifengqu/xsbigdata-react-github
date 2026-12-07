@@ -14,7 +14,7 @@ import type {
 export type PortalMetaColor = 'warning' | 'success' | 'error' | 'info'
 
 /** 供需分类中文文案。 */
-export const SUPPLY_CATEGORY_LABELS: Record<PortalSupplyCategory, string> = {
+export const SUPPLY_CATEGORY_LABELS = Object.freeze({
   Land: '土地',
   FarmInput: '农资',
   Product: '产品',
@@ -22,26 +22,26 @@ export const SUPPLY_CATEGORY_LABELS: Record<PortalSupplyCategory, string> = {
   Labor: '人力',
   Machinery: '农机',
   Other: '其他',
+} satisfies Record<PortalSupplyCategory, string>)
+
+function badge(label: string, color: PortalMetaColor) {
+  return Object.freeze({ label, color })
 }
+
+type StatusBadge = ReturnType<typeof badge>
 
 /** 供需状态徽标映射(文案 + 语义色)。 */
-export const SUPPLY_STATUS_META: Record<
-  PortalSupplyStatus,
-  { label: string; color: PortalMetaColor }
-> = {
-  PendingReview: { label: '待审核', color: 'warning' },
-  Published: { label: '已发布', color: 'success' },
-  Rejected: { label: '未通过', color: 'error' },
-  Withdrawn: { label: '已撤回', color: 'info' },
-}
+export const SUPPLY_STATUS_META = Object.freeze({
+  PendingReview: badge('待审核', 'warning'),
+  Published: badge('已发布', 'success'),
+  Rejected: badge('未通过', 'error'),
+  Withdrawn: badge('已撤回', 'info'),
+} satisfies Record<PortalSupplyStatus, StatusBadge>)
 
 /** 申报状态徽标映射(文案 + 语义色)。 */
-export const APPLY_STATUS_META: Record<
-  PortalProjectItemStatus,
-  { label: string; color: PortalMetaColor }
-> = {
-  Pending: { label: '待审核', color: 'warning' },
-  Approved: { label: '已通过', color: 'success' },
-  Withdrawn: { label: '已撤回', color: 'info' },
-  Rejected: { label: '未通过', color: 'error' },
-}
+export const APPLY_STATUS_META = Object.freeze({
+  Pending: badge('待审核', 'warning'),
+  Approved: badge('已通过', 'success'),
+  Withdrawn: badge('已撤回', 'info'),
+  Rejected: badge('未通过', 'error'),
+} satisfies Record<PortalProjectItemStatus, StatusBadge>)

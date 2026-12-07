@@ -1,7 +1,7 @@
 import type Hls from 'hls.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-/** URL 预检(纯函数,渲染期推导错误文案;空串 = 通过)。 */
+/** 渲染时预检拉流 URL。通过时返回 null，失败时返回错误文案。 */
 function validateUrl(url: string): string | null {
   const trimmed = url.trim()
   if (!trimmed) return '该摄像机未配置拉流地址,请在摄像机管理中补充'
@@ -42,7 +42,7 @@ export function useHlsPlayer(url: string | null) {
     const video = videoRef.current
     if (!url || !video || preflightError) return
 
-    // 代次守卫:URL 切换/组件卸载后,旧代次的异步结果不再落 DOM
+    // 清理后跳过成功加载的旧播放器，也忽略旧 HLS 实例的错误事件。
     let generation = 0
     let hls: Hls | null = null
     let disposed = false
@@ -81,7 +81,7 @@ export function useHlsPlayer(url: string | null) {
     }
   }, [url, preflightError])
 
-  // 覆盖层点击播放:用户手势内 play() 不会被自动播放策略拦截
+  // 覆盖层点击提供用户手势。只有 play() 成功后才关闭覆盖层。
   const resume = useCallback(() => {
     const video = videoRef.current
     if (!video) return

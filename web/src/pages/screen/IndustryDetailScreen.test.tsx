@@ -1,11 +1,12 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { renderScreenPage } from '../../test/screen'
-import { stubScreenDefaults } from '../../test/screenMock'
+import { screenMocks, stubScreenDefaults } from '../../test/screenMock'
 
+import { ValveDialog } from './detail/dialogs'
 import { IndustryDetailScreen } from './IndustryDetailScreen'
 
 /**
@@ -141,5 +142,41 @@ describe('产业详情大屏:七产业码挂载冒烟', () => {
 
     expect(await screen.findByText('产业入口占位')).toBeTruthy()
     expect(screen.queryByText('土壤温度')).toBeNull()
+  })
+})
+
+it('阀门弹窗下发停止指令后各刷新一次状态和历史', async () => {
+  // jsdom 只需模拟打开状态，弹窗内请求仍走正常组件入口。
+  const prototype = HTMLDialogElement.prototype
+  const original = Object.getOwnPropertyDescriptor(prototype, 'showModal')
+  Object.defineProperty(prototype, 'showModal', {
+    configurable: true,
+    value(this: HTMLDialogElement) {
+      this.open = true
+    },
+  })
+  onTestFinished(() => {
+    if (original) Object.defineProperty(prototype, 'showModal', original)
+    else Reflect.deleteProperty(prototype, 'showModal')
+  })
+
+  await renderScreenPage(
+    '/screen/industry/liangyou',
+    <ValveDialog deviceId={77} title="一号阀控制" onClose={vi.fn()} />,
+    { permissions: ['controller:control'] },
+  )
+  const dialog = await screen.findByRole('dialog', { name: '一号阀控制' })
+  await waitFor(() => {
+    expect(screenMocks.valve).toHaveBeenCalledTimes(1)
+    expect(screenMocks.valveCommands).toHaveBeenCalledTimes(1)
+  })
+
+  await userEvent.click(within(dialog).getByRole('button', { name: '停' }))
+
+  await waitFor(() => {
+    expect(screenMocks.valveCommand).toHaveBeenCalledOnce()
+    expect(screenMocks.valveCommand).toHaveBeenCalledWith(77, 'AC-STOP')
+    expect(screenMocks.valve).toHaveBeenCalledTimes(2)
+    expect(screenMocks.valveCommands).toHaveBeenCalledTimes(2)
   })
 })

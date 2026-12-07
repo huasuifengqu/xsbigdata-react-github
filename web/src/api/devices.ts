@@ -16,11 +16,6 @@ import type {
   SensorRow,
 } from '@shared/api/contracts/guards/devices.guards'
 import type { PlotItemRow } from '@shared/api/contracts/guards/archives.guards'
-import type {
-  ControlDeviceRow,
-  MapNodeRow,
-  SensorHistoryRow,
-} from '@shared/api/contracts/guards/screen.guards'
 import type { PagedResult } from '@shared/api/types'
 import { http } from '../app/http'
 import type { FormValues } from '../types/form'
@@ -28,10 +23,9 @@ import type { FormValues } from '../types/form'
 /**
  * 设备台账域(七类台账 + 告警 + 下拉源)API。
  * 台账端点由后端 LedgerCrud 泛型生成(除设备类别手写):list/add/edit/toggle/remove 五件套。
- * 行类型全部来自生成契约(devices.guards;监控中心三端点与 screen 域同源,
- * 统一引 screen.guards,R1-4 行类型退役 + 避环复制归一)。
+ * 行类型全部来自生成契约(devices.guards)。
  * GET 读路径载荷经 withGuard 过对应域生成守卫(装载见 @shared/api/schemas-loader);
- * 写路径(五件套的增删改/启停/告警处置/阀指令)生成器只发读闭包守卫,直通豁免。
+ * 写路径(五件套的增删改/启停/告警处置)生成器只发读闭包守卫,直通豁免。
  */
 
 /** 设备用途枚举(型号 category 与台账下拉共用)。 */
@@ -63,9 +57,6 @@ export type {
  */
 import type { ControllerRow } from '@shared/api/contracts/guards/devices.guards'
 export type { ControllerRow }
-
-/** 监控中心节点(GET /api/industry-screen/map-nodes,内嵌近 24h 最新读数)= 生成契约 MapNodeRow。 */
-export type MonitorNode = MapNodeRow
 
 /** 台账五件套工厂(list/add/edit/toggle/remove);toggle 缺省 = 无启停端点。
  * list 过 devices 域守卫:shape 名与生成谓词类型对账,pick 取该域守卫模块上的谓词。 */
@@ -240,42 +231,5 @@ export const devicesApi = {
         'number',
         (g) => g.isAlertEventsUnreadCountData,
       ),
-  },
-  screen: {
-    mapNodes: (signal?: AbortSignal) =>
-      withGuard(
-        http.get<never, MonitorNode[] | null>('/api/industry-screen/map-nodes', withSignal(signal)),
-        'screen',
-        '/api/industry-screen/map-nodes',
-        'MapNodeRow[]',
-        (g) => g.isIndustryScreenMapNodesData,
-      ),
-    controlDevices: (signal?: AbortSignal) =>
-      withGuard(
-        http.get<never, ControlDeviceRow[] | null>(
-          '/api/industry-screen/control-devices',
-          withSignal(signal),
-        ),
-        'screen',
-        '/api/industry-screen/control-devices',
-        'ControlDeviceRow[]',
-        (g) => g.isIndustryScreenControlDevicesData,
-      ),
-    sensorHistory: (sensorId: number, signal?: AbortSignal) =>
-      withGuard(
-        http.get<never, SensorHistoryRow | null>(
-          `/api/industry-screen/sensor-history?sensorId=${sensorId}`,
-          withSignal(signal),
-        ),
-        'screen',
-        '/api/industry-screen/sensor-history',
-        'SensorHistoryRow',
-        (g) => g.isIndustryScreenSensorHistoryData,
-      ),
-    valveCommand: (deviceId: number, actOrder: 'AC-OPEN' | 'AC-CLOSE' | 'AC-STOP') =>
-      http.post<never, { id: number } | null>('/api/industry-screen/valve-command', {
-        deviceId,
-        actOrder,
-      }),
   },
 }

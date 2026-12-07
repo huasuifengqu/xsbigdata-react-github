@@ -2,7 +2,7 @@ import type { PortalApplyForm } from '../schema/portal'
 
 /**
  * 项目申报提交映射单点(R3-3):申报表单值 + 公示 id + 附件组 → 写请求体的纯函数,
- * 逐字段搬运自 portal/src/pages/project/index.tsx ApplyFormView 的内联组装(零行为变化)。
+ * 门户调用方为 portal/src/pages/project/ApplyFormView.tsx。
  * domain 层红线:零 UI 库 import、零 IO(由守卫脚本钉死)。
  */
 

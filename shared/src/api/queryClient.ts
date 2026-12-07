@@ -8,8 +8,8 @@ import { ApiError } from './http'
  * 命中(失效次数/就地补丁的桩互相串味);工厂化让"重试接没接判据"成为一条单测。
  * web 与 portal 各自装配一份(双 SPA 独立池是既定形态),默认配置由此单点保证同口径。
  *
- * 全局默认:窗口聚焦不重拉(大屏/台账场景回窗闪数据是噪音)、断线重连重取、15s 一致性
- * 窗口、缓存保留 5 分钟;mutation 一律不重试(写操作由页面显式处置)。
+ * 全局默认关闭聚焦重取，重连时允许重新获取过期查询。数据默认 15 秒内视为新鲜，
+ * 查询无人订阅后保留 5 分钟。写操作默认不自动重试。
  */
 
 /** 可重试状态码:408 请求超时、429 限流;5xx 走区间判定覆盖网关自产的 502/503/504。
@@ -32,7 +32,7 @@ export function createXsQueryClient(config?: QueryClientConfig): QueryClient {
     defaultOptions: {
       ...config?.defaultOptions,
       queries: {
-        // 判据重试:单次额度(再发一次仍失败就是真失败,不做指数退避,页面已有错误态给出路)
+        // 符合条件的查询最多重试一次，延迟沿用 TanStack Query 默认值。
         retry: (failureCount, error) => failureCount < 1 && shouldRetryQuery(error),
         refetchOnWindowFocus: false,
         refetchOnReconnect: true,

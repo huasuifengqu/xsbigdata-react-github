@@ -50,3 +50,14 @@ describe('APPLY_STATUS_META', () => {
     expect(APPLY_STATUS_META.Rejected).toEqual({ label: '未通过', color: 'error' })
   })
 })
+
+it('双端共享的展示映射及嵌套徽标条目均不可写', () => {
+  expect(Object.isFrozen(SUPPLY_CATEGORY_LABELS)).toBe(true)
+  expect(Object.keys(SUPPLY_CATEGORY_LABELS)).toEqual(PortalSupplyCategoryValues)
+  for (const table of [SUPPLY_STATUS_META, APPLY_STATUS_META]) {
+    expect(Object.isFrozen(table)).toBe(true)
+    for (const badge of Object.values(table)) {
+      expect(Object.isFrozen(badge)).toBe(true)
+    }
+  }
+})

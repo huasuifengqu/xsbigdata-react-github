@@ -1,3 +1,4 @@
+import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -29,9 +30,7 @@ import {
 } from './queries'
 
 /**
- * 查询键单点(R2-1)形状契约的补全口径(既有 queries.test.ts 钉门户主族,这里
- * 钉其余全部键工厂):迁移判据是"缓存键零漂移"——每条键的形状在这里逐字对账,
- * 层级前缀(域根 ⊇ 族 ⊇ 具体键)是整域/前缀/精确失效语义的根基。
+ * 对账各域的键形状、失效前缀和设备筛选范围；门户主族由 queries.test.ts 覆盖。
  */
 
 describe('门户用户侧其余键', () => {
@@ -133,8 +132,8 @@ describe('工作台域键', () => {
     expect(wbKeys.rank()).toEqual(['wb', 'rank'])
     expect(wbKeys.yield('rice')).toEqual(['wb', 'yield', 'rice'])
     expect(wbKeys.deviceStatus()).toEqual(['wb', 'device-status'])
-    expect(wbKeys.nodes(3)).toEqual(['wb', 'nodes', 3])
-    expect(wbKeys.nodes(null)).toEqual(['wb', 'nodes', null])
+    expect(wbKeys.nodes(3, 0)).toEqual(['wb', 'nodes', 3, 0])
+    expect(wbKeys.nodes(null, 0)).toEqual(['wb', 'nodes', null, 0])
     expect(wbKeys.cameras()).toEqual(['wb', 'cameras'])
     expect(wbKeys.plants()).toEqual(['wb', 'plants'])
     expect(wbKeys.alerts()).toEqual(['wb', 'alerts'])
@@ -160,7 +159,27 @@ describe('普查/监控域键', () => {
     expect(monitorKeys.nodes()).toEqual(['monitor', 'nodes'])
     expect(monitorKeys.cameras()).toEqual(['monitor', 'cameras'])
     expect(monitorKeys.ctrl()).toEqual(['monitor', 'ctrl'])
-    expect(monitorKeys.history(5)).toEqual(['monitor', 'history', 5])
+  })
+
+  it('设备查询按产业、基地和读数窗口隔离', () => {
+    const client = new QueryClient()
+    client.setQueryData(monitorKeys.nodes(), '无筛选，默认窗口')
+    client.setQueryData(screenKeys.nodes('粮油'), '粮油')
+    client.setQueryData(wbKeys.nodes(3, 0), '基地 3，不限窗口')
+    client.setQueryData(wbKeys.nodes(3, 24), '基地 3，近 24 小时')
+    client.setQueryData(monitorKeys.ctrl(), '无筛选控制器')
+    client.setQueryData(screenKeys.ctrl('粮油'), '粮油控制器')
+
+    expect(client.getQueryData(monitorKeys.nodes())).toBe('无筛选，默认窗口')
+    expect(client.getQueryData(screenKeys.nodes('粮油'))).toBe('粮油')
+    expect(client.getQueryData(screenKeys.nodes('水产'))).toBeUndefined()
+    expect(client.getQueryData(wbKeys.nodes(3, 0))).toBe('基地 3，不限窗口')
+    expect(client.getQueryData(wbKeys.nodes(3, 24))).toBe('基地 3，近 24 小时')
+    expect(client.getQueryData(wbKeys.nodes(4, 0))).toBeUndefined()
+    expect(client.getQueryData(monitorKeys.ctrl())).toBe('无筛选控制器')
+    expect(client.getQueryData(screenKeys.ctrl('粮油'))).toBe('粮油控制器')
+    expect(client.getQueryData(screenKeys.ctrl('水产'))).toBeUndefined()
+    client.clear()
   })
 })
 

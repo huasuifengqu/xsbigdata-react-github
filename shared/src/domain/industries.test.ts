@@ -25,4 +25,20 @@ describe('七大产业字典', () => {
       expect(INDUSTRY_CODE_BY_NAME[name as (typeof INDUSTRY_NAMES)[number]]).toBe(code)
     }
   })
+
+  it('共享字典不可写，产业与路径码按现有顺序枚举', () => {
+    expect(Object.isFrozen(INDUSTRY_NAMES)).toBe(true)
+    expect(Object.isFrozen(INDUSTRY_META)).toBe(true)
+    expect(Object.isFrozen(INDUSTRY_CODE_BY_NAME)).toBe(true)
+    expect(Object.values(INDUSTRY_META)).toEqual(INDUSTRY_NAMES)
+    expect(Object.keys(INDUSTRY_META)).toEqual([
+      'liangyou',
+      'shucai',
+      'chaguo',
+      'huahui',
+      'shuichan',
+      'zhongye',
+      'zhongcaoyao',
+    ])
+  })
 })

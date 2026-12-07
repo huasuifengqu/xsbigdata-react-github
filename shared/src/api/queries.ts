@@ -103,6 +103,7 @@ export const screenKeys = {
   deviceStatus: (industry: string) => ['screen', 'device-status', industry] as const,
   valve: (deviceId: number) => ['screen', 'valve', deviceId] as const,
   valveCommands: (deviceId: number) => ['screen', 'valve', deviceId, 'commands'] as const,
+  /** 监控中心与产业大屏共用后端默认历史窗口。 */
   sensorHistory: (sensorId: number) => ['screen', 'sensor-history', sensorId] as const,
   alarmMonthly: (industry: string) => ['screen', 'alarm-monthly', industry] as const,
   collectPoints: () => ['screen', 'collect-points'] as const,
@@ -132,7 +133,8 @@ export const wbKeys = {
   rank: () => ['wb', 'rank'] as const,
   yield: (industry: string) => ['wb', 'yield', industry] as const,
   deviceStatus: () => ['wb', 'device-status'] as const,
-  nodes: (baseId: number | null | undefined) => ['wb', 'nodes', baseId] as const,
+  nodes: (baseId: number | null, maxAgeHours: number) =>
+    ['wb', 'nodes', baseId, maxAgeHours] as const,
   cameras: () => ['wb', 'cameras'] as const,
   plants: () => ['wb', 'plants'] as const,
   alerts: () => ['wb', 'alerts'] as const,
@@ -164,7 +166,6 @@ export const monitorKeys = {
   nodes: () => ['monitor', 'nodes'] as const,
   cameras: () => ['monitor', 'cameras'] as const,
   ctrl: () => ['monitor', 'ctrl'] as const,
-  history: (sensorId: number) => ['monitor', 'history', sensorId] as const,
 }
 
 // ---------------------------------------------------------------------------

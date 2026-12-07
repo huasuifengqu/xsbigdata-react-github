@@ -1,10 +1,10 @@
 /**
  * 老版锡山地图 GeoJSON(9 镇街道 + 8 园区)加载器,大屏与贴图标定页共用。
  * 数据在 public/map 走原生 fetch(474KB JSON 编成 JS 模块的解析开销远大于 fetch+JSON.parse);
- * 模块级单例缓存 Promise,全应用只加载一次。
+ * 并发调用共用 Promise。成功后复用缓存，加载或校验失败后可重试。
  */
 
-/** GeoJSON 要素(ECharts geo 仅用到 properties.name)。 */
+/** 业务层引用的要素字段。实际要素还包含 ECharts 用来绘图的几何数据。 */
 export interface GeoFeature {
   properties: { name: string }
 }
@@ -17,7 +17,7 @@ export interface GeoJson {
 
 let mapJsonPromise: Promise<GeoJson> | null = null
 
-/** GeoJSON 顶层守卫(ECharts geo 仅消费 features[].properties.name)。 */
+/** 检查 features 非空且每个要素都有名称。此处不校验几何坐标或完整 GeoJSON 规范。 */
 function isGeoJson(raw: unknown): raw is GeoJson {
   return (
     !!raw &&

@@ -96,7 +96,7 @@ export function HomeRedirect() {
 }
 
 /** 权限码守卫:无权限落 404——与侧栏"未授权菜单不渲染"保持一致,直链不暴露页面存在性。
- * 订阅 permissions 数组(动作函数引用恒定,订阅它不会在 me 变化时重渲染)。
+ * 直接订阅会话快照中的权限数组，让权限变化触发重新判定。
  * 跳转经 useGuardRedirect(effect 落位),等待窗口渲染 null、不渲染子路由。 */
 export function RequirePermission({ permission }: { permission: string }) {
   const permissions = useAuthStore((s) => s.me?.permissions)

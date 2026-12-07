@@ -3,7 +3,7 @@ import type { PortalSupplyForm } from '../schema/portal'
 
 /**
  * 供需提交映射单点(R3-3):门户发布/修改表单值 → 写请求体的纯函数,
- * 逐字段搬运自 portal/src/pages/supply/index.tsx SupplyForm 的内联组装(零行为变化)。
+ * 门户调用方为 portal/src/pages/supply/SupplyForm.tsx。
  * domain 层红线:零 UI 库 import、零 IO(由守卫脚本钉死)。
  */
 

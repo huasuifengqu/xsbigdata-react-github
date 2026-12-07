@@ -26,6 +26,7 @@ import { idempotencyKeyHeaders as withIdempotencyKey } from '@shared/api/idempot
 import { withGuard } from '@shared/api/schemas-loader'
 import type { MenuNode, PagedResult } from '@shared/api/types'
 import { http } from '../app/http'
+import { deviceMonitoringApi } from './device-monitoring'
 
 /**
  * 系统管理域 API(用户/角色/菜单授权/审计日志/系统设置/贴图标定)。
@@ -333,16 +334,7 @@ export const adminApi = {
         ),
     },
     mapNodes: (industry: string, signal?: AbortSignal) =>
-      withGuard(
-        http.get<never, MapNode[] | null>(
-          `/api/industry-screen/map-nodes?industry=${encodeURIComponent(industry)}`,
-          withSignal(signal),
-        ),
-        'screen',
-        '/api/industry-screen/map-nodes',
-        'MapNodeRow[]',
-        (g) => g.isIndustryScreenMapNodesData,
-      ),
+      deviceMonitoringApi.mapNodes({ industry }, signal),
     mapPoints: (industry: string, signal?: AbortSignal) =>
       withGuard(
         http.get<never, MapPoint[] | null>(
