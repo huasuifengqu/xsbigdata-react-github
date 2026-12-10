@@ -381,6 +381,9 @@ public static class ServiceRegistration
         // 后台任务:分区维护(sensor_readings/alert_events 月分区预建与归档)+ 告警评估调度
         builder.Services.Configure<PartitioningOptions>(builder.Configuration.GetSection(PartitioningOptions.SectionName));
         builder.Services.Configure<AlertingOptions>(builder.Configuration.GetSection(AlertingOptions.SectionName));
+        // 门户上传对账(审查修复 2026-12-10 P2-2):默认即生效,配置节仅供按环境调阈值
+        builder.Services.Configure<PortalUploadReconcileOptions>(
+            builder.Configuration.GetSection(PortalUploadReconcileOptions.SectionName));
 
         // 审查 XS-NET-05:后台服务 Options 启动期校验(ValidateOnStart)——无效间隔/窗口在启动即失败,
         // 不再等 PeriodicTimer 构造抛异常把 Host 带崩或产生错误查询
@@ -439,6 +442,10 @@ public static class ServiceRegistration
         builder.Services.AddSingleton<NonglianwangTokenService>();
         builder.Services.AddScoped<IAlertNotifier, SmsHttpNotifier>();
         builder.Services.AddScoped<AlertEvaluationService>();
+        // 告警通知任务派发(审查修复 2026-12-10 P2-1):评估只落任务,发送由本服务原子领取
+        builder.Services.AddScoped<AlertNotificationDispatcher>();
+        builder.Services.Configure<AlertNotifyOptions>(
+            builder.Configuration.GetSection($"{AlertingOptions.SectionName}:Notify"));
         // 安全审查 H-5(2026-09-10):门户文章读出口消毒(白名单收敛 + scheme 只留 http/https)
         builder.Services.AddSingleton<PortalHtmlSanitizer>();
         // 技术债清单 3.5(A-16 剩余):时间源接口化——后台服务经注入的 TimeProvider 取北京墙钟,
@@ -454,10 +461,14 @@ public static class ServiceRegistration
             if (!builder.Environment.IsProduction())
                 builder.Services.AddHostedService(sp => sp.GetRequiredService<PartitionMaintenanceService>());
             builder.Services.AddHostedService<AlertEvaluationBackgroundService>();
+            // 告警通知派发(审查修复 2026-12-10 P2-1):独立于评估周期轮询领取任务
+            builder.Services.AddHostedService<AlertNotificationBackgroundService>();
             // 会话吊销对常驻 WebSocket 生效:建连后无 HTTP 请求,Cookie 回查覆盖不到
             builder.Services.AddHostedService<AlertConnectionGuard>();
             // 幂等键去重表的过期清理(R6;表可重建,清理失败无害)
             builder.Services.AddHostedService<IdempotencyCleanupService>();
+            // 门户上传对账(审查修复 2026-12-10 P2-2):回收进程崩溃遗留的预留行与暂存孤儿文件
+            builder.Services.AddHostedService<PortalUploadReconcileService>();
         }
 
         // SignalR:告警实时推送;JSON 协议枚举转字符串,与 REST 的 JsonStringEnumConverter 口径一致

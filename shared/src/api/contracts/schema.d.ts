@@ -1268,6 +1268,8 @@ export interface components {
             /** Format: date-time */
             readonly latestTime: string;
         };
+        /** @enum {unknown} */
+        readonly DeviceScreenFreshnessStatus: "Fresh" | "Stale" | "NoRecentData" | "NeverReported" | "NoDevice";
         readonly DeviceScreenMonthlyStatRow: {
             /** Format: int32 */
             readonly sensorId: number | string;
@@ -1299,6 +1301,7 @@ export interface components {
             /** Format: date-time */
             readonly latestDataTime: null | string;
             readonly syncHint: null | string;
+            readonly freshnessStatus: components["schemas"]["DeviceScreenFreshnessStatus"];
             readonly byClass: readonly components["schemas"]["DeviceScreenClassCount"][];
         };
         readonly DeviceScreenReadings: {

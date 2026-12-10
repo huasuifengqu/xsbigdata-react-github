@@ -27,3 +27,20 @@ internal sealed class AlertEventConfiguration : IEntityTypeConfiguration<AlertEv
             .HasFilter("is_read = false");
     }
 }
+
+// 告警通知任务(审查修复 2026-12-10 P2-1):按 (事件, 渠道, 收件人) 唯一,天然防重发;
+// 领取扫描走 (状态, 下次可领时刻) 复合索引;聚合回写按 (事件, 分区键) 收窄。
+// 本表不进分区:体量随告警量线性增长但可按终态清理,且领取扫描需要跨全表的高选择性索引。
+internal sealed class AlertNotificationTaskConfiguration : IEntityTypeConfiguration<AlertNotificationTask>
+{
+    public void Configure(EntityTypeBuilder<AlertNotificationTask> builder)
+    {
+        builder.Property(x => x.Id).UseIdentityByDefaultColumn();
+        // 幂等落任务的唯一依据:同一事件同一渠道同一收件人至多一条任务
+        builder.HasIndex(x => new { x.EventId, x.EventOccurredAt, x.Channel, x.Recipient }).IsUnique();
+        // 领取扫描:WHERE state IN (待领/可重试/租约过期) AND next_attempt_at <= now ORDER BY next_attempt_at
+        builder.HasIndex(x => new { x.State, x.NextAttemptAt });
+        // 聚合回写事件级状态:按事件 id + 分区键收窄
+        builder.HasIndex(x => new { x.EventId, x.EventOccurredAt });
+    }
+}

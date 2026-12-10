@@ -301,6 +301,50 @@ public static class ScreenSeedHelpers
         return foreignBaseId.Value;
     }
 
+    /// <summary>
+    /// 新鲜度专用底料(审查修复 2026-12-10 P2-3):一个基地 + 一台传感器,读数时刻由参数定死。
+    /// <paramref name="readingAge"/> 为 null 表示不插任何读数(从未上报);
+    /// 其余值按"距今时长"落一条读数,用于分别构造滞后(>6h)、超窗口(>7d)、正常三态。
+    /// 告警开关关闭,免得后台评估器生成计划外告警。
+    /// </summary>
+    public static async Task<(int BaseId, int SensorId)> SeedFreshnessBaseAsync(
+        this ServerFixture fixture, string marker, TimeSpan? readingAge)
+    {
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
+        var now = Infrastructure.BeijingClock.Now;
+
+        var deviceClass = new DeviceClass { Name = $"新鲜类别-{marker}", DataUnit = "6", CreateTime = now };
+        var model = new DeviceModel
+        {
+            Name = $"新鲜型号-{marker}", Category = DeviceCategory.Sensor,
+            DataUnit = "1", Class = deviceClass, CreateTime = now,
+        };
+        var baseRow = new Base { Name = $"新鲜基地-{marker}", Industry = $"新鲜{marker}", CreateTime = now };
+        var comm = new CommDevice
+        {
+            Code = $"F-{marker}", Name = $"新鲜节点-{marker}", Model = model, Base = baseRow, CreateTime = now,
+        };
+        var sensor = new Sensor
+        {
+            Code = $"F-{marker}", Name = $"新鲜传感-{marker}", Model = model, CommDevice = comm,
+            OnlineState = DeviceOnlineState.Online, AlertEnabled = false, CreateTime = now,
+        };
+        db.AddRange(deviceClass, model, baseRow, comm, sensor);
+        await db.SaveChangesAsync();
+
+        if (readingAge is { } age)
+        {
+            db.SensorReadings.Add(new SensorReading
+            {
+                SensorId = sensor.Id, RecordedAt = now - age, Value = 1.0,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        return (baseRow.Id, sensor.Id);
+    }
+
     /// <summary>取 8 位十六进制 marker(用户名 ≤ 50、唯一性足够)。</summary>
     public static string NewMarker() => Guid.NewGuid().ToString("N")[..8];
 }

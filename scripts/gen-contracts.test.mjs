@@ -1,7 +1,7 @@
 // 生成器回归：夹具文档 → 入库产物逐字节钉住。
 // 这套判据的来源：类型层从 openapi-typescript CLI 换成 gen-contracts.mjs 自 emit 时，
-// 是用 CLI 输出当 oracle 双向比到逐字节一致才收的（沿革见 docs/adr/0001 的修订段）。
-// CLI 已不在依赖树上，比对口径不能跟着丢，故落成这份入库夹具：改动渲染规则要先过这里的字节判据，
+// 是用 CLI 输出当 oracle 双向比到逐字节一致才收的。CLI 已不在依赖树上，比对口径不能跟着丢，
+// 故落成这份入库夹具：改动渲染规则要先过这里的字节判据，
 // 而不是等 CI 的契约 freshness 门把新产物当"合理产物"收下。
 // 基线刷新：`CONTRACT_GEN_UPDATE=1 npx vitest run scripts/gen-contracts.test.mjs`，
 // 刷新后 expected/ 的 diff 就是这次改动对产物的全部影响，逐行看过再入库。

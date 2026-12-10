@@ -25,5 +25,7 @@ server/**/*.user
 server/**/TestResults/
 server/XsBigData.Api/wwwroot/
 server/XsBigData.Api/portal-files/
+# 门户上传暂存区(P2-2,与 portal-files 平级、不在静态伺服根内;上传中途的临时文件)
+server/XsBigData.Api/portal-files-staging/
 # 生产配置真身(手工由 appsettings.Production.json.example 创建,含连接串/密钥,严禁入库;example 模板本身跟踪)
 server/XsBigData.Api/appsettings.Production.json

@@ -120,11 +120,7 @@ const PRESENCE_LOOSE = {}
 /** openapi 暂缺枚举标注、由本表兜底的枚举档位（键 = 枚举名，值 = 档位清单，输出到 enums.ts）。
  * 收录标准：该档位清单是后端真实承认的取值面，只是契约文档里还没有 enum 标注——
  * 后端补标注（schema 或参数级 enum）后即删除对应条目，改由文档直出。
- * TODO(backend)：GET/PUT /api/documents 等端点的 category 查询参数在文档里只标了
- * `type: string`，合法档位（official=公文 / workorder=12345 工单，见 DocumentEndpoints.cs
- * 的 TryParseCategory）没有落成 enum 标注；给参数补上 enum 后删除本条。
- * 注意它与实体枚举 DocumentCategory（official/workOrder12345，响应侧序列化档）是两套词汇：
- * 参数档是 URL 约定，不随后端枚举改名走，故不能拿 DocumentCategory 顶替。 */
+ * 当前为空：本仓端点的枚举档位均已由契约文档直出，无需兜底。 */
 const ENUM_FALLBACKS = {}
 
 /** 生成期不变量违约：抛错而不是 process.exit——本文件的纯函数面（analyze/emitAll）要能被

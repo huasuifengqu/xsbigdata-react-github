@@ -23,6 +23,19 @@ public static class PortalFilesPath
             : Path.GetFullPath(configuredRoot);
 
     /// <summary>
+    /// 上传暂存区(审查修复 2026-12-10 P2-2):与正式根平级的独立目录,**不在静态伺服根内**,
+    /// 上传中途的文件经 URL 不可达。正式根被静态中间件按 /portal-files 伺服,暂存区没有对应
+    /// RequestPath,故未确认登记的文件不会被匿名取到。
+    /// </summary>
+    public static string ResolveStagingRoot(string portalFilesRoot)
+    {
+        var root = Path.TrimEndingDirectorySeparator(portalFilesRoot);
+        var parent = Path.GetDirectoryName(root)
+            ?? throw new InvalidOperationException("门户文件存储根目录必须能创建平级暂存目录");
+        return Path.Combine(parent, Path.GetFileName(root) + "-staging");
+    }
+
+    /// <summary>
     /// 启动迁移判定(纯函数可单测):仅当旧布局目录存在且有内容、且新根不存在或为空时才整体搬移;
     /// 新根已有内容(用户已在新目录上传过/上次已迁)一律不判定迁移,避免搬移吞掉新数据。
     /// </summary>

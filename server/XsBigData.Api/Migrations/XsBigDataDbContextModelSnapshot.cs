@@ -108,6 +108,95 @@ namespace XsBigData.Api.Migrations
                     b.ToTable("alert_events", (string)null);
                 });
 
+            modelBuilder.Entity("XsBigData.Api.Domain.Alert.AlertNotificationTask", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("channel");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
+                    b.Property<DateTime>("CreateTime")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("create_time");
+
+                    b.Property<long>("EventId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("event_id");
+
+                    b.Property<DateTime>("EventOccurredAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("event_occurred_at");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<DateTime?>("LastAttemptAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("last_attempt_at");
+
+                    b.Property<string>("LastError")
+                        .HasColumnType("text")
+                        .HasColumnName("last_error");
+
+                    b.Property<string>("LeaseToken")
+                        .HasColumnType("text")
+                        .HasColumnName("lease_token");
+
+                    b.Property<DateTime?>("LeaseUntil")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("lease_until");
+
+                    b.Property<DateTime>("NextAttemptAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("next_attempt_at");
+
+                    b.Property<string>("Recipient")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("recipient");
+
+                    b.Property<int>("State")
+                        .HasColumnType("integer")
+                        .HasColumnName("state");
+
+                    b.Property<DateTime>("UpdateTime")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("update_time");
+
+                    b.HasKey("Id")
+                        .HasName("pk_alert_notification_tasks");
+
+                    b.HasIndex("EventId", "EventOccurredAt")
+                        .HasDatabaseName("ix_alert_notification_tasks_event_id_event_occurred_at");
+
+                    b.HasIndex("State", "NextAttemptAt")
+                        .HasDatabaseName("ix_alert_notification_tasks_state_next_attempt_at");
+
+                    b.HasIndex("EventId", "EventOccurredAt", "Channel", "Recipient")
+                        .IsUnique()
+                        .HasDatabaseName("ix_alert_notification_tasks_event_id_event_occurred_at_channel");
+
+                    b.ToTable("alert_notification_tasks", (string)null);
+                });
+
             modelBuilder.Entity("XsBigData.Api.Domain.Archive.Base", b =>
                 {
                     b.Property<int>("Id")
@@ -2169,6 +2258,16 @@ namespace XsBigData.Api.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("size_bytes");
 
+                    b.Property<int>("State")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("state")
+                        .HasDefaultValue(1);
+
+                    b.Property<string>("TempPath")
+                        .HasColumnType("text")
+                        .HasColumnName("temp_path");
+
                     b.Property<string>("Url")
                         .IsRequired()
                         .HasColumnType("text")
@@ -2180,9 +2279,15 @@ namespace XsBigData.Api.Migrations
                     b.HasIndex("OwnerUserId")
                         .HasDatabaseName("ix_portal_doc_files_owner_user_id");
 
+                    b.HasIndex("State")
+                        .HasDatabaseName("ix_portal_doc_files_state");
+
                     b.HasIndex("Url")
                         .IsUnique()
                         .HasDatabaseName("ix_portal_doc_files_url");
+
+                    b.HasIndex("OwnerUserId", "State")
+                        .HasDatabaseName("ix_portal_doc_files_owner_user_id_state");
 
                     b.ToTable("portal_doc_files", (string)null);
                 });

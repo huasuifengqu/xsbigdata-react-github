@@ -161,37 +161,41 @@ public class PortalAuthFlowIntegrationTests(ServerFixture fixture)
         Assert.StartsWith("/portal-files/", okUrl);
 
         // 直插配额行顶满 100MB → 再传即配额闸
-        int portalUserId = 0;
-        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        var quotaUrl = $"/portal-files/docs/202601/{Guid.NewGuid():N}.pdf";
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<XsBigData.Api.Infrastructure.Data.XsBigDataDbContext>();
+        var ct = TestContext.Current.CancellationToken;
+        try
         {
-            var db = scope.ServiceProvider.GetRequiredService<XsBigData.Api.Infrastructure.Data.XsBigDataDbContext>();
             var me = await client.GetAsync("/api/portal/auth/me");
             var meBody = await me.ReadEnvelopeAsync();
-            portalUserId = meBody.Data.GetProperty("id").GetInt32();
+            var portalUserId = meBody.Data.GetProperty("id").GetInt32();
             db.PortalDocFiles.Add(new XsBigData.Api.Domain.Portal.PortalDocFile
             {
-                Url = $"/portal-files/docs/202601/{Guid.NewGuid():N}.pdf",
+                Url = quotaUrl,
                 OwnerUserId = portalUserId,
                 SizeBytes = 100L * 1024 * 1024,
-                CreateTime = DateTime.Now,
+                CreateTime = BeijingClock.Now,
+                // 占位行按"已完成"登记:预留态会被对账任务按超时回收,占不满配额
+                State = XsBigData.Api.Domain.Portal.PortalDocFileState.Completed,
             });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(ct);
+
+            using var again = new MultipartFormDataContent
+            {
+                { new ByteArrayContent(jpeg) { Headers = { ContentType = new("image/jpeg") } }, "file", "b.jpg" },
+            };
+            using var quota = await client.PostMultipartAsync("/api/portal/attachments", again);
+            Assert.Equal(HttpStatusCode.BadRequest, quota.StatusCode);
+            Assert.Contains("存储空间不足", (await quota.ReadEnvelopeAsync()).Message);
         }
-
-        var again = new MultipartFormDataContent { { new ByteArrayContent(jpeg), "file", "b.jpg" } };
-        var quota = await client.PostMultipartAsync("/api/portal/attachments", again);
-        Assert.Contains("存储空间不足", (await quota.ReadEnvelopeAsync()).Message);
-
-        // 清理:共享客户端的用户配额被本用例顶满,必须还原,否则同进程后续上传全部被配额闸拦截
-        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        finally
         {
-            var db = scope.ServiceProvider.GetRequiredService<XsBigData.Api.Infrastructure.Data.XsBigDataDbContext>();
             await db.PortalDocFiles
-                .Where(f => f.OwnerUserId == portalUserId)
-                .ExecuteDeleteAsync();
+                .Where(f => f.Url == quotaUrl || f.Url == okUrl)
+                .ExecuteDeleteAsync(ct);
+            DeletePhysicalFile(okUrl!);
         }
-
-        DeletePhysicalFile(okUrl!);
     }
 
     /// <summary>按站点内 URL 删除上传副产物(物理根经 PortalFilesPath 解析,与 Program.cs 落盘同口径)。</summary>

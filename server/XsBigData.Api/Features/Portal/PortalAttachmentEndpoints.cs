@@ -19,6 +19,12 @@ namespace XsBigData.Api.Features.Portal;
 /// 图片访问模型为"GUID 能力 URL 无鉴权伺服"(设计取舍:枚举不现实、扩展名白名单排除 html/svg)。
 /// 2026-09-28(A3):图片与文档统一登记 PortalDocFiles(归属 + 字节数),上传前按
 /// OwnerUserId 累计校验每用户存储配额——上传是唯一没有总量闸的写路径,单账号可低速灌盘。
+/// 2026-12-10(P2-2):原实现"先查已用 → 落盘 → 插库"三步之间没有原子性,并发上传可基于
+/// 同一份旧用量双双通过配额检查;文件复制又在数据库异常清理逻辑之外,失败可能残留文件。
+/// 现改为四段:①原子预留额度(按用户 advisory 锁 + 预留行,预留即占配额)→ ②写暂存区
+/// (不在静态伺服根内,对外不可达)→ ③发布到正式路径 → ④确认登记(Reserved→Completed)。
+/// 任一步失败都回滚预留行并删除暂存/已发布文件;进程崩溃遗留的预留行由
+/// PortalUploadReconcileService 对账回收。
 /// </summary>
 public static class PortalAttachmentEndpoints
 {
@@ -29,6 +35,13 @@ public static class PortalAttachmentEndpoints
 
     /// <summary>每用户存储配额(文档+图片合计;A3,2026-09-28)。</summary>
     private const long PerUserQuotaBytes = 100L * 1024 * 1024;
+
+    /// <summary>
+    /// 配额预留 advisory lock 的类键(审查修复 2026-12-10 P2-2):与 OwnerUserId 组成
+    /// (classid, key) 两段事务级锁,让同一用户的并发上传串行通过"查已用 + 插预留行"。
+    /// 键位与阀门控制(7_813_441)、告警评估(7_813_442)、数据库维护(7_813_444)错开,互不冲突。
+    /// </summary>
+    private const int QuotaLockClass = 7_813_445;
 
     /// <summary>扩展名 → 允许的 Content-Type(两者都对上才收)。</summary>
     private static readonly Dictionary<string, string> AllowedTypes = new(StringComparer.OrdinalIgnoreCase)
@@ -96,7 +109,7 @@ public static class PortalAttachmentEndpoints
     }
 
     private static async Task<IResult> SaveAsync(
-        HttpContext http, IWebHostEnvironment env, XsBigDataDbContext? db, int? ownerUserId,
+        HttpContext http, IWebHostEnvironment env, XsBigDataDbContext db, int ownerUserId,
         Dictionary<string, string> allowedTypes, long maxBytes, string subPath, CancellationToken ct)
     {
         var file = http.Request.Form.Files["file"];
@@ -111,21 +124,6 @@ public static class PortalAttachmentEndpoints
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
-        // A3:每用户配额(存量历史行 SizeBytes=0 不计入)。签名校验等廉价闸之后、落盘之前执行
-        if (db is not null && ownerUserId is not null)
-        {
-            var used = await db.PortalDocFiles
-                .Where(f => f.OwnerUserId == ownerUserId.Value)
-                .SumAsync(f => (long?)f.SizeBytes, ct) ?? 0;
-            if (used + file.Length > PerUserQuotaBytes)
-            {
-                // 文案带具体数值(可操作性补齐):上限从常量插值,不再留第二份硬编码漂移
-                return Results.Json(ApiResponse<AttachmentItem>.Fail(
-                        $"存储空间不足:附件总量已达上限({PerUserQuotaBytes / 1024 / 1024}MB),请先清理不需要的附件"),
-                    statusCode: StatusCodes.Status400BadRequest);
-            }
-        }
-
         var ext = Path.GetExtension(file.FileName);
         if (!allowedTypes.TryGetValue(ext, out var allowedType) || file.ContentType != allowedType)
         {
@@ -138,7 +136,7 @@ public static class PortalAttachmentEndpoints
 
         // 安全审查 M-7(2026-09-10):扩展名与客户端 Content-Type 均可伪造,加 magic number 校验——
         // 内容与声明类型不符(伪装/损坏/多态文件)直接拒绝,不再落盘
-        var content = file.OpenReadStream();
+        await using var content = file.OpenReadStream();
         if (!HasValidSignature(ext, content))
         {
             return Results.Json(ApiResponse<AttachmentItem>.Fail("文件内容与声明的类型不符"),
@@ -155,38 +153,87 @@ public static class PortalAttachmentEndpoints
         var root = PortalFilesPath.ResolveRoot(
             http.RequestServices.GetRequiredService<IConfiguration>()[PortalFilesPath.ConfigKey],
             env.ContentRootPath);
-        var dir = Path.Combine(root, Path.Combine(subPath.Split('/')),
-            now.ToString("yyyyMM", CultureInfo.InvariantCulture));
-        Directory.CreateDirectory(dir);
+        var monthSegment = now.ToString("yyyyMM", CultureInfo.InvariantCulture);
         var fileName = $"{Guid.NewGuid():N}{ext.ToLowerInvariant()}";
-        var filePath = Path.Combine(dir, fileName);
-        await using (var stream = File.Create(filePath))
+        var url = subPath.Length == 0
+            ? $"{PortalFilesPath.UrlPrefix}/{monthSegment}/{fileName}"
+            : $"{PortalFilesPath.UrlPrefix}/{subPath}/{monthSegment}/{fileName}";
+
+        // 暂存区与正式根平级(不在静态伺服根内,上传中途对外不可达);对账任务按 TempPath 回收
+        var stagingRoot = PortalFilesPath.ResolveStagingRoot(root);
+        var tempRelative = fileName + ".uploading";
+        var tempPath = Path.Combine(stagingRoot, tempRelative);
+
+        var reservation = new PortalDocFile
         {
-            await file.CopyToAsync(stream, ct);
+            Url = url,
+            OwnerUserId = ownerUserId,
+            SizeBytes = file.Length,
+            CreateTime = now,
+            State = PortalDocFileState.Reserved,
+            TempPath = tempRelative,
+        };
+
+        // 同一用户串行查用量并提交预留；预留和已完成文件均计入配额。
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        {
+            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({QuotaLockClass}, {ownerUserId})", ct);
+            var used = await db.PortalDocFiles
+                .Where(f => f.OwnerUserId == ownerUserId)
+                .SumAsync(f => (long?)f.SizeBytes, ct) ?? 0;
+            if (used + file.Length > PerUserQuotaBytes)
+            {
+                return Results.Json(ApiResponse<AttachmentItem>.Fail(
+                        $"存储空间不足:附件总量已达上限({PerUserQuotaBytes / 1024 / 1024}MB),请先清理不需要的附件"),
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            db.PortalDocFiles.Add(reservation);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
         }
 
-        var url = subPath.Length == 0
-            ? $"{PortalFilesPath.UrlPrefix}/{now:yyyyMM}/{fileName}"
-            : $"{PortalFilesPath.UrlPrefix}/{subPath}/{now:yyyyMM}/{fileName}";
-        if (db is not null && ownerUserId is not null)
+        var finalPath = Path.Combine(root, subPath, monthSegment, fileName);
+        try
         {
-            // FIX-06/A3:落盘即登记归属与字节数;插库失败回滚文件(不留"表里无档、门禁全拒"的死文件)
-            db.PortalDocFiles.Add(new PortalDocFile
+            Directory.CreateDirectory(stagingRoot);
+            await using (var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                Url = url,
-                OwnerUserId = ownerUserId.Value,
-                SizeBytes = file.Length,
-                CreateTime = now,
-            });
+                await content.CopyToAsync(stream, ct);
+            }
+
+            // 暂存写完才持行锁。回收先拿到锁时，上传不能再发布；发布先拿到锁时，回收会重新检查状态。
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            if (await PortalUploadReservation.LockAsync(db, reservation.Id, ct) is null)
+            {
+                PortalUploadReservation.DeleteIfPresent(tempPath);
+                return Results.Json(ApiResponse<AttachmentItem>.Fail("上传已失效,请重试"),
+                    statusCode: StatusCodes.Status409Conflict);
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(finalPath)!);
+            File.Move(tempPath, finalPath);
+            await db.PortalDocFiles.Where(f => f.Id == reservation.Id)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(f => f.State, PortalDocFileState.Completed)
+                    .SetProperty(f => f.TempPath, (string?)null), ct);
+            await transaction.CommitAsync(ct);
+        }
+        catch
+        {
+            // 请求取消后仍尝试清理。按预留态加锁，提交结果未确认时也不会删除已完成的文件。
+            using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             try
             {
-                await db.SaveChangesAsync(ct);
+                await PortalUploadReservation.DiscardAsync(db, reservation.Id, root, cleanup.Token);
             }
-            catch
+            catch (Exception ex)
             {
-                File.Delete(filePath);
-                throw;
+                var logger = http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(PortalAttachmentEndpoints));
+                logger.LogWarning(ex, "上传预留 {ReservationId} 清理失败，交由后台对账", reservation.Id);
             }
+
+            throw;
         }
 
         return Results.Ok(ApiResponse<AttachmentItem>.Ok(new AttachmentItem(url)));

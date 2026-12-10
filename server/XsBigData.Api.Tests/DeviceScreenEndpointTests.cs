@@ -276,6 +276,74 @@ public class DeviceScreenEndpointTests(ServerFixture fixture)
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
     }
 
+    /// <summary>
+    /// 新鲜度按可见范围计算(审查修复 2026-12-10 P2-3):两个基地分别造"正常"与"滞后"读数,
+    /// 非全域账号只看自己基地的水位——原实现取全库 max 且用全局缓存键,别的基地的新读数会
+    /// 掩盖本基地的延迟,不同范围还会共键命中同一缓存值。
+    /// </summary>
+    [Fact]
+    public async Task 首屏新鲜度_按可见基地范围计算且缓存不混用()
+    {
+        var marker = ScreenSeedHelpers.NewMarker();
+        var fresh = await fixture.SeedFreshnessBaseAsync(marker + "f", TimeSpan.FromMinutes(30));
+        var stale = await fixture.SeedFreshnessBaseAsync(marker + "s", TimeSpan.FromHours(10));
+
+        var freshUser = await fixture.CreateScopedUserAsync(marker + "f", ["screen:view"], [fresh.BaseId]);
+        var staleUser = await fixture.CreateScopedUserAsync(marker + "s", ["screen:view"], [stale.BaseId]);
+
+        var freshBody = await freshUser.GetEnvelopeAsync("/api/device-screen/overview");
+        Assert.True(freshBody.Success, freshBody.Message);
+        Assert.Equal("Fresh", freshBody.Data.GetProperty("freshnessStatus").GetString());
+        Assert.Null(freshBody.Data.GetProperty("syncHint").GetString());
+
+        var staleBody = await staleUser.GetEnvelopeAsync("/api/device-screen/overview");
+        Assert.True(staleBody.Success, staleBody.Message);
+        Assert.Equal("Stale", staleBody.Data.GetProperty("freshnessStatus").GetString());
+        Assert.Contains("6 小时", staleBody.Data.GetProperty("syncHint").GetString());
+
+        // 再取一次:缓存按范围分桶,滞后账号不会命中正常账号的缓存值
+        var staleAgain = await staleUser.GetEnvelopeAsync("/api/device-screen/overview");
+        Assert.Equal("Stale", staleAgain.Data.GetProperty("freshnessStatus").GetString());
+    }
+
+    /// <summary>
+    /// 新鲜度显式区分"从未上报"与"超出回看窗口"(审查修复 2026-12-10 P2-3):
+    /// 原实现两者都回 null 且延迟提示一并消失,首次部署与管道全断在界面上无法区分。
+    /// </summary>
+    [Fact]
+    public async Task 首屏新鲜度_从未上报与超窗口显式区分()
+    {
+        var marker = ScreenSeedHelpers.NewMarker();
+        var never = await fixture.SeedFreshnessBaseAsync(marker + "n", null);
+        var beyond = await fixture.SeedFreshnessBaseAsync(marker + "b", TimeSpan.FromDays(30));
+
+        var neverUser = await fixture.CreateScopedUserAsync(marker + "n", ["screen:view"], [never.BaseId]);
+        var beyondUser = await fixture.CreateScopedUserAsync(marker + "b", ["screen:view"], [beyond.BaseId]);
+
+        var neverBody = await neverUser.GetEnvelopeAsync("/api/device-screen/overview");
+        Assert.True(neverBody.Success, neverBody.Message);
+        Assert.Equal("NeverReported", neverBody.Data.GetProperty("freshnessStatus").GetString());
+        Assert.Contains("尚未上报", neverBody.Data.GetProperty("syncHint").GetString());
+
+        var beyondBody = await beyondUser.GetEnvelopeAsync("/api/device-screen/overview");
+        Assert.True(beyondBody.Success, beyondBody.Message);
+        Assert.Equal("NoRecentData", beyondBody.Data.GetProperty("freshnessStatus").GetString());
+        Assert.Contains("7 天", beyondBody.Data.GetProperty("syncHint").GetString());
+    }
+
+    /// <summary>数据范围内没有传感器时回 NoDevice(与"有设备但从未上报"区分)。</summary>
+    [Fact]
+    public async Task 首屏新鲜度_范围内无设备回NoDevice()
+    {
+        var marker = ScreenSeedHelpers.NewMarker();
+        var emptyBase = await fixture.ForeignBaseIdAsync();
+        var scoped = await fixture.CreateScopedUserAsync(marker, ["screen:view"], [emptyBase]);
+
+        var body = await scoped.GetEnvelopeAsync("/api/device-screen/overview");
+        Assert.True(body.Success, body.Message);
+        Assert.Equal("NoDevice", body.Data.GetProperty("freshnessStatus").GetString());
+    }
+
     private static void Count(
         JsonElement data, out int total, out int online, out int offline,
         out int alarm, out int disabled, out int noCoordinate)

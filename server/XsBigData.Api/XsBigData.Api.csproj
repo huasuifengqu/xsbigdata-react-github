@@ -27,7 +27,8 @@
 
   <ItemGroup>
     <!-- S1-01:跨仓契约改为锁定版本的 NuGet 包(本地包源见仓库根 nuget.config),
-         不再依赖相邻 xsbigdata-migrator 源码目录;独立检出即可编译 -->
+         不再依赖相邻 xsbigdata-migrator 源码目录;独立检出即可编译。
+         契约升级时同步替换 packages/ 下的 nupkg 并改此处版本号。 -->
     <PackageReference Include="XsBigData.Contracts" Version="1.1.0" />
     <!-- 测试项目可见 internal(产业字典纯函数等,不做大规模公开化重构) -->
     <InternalsVisibleTo Include="XsBigData.Api.Tests" />
@@ -65,8 +66,6 @@
     <AdditionalFiles Include="BannedSymbols.txt" />
   </ItemGroup>
 
-  <!-- 审查 2026-09-08 D-1:跨仓链接依赖"两仓为兄弟目录"的本机布局——目录缺失时构建即失败
-       并给出明确指引,不再让 Contracts 类型静默解析失败(CI 只检出本仓时必然命中此报错) -->
   <!-- 构建期契约生成的兜底拦截:显式要求生成却未设契约模式开关时构建即失败——
        该模式会执行 Program.cs,未设开关时不允许拉起应用入口(防构建期触碰数据库/后台服务)。
        用法:XS_CONTRACT_GEN=1 dotnet build /p:OpenApiGenerateDocuments=true -->

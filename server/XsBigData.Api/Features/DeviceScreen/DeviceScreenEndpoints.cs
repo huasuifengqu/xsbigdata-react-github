@@ -10,7 +10,7 @@ using XsBigData.Api.Infrastructure.Data;
 namespace XsBigData.Api.Features.DeviceScreen;
 
 /// <summary>
-/// 设备大屏换源接口(TODO-2026-9-2 阶段 3.2):数据全部来自新台账与 sensor_readings 分区表。
+/// 设备大屏换源接口:数据全部来自新台账与 sensor_readings 分区表。
 /// 组级要求 screen:view 权限(审查 W-2:原仅要求登录,现以权限码区分大屏账号);
 /// readings/monthly-statistics 强制时间范围并限制跨度,保证分区裁剪,不返回无界结果。
 /// </summary>
@@ -39,18 +39,24 @@ public static class DeviceScreenEndpoints
             // 审查 XS-PERF-06:计数与类别分布下推 SQL 聚合(GroupBy/Count 全程翻译为 SQL),
             // 不再把全部设备实体物化到内存后 LINQ to Objects 聚合(同 IndustryScreenEndpoints 口径)
             var devicesQuery = QueryScreenDevices(db, await SensorScopePredicateAsync(scopeCtx, ct));
-            // 审查 XS-PERF-08:recorded_at 无前导索引,MaxAsync 每请求对 7 天窗口做分区级回溯;
+            // 审查修复 2026-12-10(P2-3 数据新鲜度与基地范围不一致):
+            //  - 原实现取全库最近 7 天 max(recorded_at) 且用全局缓存键——别的基地有新读数会掩盖
+            //    本基地的延迟,不同范围的用户还会共键命中同一缓存值;
+            //  - 现改为按可见传感器范围取水位,缓存键含数据范围摘要(同 IndustryScreen 口径),
+            //    并显式区分"有读数/从未有读数"两种状态(原 latestTime=null 时延迟提示一并消失,
+            //    首次部署与管道全断在界面上无法区分)。
+            // 审查 XS-PERF-08:recorded_at 无前导索引,MaxAsync 对 7 天窗口做分区级回溯;
             // 该表写入量大不加全量索引(写放大),此处取 5 分钟缓存的近似值(大屏对 6 小时滞后提示不敏感)
             // 审查修复 2026-10-07 P-6:回源改走 CacheEntryLoader 单飞(XS-PERF-04 口径),工厂自建
             // scope 解析 DbContext,解除对请求作用域 db 的闭包捕获;TTL 维持 5 分钟
-            var latestTime = await CacheEntryLoader.GetOrCreateAsync(
-                cache, "device-screen:latest-reading-time", TimeSpan.FromMinutes(5), async (sf, token) =>
+            var freshness = await CacheEntryLoader.GetOrCreateAsync(
+                cache, $"device-screen:freshness:{await SensorScopeDigestAsync(scopeCtx, ct)}",
+                TimeSpan.FromMinutes(5), async (sf, token) =>
                 {
                     using var scope = sf.CreateScope();
                     var scopeDb = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
-                    return await scopeDb.SensorReadings.AsNoTracking()
-                        .Where(r => r.RecordedAt >= Infrastructure.BeijingClock.Now.AddDays(-7))
-                        .MaxAsync(r => (DateTime?)r.RecordedAt, token);
+                    var scopeData = scope.ServiceProvider.GetRequiredService<DataScopeContext>();
+                    return await FreshnessAsync(scopeDb, await SensorScopePredicateAsync(scopeData, token), token);
                 }, scopeFactory);
 
             // 空库/空范围时 GROUP BY 返回零行,SingleAsync 会抛"Sequence contains no elements";
@@ -94,10 +100,9 @@ public static class DeviceScreenEndpoints
                 agg.Alarm,
                 agg.Disabled,
                 agg.NoCoordinate,
-                latestTime,
-                latestTime is { } t && Infrastructure.BeijingClock.Now - t > TimeSpan.FromHours(6)
-                    ? "数据超过 6 小时未更新,请检查同步管道"
-                    : null,
+                freshness.LatestDataTime,
+                freshness.SyncHint,
+                freshness.Status,
                 byClass)));
         })
             .ProducesEnvelope<DeviceScreenOverview>()
@@ -381,6 +386,89 @@ public static class DeviceScreenEndpoints
     }
 
     /// <summary>
+    /// 数据范围摘要(缓存键要素,口径同 IndustryScreenEndpoints.SensorScopeDigestAsync)。
+    /// <see cref="DataScope.ToPredicate{T}"/> 的过滤结果由 (全域, 当前基地, 关联基地集) 三要素唯一决定,
+    /// 三要素序列化进键:同摘要必同结果可共享,不同范围绝不共键——新鲜度水位随范围变化,
+    /// 键不含范围会让非全域用户命中全域缓存,把别的基地的读数当成自己的。
+    /// </summary>
+    private static async Task<string> SensorScopeDigestAsync(DataScopeContext scopeCtx, CancellationToken ct)
+    {
+        var scope = await scopeCtx.GetAsync(ct);
+        var ids = string.Join(',', scope.AllowedBaseIds.OrderBy(x => x));
+        return $"{(scope.ScopeAll ? "all" : "sub")}:base={scope.CurrentBaseId?.ToString() ?? "*"}:ids={ids}";
+    }
+
+    /// <summary>新鲜度回看窗口(天):与既有口径一致,窗口内无读数即判为"无近期数据"。</summary>
+    private const int FreshnessWindowDays = 7;
+
+    /// <summary>滞后提示阈值(小时):超过即提示检查同步管道。</summary>
+    private const int FreshnessStaleHours = 6;
+
+    /// <summary>
+    /// 按可见范围取数据新鲜度(审查修复 2026-12-10 P2-3)。
+    /// 逐级放宽时间下界,避免为"从未有读数"这一种状态对全表做无界扫描:
+    /// ① 窗口内 max(走分区裁剪,常规路径);② 窗口外是否还有读数(仅在①为空时探一次,
+    /// 用 EXISTS 短路,命中即停)——用于区分"从未有读数"与"有读数但已超出窗口"。
+    /// </summary>
+    private static async Task<FreshnessResult> FreshnessAsync(
+        XsBigDataDbContext db, Expression<Func<Sensor, bool>>? scopePredicate, CancellationToken ct)
+    {
+        var now = Infrastructure.BeijingClock.Now;
+        var sensorIds = await db.Sensors.AsNoTracking()
+            .Where(scopePredicate ?? (_ => true))
+            .Select(s => s.Id)
+            .ToListAsync(ct);
+        if (sensorIds.Count == 0)
+        {
+            // 范围内没有传感器:与"有传感器但从未上报"语义不同,前端按无设备处理
+            return new FreshnessResult(null, null, DeviceScreenFreshnessStatus.NoDevice);
+        }
+
+        var latest = await db.SensorReadings.AsNoTracking()
+            .Where(r => sensorIds.Contains(r.SensorId) && r.RecordedAt >= now.AddDays(-FreshnessWindowDays))
+            .MaxAsync(r => (DateTime?)r.RecordedAt, ct);
+        if (latest is { } t)
+        {
+            return now - t > TimeSpan.FromHours(FreshnessStaleHours)
+                ? new FreshnessResult(t, "数据超过 6 小时未更新,请检查同步管道", DeviceScreenFreshnessStatus.Stale)
+                : new FreshnessResult(t, null, DeviceScreenFreshnessStatus.Fresh);
+        }
+
+        // 窗口内无读数:探一次窗口外是否存在读数(EXISTS 命中即停,不物化)
+        var everHadReading = await db.SensorReadings.AsNoTracking()
+            .Where(r => sensorIds.Contains(r.SensorId))
+            .AnyAsync(ct);
+        return everHadReading
+            ? new FreshnessResult(null, "数据超过 7 天未更新,请检查同步管道", DeviceScreenFreshnessStatus.NoRecentData)
+            : new FreshnessResult(null, "范围内设备尚未上报过数据", DeviceScreenFreshnessStatus.NeverReported);
+    }
+
+    /// <summary>新鲜度回源结果(缓存值;LatestDataTime 为窗口内最新读数时刻)。</summary>
+    private sealed record FreshnessResult(DateTime? LatestDataTime, string? SyncHint, DeviceScreenFreshnessStatus Status);
+
+    /// <summary>
+    /// 数据新鲜度状态(审查修复 2026-12-10 P2-3):把原先"null 即无提示"的二值语义显式化,
+    /// 让前端能区分"从未上报""超出回看窗口""滞后""正常"四种情形。
+    /// </summary>
+    public enum DeviceScreenFreshnessStatus
+    {
+        /// <summary>窗口内有读数且未超滞后阈值。</summary>
+        Fresh = 0,
+
+        /// <summary>窗口内有读数但已超过滞后阈值。</summary>
+        Stale = 1,
+
+        /// <summary>回看窗口内无读数,但历史上曾有读数(管道中断超过窗口)。</summary>
+        NoRecentData = 2,
+
+        /// <summary>范围内设备从未上报过读数(新装/未接入)。</summary>
+        NeverReported = 3,
+
+        /// <summary>数据范围内没有任何传感器。</summary>
+        NoDevice = 4,
+    }
+
+    /// <summary>
     /// 回看窗口内每个传感器的最新一条读数(原生 DISTINCT ON,库内直接每传感器一行;
     /// 审查修复 2026-10-07 P-5:按 sensorIds 走 ANY 数组参数收窄,空清单直接短路免一次往返)。
     /// </summary>
@@ -412,7 +500,8 @@ public static class DeviceScreenEndpoints
     /// <summary>大屏首屏聚合(GET /api/device-screen/overview)。</summary>
     public sealed record DeviceScreenOverview(
         int Total, int Online, int Offline, int Alarm, int Disabled, int NoCoordinate,
-        DateTime? LatestDataTime, string? SyncHint, IReadOnlyList<DeviceScreenClassCount> ByClass);
+        DateTime? LatestDataTime, string? SyncHint, DeviceScreenFreshnessStatus FreshnessStatus,
+        IReadOnlyList<DeviceScreenClassCount> ByClass);
 
     /// <summary>设备类别分布行(overview.byClass)。</summary>
     public sealed record DeviceScreenClassCount(string? Name, int Count);

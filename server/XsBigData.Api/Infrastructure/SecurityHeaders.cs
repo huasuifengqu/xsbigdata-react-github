@@ -14,8 +14,8 @@ public sealed class SecurityHeadersOptions
     ///   connect-src https: = HLS 监控流主机动态(台账 video_url,流主机无法枚举、不可配白名单);
     ///   img-src https: = 门户资讯/封面外链图;
     ///   两者维持至 <see cref="ContentSecurityPolicyReportOnly"/> 只上报收集确认无其余域名后,
-    ///   再评估能否按来源收敛(见 xsbigdata-CSP白名单收集-2026-09-11.md)。
-    /// 保留 'unsafe-inline' 的 style(Element Plus 与 Vue 过渡动画靠运行时注入内联样式);
+    ///   再评估能否按来源收敛(收敛进度见 server/docs/多实例部署前置改造与生产检查清单.md §5.3)。
+    /// 保留 'unsafe-inline' 的 style(antd 与 CSS-in-JS 运行时注入内联样式);
     /// frame-src 放行联适无人农机平台(大屏"无人农机"tab 整页嵌入其监控页)——
     /// 若平台地址改配到其他主机,这里的白名单要同步调整。
     /// 地图联调若因 CSP 失败,调这里的白名单,不要整体移除 frame-ancestors。

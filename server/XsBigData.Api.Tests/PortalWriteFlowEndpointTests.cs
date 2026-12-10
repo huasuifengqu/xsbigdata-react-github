@@ -19,7 +19,7 @@ namespace XsBigData.Api.Tests;
 /// 文档附件上传(归属登记/尺寸上限/配额)。
 /// 探针结论(ServerFixture):进程内只允许一个门户写客户端,故全部门户写用例共用
 /// 单个专家身份客户端;门户写桶 30 次/分/IP 由客户端预算闸按窗口 sleep 规避;
-/// 两个"封顶"类用例直插数据顶满后清理,故以"龘"前缀排序垫后。
+/// 附件配额用例只清理它们各自创建的记录和文件。
 /// 管理面写路径全走进程级复用 admin 会话。
 /// </summary>
 [Collection(ServerFixture.CollectionName)]
@@ -890,73 +890,242 @@ public class PortalWriteFlowEndpointTests(ServerFixture fixture)
     [Fact]
     public async Task 文档上传_成功即登记归属与字节数_超限与类型闸()
     {
-        var marker = ScreenSeedHelpers.NewMarker();
         var portal = await PortalAsync();
         var portalUserId = await PortalUserIdAsync(portal);
+        var ct = TestContext.Current.CancellationToken;
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
 
-        var ok = await portal.PostMultipartAsync("/api/portal/attachments/documents", PdfForm(PdfBytes));
+        using var ok = await portal.PostMultipartAsync("/api/portal/attachments/documents", PdfForm(PdfBytes));
         var body = await ok.ReadEnvelopeAsync();
         Assert.True(body.Success, body.Message);
-        var url = body.Data.GetProperty("url").GetString();
-        Assert.StartsWith("/portal-files/docs/", url);
-        await DeleteUploadedFileAsync(fixture, url!);
-
-        // 落盘即登记:归属 = 上传者,字节数 = 文件长度(配额与门禁的数据源)
-        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        var url = body.Data.GetProperty("url").GetString()!;
+        try
         {
-            var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
-            var row = db.PortalDocFiles.Single(f => f.Url == url);
+            Assert.StartsWith("/portal-files/docs/", url);
+            var row = await db.PortalDocFiles.AsNoTracking().SingleAsync(f => f.Url == url, ct);
             Assert.Equal(portalUserId, row.OwnerUserId);
             Assert.Equal(PdfBytes.Length, row.SizeBytes);
+            Assert.Equal(PortalDocFileState.Completed, row.State);
+            Assert.Null(row.TempPath);
+        }
+        finally
+        {
+            await db.PortalDocFiles.Where(f => f.Url == url).ExecuteDeleteAsync(ct);
+            await DeleteUploadedFileAsync(fixture, url);
         }
 
-        // 尺寸闸:>10MB 拒绝
         var oversized = new byte[10 * 1024 * 1024 + 1];
-        var tooBig = await portal.PostMultipartAsync("/api/portal/attachments/documents", PdfForm(oversized));
+        using var tooBig = await portal.PostMultipartAsync("/api/portal/attachments/documents", PdfForm(oversized));
         Assert.Equal(HttpStatusCode.BadRequest, tooBig.StatusCode);
         Assert.Contains("文件不能超过 10MB", (await tooBig.ReadEnvelopeAsync()).Message);
 
-        // 图片位不收文档类型(文案按端点白名单列全)
-        var wrongSlot = await portal.PostMultipartAsync("/api/portal/attachments", PdfForm(PdfBytes));
+        using var wrongSlot = await portal.PostMultipartAsync("/api/portal/attachments", PdfForm(PdfBytes));
         Assert.Equal(HttpStatusCode.BadRequest, wrongSlot.StatusCode);
         Assert.Equal("不支持的文件类型,仅支持 jpeg/jpg/png/webp 格式", (await wrongSlot.ReadEnvelopeAsync()).Message);
     }
 
     [Fact]
-    public async Task 龘_文档配额_顶满一百兆后再传被拒()
+    public async Task 文档配额_顶满一百兆后再传被拒()
     {
-        var marker = ScreenSeedHelpers.NewMarker();
         var portal = await PortalAsync();
         var portalUserId = await PortalUserIdAsync(portal);
-
-        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        var ct = TestContext.Current.CancellationToken;
+        var quotaUrl = $"/portal-files/docs/202601/{Guid.NewGuid():N}.pdf";
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
+        try
         {
-            var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
             db.PortalDocFiles.Add(new PortalDocFile
             {
-                Url = $"/portal-files/docs/202601/{Guid.NewGuid():N}.pdf",
+                Url = quotaUrl,
                 OwnerUserId = portalUserId,
                 SizeBytes = 100L * 1024 * 1024,
-                CreateTime = Infrastructure.BeijingClock.Now,
+                CreateTime = BeijingClock.Now,
+                State = PortalDocFileState.Completed,
             });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(ct);
+
+            using var res = await portal.PostMultipartAsync("/api/portal/attachments/documents", PdfForm(PdfBytes));
+            Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+            Assert.Contains("存储空间不足", (await res.ReadEnvelopeAsync()).Message);
         }
-
-        var res = await portal.PostMultipartAsync("/api/portal/attachments/documents", PdfForm(PdfBytes));
-        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
-        Assert.Contains("存储空间不足", (await res.ReadEnvelopeAsync()).Message);
-
-        // 清理配额占位行,不污染同进程后续上传
-        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        finally
         {
-            var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
-            await db.PortalDocFiles
-                .Where(f => f.OwnerUserId == portalUserId && f.SizeBytes == 100L * 1024 * 1024)
-                .ExecuteDeleteAsync();
+            await db.PortalDocFiles.Where(f => f.Url == quotaUrl).ExecuteDeleteAsync(ct);
         }
     }
 
-    // ---- 封顶类用例(直插数据顶满后清理,故以"龘"前缀排序垫后) ----
+    [Fact]
+    public async Task 文档配额_并发上传只成一份且用量不超限()
+    {
+        var portal = await PortalAsync();
+        var portalUserId = await PortalUserIdAsync(portal);
+        var ct = TestContext.Current.CancellationToken;
+        const long quota = 100L * 1024 * 1024;
+        var quotaUrl = $"/portal-files/docs/202601/{Guid.NewGuid():N}.pdf";
+        // 每份低于单文件上限，剩余额度只够一份。
+        var bytes = new byte[4 * 1024 * 1024];
+        "%PDF-1.7"u8.CopyTo(bytes);
+
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
+        var userFiles = db.PortalDocFiles.Where(f => f.OwnerUserId == portalUserId);
+        var existingBytes = await userFiles.SumAsync(f => f.SizeBytes, ct);
+        var uploadedUrls = new List<string>();
+        try
+        {
+            db.PortalDocFiles.Add(new PortalDocFile
+            {
+                Url = quotaUrl,
+                OwnerUserId = portalUserId,
+                SizeBytes = quota - existingBytes - bytes.Length,
+                CreateTime = BeijingClock.Now,
+                State = PortalDocFileState.Completed,
+            });
+            await db.SaveChangesAsync(ct);
+
+            using var a = new HttpRequestMessage(HttpMethod.Post, "/api/portal/attachments/documents")
+            {
+                Content = PdfForm(bytes, "并发A.pdf"),
+            };
+            using var b = new HttpRequestMessage(HttpMethod.Post, "/api/portal/attachments/documents")
+            {
+                Content = PdfForm(bytes, "并发B.pdf"),
+            };
+            var responses = await Task.WhenAll(portal.SendAsync(a), portal.SendAsync(b));
+            using var first = responses[0];
+            using var second = responses[1];
+            var envelopes = await Task.WhenAll(first.ReadEnvelopeAsync(), second.ReadEnvelopeAsync());
+            uploadedUrls.AddRange(envelopes.Where(r => r.Success).Select(r => r.Data.GetProperty("url").GetString()!));
+
+            var okUrl = Assert.Single(uploadedUrls);
+            Assert.Contains("存储空间不足", Assert.Single(envelopes, r => !r.Success).Message);
+            Assert.Equal(quota, await userFiles.SumAsync(f => f.SizeBytes, ct));
+
+            var okRow = await userFiles.AsNoTracking().SingleAsync(f => f.Url == okUrl, ct);
+            Assert.Equal(PortalDocFileState.Completed, okRow.State);
+            Assert.False(await userFiles.AnyAsync(f => f.State == PortalDocFileState.Reserved, ct));
+            using var download = await portal.GetAsync(okUrl);
+            Assert.Equal(HttpStatusCode.OK, download.StatusCode);
+        }
+        finally
+        {
+            foreach (var url in uploadedUrls)
+            {
+                await DeleteUploadedFileAsync(fixture, url);
+            }
+
+            await db.PortalDocFiles.Where(f => f.Url == quotaUrl || uploadedUrls.Contains(f.Url))
+                .ExecuteDeleteAsync(ct);
+        }
+    }
+
+    [Fact]
+    public async Task 上传签名无效_不创建预留行或暂存文件()
+    {
+        var portal = await PortalAsync();
+        var portalUserId = await PortalUserIdAsync(portal);
+
+        var env = fixture.Factory.Services.GetRequiredService<IWebHostEnvironment>();
+        var config = fixture.Factory.Services.GetRequiredService<IConfiguration>();
+        var root = PortalFilesPath.ResolveRoot(config[PortalFilesPath.ConfigKey], env.ContentRootPath);
+        var stagingRoot = PortalFilesPath.ResolveStagingRoot(root);
+
+        var before = await CountAsync(portalUserId, PortalDocFileState.Reserved);
+        var filesBefore = Directory.Exists(stagingRoot)
+            ? Directory.GetFiles(stagingRoot).Length
+            : 0;
+
+        // magic number 不符:在预留之前就被廉价闸拦下,不产生预留行也不落暂存
+        var fake = new MultipartFormDataContent
+        {
+            { new ByteArrayContent("这不是 PDF"u8.ToArray())
+                { Headers = { ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/pdf") } },
+              "file", "伪造.pdf" },
+        };
+        var res = await portal.PostMultipartAsync("/api/portal/attachments/documents", fake);
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        Assert.Contains("文件内容与声明的类型不符", (await res.ReadEnvelopeAsync()).Message);
+
+        Assert.Equal(before, await CountAsync(portalUserId, PortalDocFileState.Reserved));
+        var filesAfter = Directory.Exists(stagingRoot) ? Directory.GetFiles(stagingRoot).Length : 0;
+        Assert.Equal(filesBefore, filesAfter);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task 上传预留回收_只删除仍未确认的文件(bool uploadCompleted)
+    {
+        var portal = await PortalAsync();
+        var ownerId = await PortalUserIdAsync(portal);
+        var ct = TestContext.Current.CancellationToken;
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
+        var root = Path.Combine(Path.GetTempPath(), $"xs-upload-{Guid.NewGuid():N}");
+        var stagingRoot = PortalFilesPath.ResolveStagingRoot(root);
+        var relativePath = $"docs/202601/{Path.GetFileName(root)}.pdf";
+        var finalPath = Path.Combine(root, relativePath);
+        var tempPath = Path.Combine(stagingRoot, "attachment.pdf.uploading");
+        var row = new PortalDocFile
+        {
+            Url = $"{PortalFilesPath.UrlPrefix}/{relativePath}",
+            OwnerUserId = ownerId,
+            SizeBytes = PdfBytes.Length,
+            CreateTime = BeijingClock.Now.AddHours(-1),
+            State = PortalDocFileState.Reserved,
+            TempPath = Path.GetFileName(tempPath),
+        };
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(finalPath)!);
+            Directory.CreateDirectory(stagingRoot);
+            await File.WriteAllBytesAsync(finalPath, PdfBytes, ct);
+            await File.WriteAllBytesAsync(tempPath, PdfBytes, ct);
+            db.PortalDocFiles.Add(row);
+            await db.SaveChangesAsync(ct);
+
+            // 模拟对账扫描得到预留 ID 后，上传端抢先确认。回收必须以锁内状态为准。
+            var candidateId = await db.PortalDocFiles.Where(f => f.Id == row.Id && f.State == PortalDocFileState.Reserved)
+                .Select(f => f.Id).SingleAsync(ct);
+            if (uploadCompleted)
+            {
+                await db.PortalDocFiles.Where(f => f.Id == row.Id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(f => f.State, PortalDocFileState.Completed)
+                        .SetProperty(f => f.TempPath, (string?)null), ct);
+            }
+
+            Assert.Equal(!uploadCompleted, await PortalUploadReservation.DiscardAsync(db, candidateId, root, ct));
+            Assert.Equal(uploadCompleted, File.Exists(finalPath));
+            Assert.Equal(uploadCompleted, await db.PortalDocFiles.AnyAsync(f => f.Id == row.Id, ct));
+            if (!uploadCompleted)
+            {
+                Assert.False(File.Exists(tempPath));
+            }
+        }
+        finally
+        {
+            await db.PortalDocFiles.Where(f => f.Id == row.Id).ExecuteDeleteAsync(ct);
+            PortalUploadReservation.DeleteIfPresent(finalPath);
+            PortalUploadReservation.DeleteIfPresent(tempPath);
+            foreach (var directory in new[] { Path.GetDirectoryName(finalPath)!, Path.Combine(root, "docs"), root, stagingRoot })
+            {
+                if (Directory.Exists(directory))
+                {
+                    Directory.Delete(directory);
+                }
+            }
+        }
+    }
+
+    /// <summary>统计某用户指定状态的登记行数(并发/回滚用例的断言基线)。</summary>
+    private async Task<int> CountAsync(int ownerUserId, PortalDocFileState state)
+    {
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
+        return await db.PortalDocFiles.CountAsync(f => f.OwnerUserId == ownerUserId && f.State == state);
+    }
 
     [Theory]
     [InlineData(false)]

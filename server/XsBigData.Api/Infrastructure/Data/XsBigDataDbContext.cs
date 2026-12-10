@@ -59,6 +59,9 @@ public class XsBigDataDbContext(DbContextOptions<XsBigDataDbContext> options) : 
 
     public DbSet<AlertEvent> AlertEvents => Set<AlertEvent>();
 
+    /// <summary>告警通知任务(审查修复 2026-12-10 P2-1):原子领取 + 三态结果,防漏发与重复发送。</summary>
+    public DbSet<AlertNotificationTask> AlertNotificationTasks => Set<AlertNotificationTask>();
+
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
 
     public DbSet<CensusGeography> CensusGeographies => Set<CensusGeography>();

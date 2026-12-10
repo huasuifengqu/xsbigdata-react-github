@@ -2,9 +2,12 @@
 
 锡山区农业数字化综合运营服务管理平台前端(React 迁移版)。
 
-自 `xsbigdata`(Vue 3 + Element Plus)全量迁移至 **React 19.3.0 + Ant Design 6.6.5**
+自 `xsbigdata`(Vue 3 + Element Plus)全量迁移至 **React 19.3 + Ant Design 6.7**
 (UI 层 2026-09-20 自 MUI 全量迁移至 antd),
-后端(.NET 10,端口 5210)保持不变:管理端生产同源部署,门户独立部署。
+后端(.NET 10,端口 5210)同仓配套:管理端生产同源部署,门户独立部署。
+
+> **生产部署请先读 [`docs/部署指南.md`](docs/部署指南.md)** —— 部署形态、前置条件、
+> 发布步骤、配置清单、启动校验与回滚。机制细节见 [`docs/项目手册.md`](docs/项目手册.md)。
 
 ## 工程结构
 
@@ -15,10 +18,11 @@
   项目申报(附件上传)、咨询留言、专家回复、我的信息;整站登录后可见
 - `shared/` — 纯 TS 源码内部包(alias `@shared/*`):HTTP 封装(信封解包/CSRF 双提交/双错误口径)、
   契约类型、格式化工具
+- `server/` — 配套 .NET 10 后端(XsBigData.Api + Tests,PostgreSQL)
 
 ## 技术栈
 
-React 19.3 + antd 6.6 + react-router 8.4 + TanStack Query 5 + zustand +
+React 19.3 + antd 6.7 + @tanstack/react-router + TanStack Query 5 + zustand +
 react-hook-form/valibot + ECharts 6(仅 web)+ @microsoft/signalr + hls.js(仅 web)+
 Vite 8(React Compiler)+ TypeScript 7 + oxlint/oxfmt。
 
@@ -31,12 +35,12 @@ npm run dev:web        # 管理端开发服(5173,代理 /api 与 /alert-hub → 
 npm run dev:portal     # 门户开发服(5174,代理 /api → 127.0.0.1:5210)
 npm run build          # 双端构建(web/dist、portal/dist)
 npm run lint           # 全仓 oxlint
-npm run test           # vitest(菜单授权语义/农田图层几何等纯函数单测)
+npm run test           # vitest 三端(web/portal/shared)
 npm run test:watch     # vitest watch 模式
-pwsh scripts/publish.ps1 -WwwrootTarget server/XsBigData.Api/wwwroot  # 构建并同步管理端至仓内后端
+pwsh scripts/publish.ps1   # 构建双端并同步管理端至仓内后端 wwwroot(默认目标即仓内后端)
 ```
 
-后端联调:先启动 `xsbigdata` 后端(`dotnet run --project server/XsBigData.Api`,端口 5210);
+后端联调:先启动仓内后端(`cd server && dotnet run --launch-profile development`,端口 5210);
 门户/管理端开发服均反代同源,Cookie 语义不跨站,无需 CORS。
 腾讯地图需在后端"系统设置 → 外部服务地址"配置 Key(经 `/api/settings/map` 下发)。
 
@@ -50,3 +54,13 @@ pwsh scripts/publish.ps1 -WwwrootTarget server/XsBigData.Api/wwwroot  # 构建�
   usePagedQuery)→ components(EntityFormDialog/CrudListPage/MenuCheckTree/ReviewDialog)→ pages。
 - 安全:CSRF 双提交(XSRF-REQUEST cookie → X-XSRF-TOKEN 头)、登录态仅内存、
   401 整页跳转带同源 redirect 白名单、contentHtml 仅服务端消毒后注入(文章/公示详情)。
+
+## 文档
+
+| 文档                                   | 用途                                       |
+| -------------------------------------- | ------------------------------------------ |
+| [`docs/部署指南.md`](docs/部署指南.md) | **生产部署入口**:形态/前置/步骤/配置/回滚  |
+| [`docs/项目手册.md`](docs/项目手册.md) | 前后端架构、测试与 CI 门禁、安全基线       |
+| [`CLAUDE.md`](CLAUDE.md)               | 工程约定总纲(红线速查)                     |
+| [`server/docs/`](server/docs/)         | 多实例改造表、生产检查清单、数据库发布恢复 |
+| `docs/*-2026-*.md`                     | 历史审查/评估快照,结论已回填手册           |

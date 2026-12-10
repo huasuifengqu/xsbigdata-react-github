@@ -2,7 +2,6 @@ using System.Net;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
-using XsBigData.Api.Domain.Alert;
 using XsBigData.Api.Infrastructure.Alerting;
 
 namespace XsBigData.Api.Tests;
@@ -11,9 +10,13 @@ namespace XsBigData.Api.Tests;
 /// HTTP 短信网关适配器桩测(覆盖率批次 S3):未启用/未配置的降级臂、成功/失败/业务码/超时臂、
 /// JSON/form/GET 三种模板渲染与控制字符头过滤。真实短信通道腿列不测清单——只测到桩边界,
 /// 出站请求由 HttpMessageHandler 桩进程内回包。单例共享网关配置经 IOptions 注入。
+/// 审查修复 2026-12-10 P2-1:改为按收件人单发,结果按可重试/永久/未知三分类;
+/// 断言从 AlertNotifyState 二值改为 AlertSendOutcome 三分类。
 /// </summary>
 public class SmsHttpNotifierTests
 {
+    private const string Phone = "13800001234";
+
     private static SmsHttpNotifier NewNotifier(SmsGatewayOptions sms, Func<HttpRequestMessage, HttpResponseMessage>? respond = null) =>
         new(new StubFactory(req => respond?.Invoke(req) ?? StubJson(200, "OK")),
             Options.Create(new AlertingOptions { Sms = sms }),
@@ -28,47 +31,45 @@ public class SmsHttpNotifierTests
             Enabled = true,
             GatewayUrl = gatewayUrl,
             BodyTemplate = bodyTemplate,
-            Recipients = recipients ?? ["13800001234"],
+            Recipients = recipients ?? [Phone],
         };
 
     [Fact]
-    public async Task 未启用_降级Skipped不发起请求()
+    public async Task 未启用_不发起请求_收件人清单为空()
     {
         var sms = EnabledSms();
         sms.Enabled = false;
+        var notifier = NewNotifier(sms, _ => throw new AssertionError("未启用不应出站"));
 
-        var result = await NewNotifier(sms, _ => throw new AssertionError("未启用不应出站"))
-            .SendAsync("告警内容", CancellationToken.None);
+        Assert.Empty(notifier.Recipients);
+        var result = await notifier.SendAsync("告警内容", Phone, "key-1", CancellationToken.None);
 
-        Assert.Equal(AlertNotifyState.Skipped, result.State);
+        Assert.Equal(AlertSendOutcome.Permanent, result.Outcome);
         Assert.Contains("未启用", result.Error);
     }
 
     [Theory]
-    [InlineData(null, "t", new[] { "13800000000" }, "网关地址")]
-    [InlineData("https://gw.example.com", null, new[] { "13800000000" }, "请求体模板")]
-    public async Task 配置缺失_按缺项降级Skipped(string? gatewayUrl, string? bodyTemplate, string[] recipients, string expectKeyword)
+    [InlineData(null, "t", "网关地址")]
+    [InlineData("https://gw.example.com", null, "请求体模板")]
+    public async Task 配置缺失_按缺项降级_收件人清单为空(string? gatewayUrl, string? bodyTemplate, string expectKeyword)
     {
-        var sms = EnabledSms(gatewayUrl: gatewayUrl, bodyTemplate: bodyTemplate, recipients: [.. recipients]);
+        var sms = EnabledSms(gatewayUrl: gatewayUrl, bodyTemplate: bodyTemplate);
+        var notifier = NewNotifier(sms, _ => throw new AssertionError("配置缺失不应出站"));
 
-        var result = await NewNotifier(sms, _ => throw new AssertionError("配置缺失不应出站"))
-            .SendAsync("告警内容", CancellationToken.None);
+        Assert.Empty(notifier.Recipients);
+        var result = await notifier.SendAsync("告警内容", Phone, "key-1", CancellationToken.None);
 
-        Assert.Equal(AlertNotifyState.Skipped, result.State);
+        Assert.Equal(AlertSendOutcome.Permanent, result.Outcome);
         Assert.Contains(expectKeyword, result.Error);
     }
 
     [Fact]
-    public async Task 未配置接收人_降级Skipped()
+    public async Task 未配置接收人_收件人清单为空()
     {
         var sms = EnabledSms();
         sms.Recipients = [];
 
-        var result = await NewNotifier(sms, _ => throw new AssertionError("无接收人不应出站"))
-            .SendAsync("告警内容", CancellationToken.None);
-
-        Assert.Equal(AlertNotifyState.Skipped, result.State);
-        Assert.Contains("接收手机号", result.Error);
+        Assert.Empty(NewNotifier(sms).Recipients);
     }
 
     [Fact]
@@ -83,14 +84,14 @@ public class SmsHttpNotifierTests
             capturedBody = req.Content is null ? null : req.Content.ReadAsStringAsync().GetAwaiter().GetResult();
             capturedContentType = req.Content?.Headers.ContentType?.MediaType;
             return StubJson(200, "success");
-        }).SendAsync("water \"level\"", CancellationToken.None);
+        }).SendAsync("water \"level\"", Phone, "key-1", CancellationToken.None);
 
-        Assert.Equal(AlertNotifyState.Sent, result.State);
+        Assert.Equal(AlertSendOutcome.Sent, result.Outcome);
         Assert.Equal("application/json", capturedContentType);
         Assert.NotNull(capturedBody);
         // JSON 转义的行为断言:请求体是合法 JSON,且 content 按值回读与原文一致(引号等特殊字符不破坏结构)
         using var doc = System.Text.Json.JsonDocument.Parse(capturedBody);
-        Assert.Equal("13800001234", doc.RootElement.GetProperty("mobile").GetString());
+        Assert.Equal(Phone, doc.RootElement.GetProperty("mobile").GetString());
         Assert.Equal("water \"level\"", doc.RootElement.GetProperty("content").GetString());
     }
 
@@ -108,9 +109,9 @@ public class SmsHttpNotifierTests
         {
             capturedQuery = req.RequestUri?.Query; // Query 保留转义形态(ToString 会解码展示)
             return StubJson(200, "OK");
-        }).SendAsync("内容&特殊=字符", CancellationToken.None);
+        }).SendAsync("内容&特殊=字符", "138 0000 1234", "key-1", CancellationToken.None);
 
-        Assert.Equal(AlertNotifyState.Sent, result.State);
+        Assert.Equal(AlertSendOutcome.Sent, result.Outcome);
         Assert.NotNull(capturedQuery);
         Assert.DoesNotContain(" ", capturedQuery); // UrlEncode 后空格不再裸露
         Assert.Contains("msg=" + Uri.EscapeDataString("内容&特殊=字符"), capturedQuery);
@@ -128,23 +129,48 @@ public class SmsHttpNotifierTests
         {
             capturedBody = req.Content is null ? null : req.Content.ReadAsStringAsync().GetAwaiter().GetResult();
             return StubJson(200, "OK");
-        }).SendAsync("a=1&b=2", CancellationToken.None);
+        }).SendAsync("a=1&b=2", Phone, "key-1", CancellationToken.None);
 
-        Assert.Equal(AlertNotifyState.Sent, result.State);
+        Assert.Equal(AlertSendOutcome.Sent, result.Outcome);
         Assert.Contains("content=" + Uri.EscapeDataString("a=1&b=2"), capturedBody);
     }
 
+    /// <summary>5xx = 网关侧暂时不可用 → 可重试(审查修复 2026-12-10 P2-1 的三分类)。</summary>
     [Fact]
-    public async Task 上游500_回Failed并带状态码与手机号脱敏()
+    public async Task 上游500_回可重试并带状态码()
     {
-        var sms = EnabledSms(recipients: ["13811112222"]);
+        var sms = EnabledSms();
 
-        var result = await NewNotifier(sms, _ => StubJson(500, "boom")).SendAsync("内容", CancellationToken.None);
+        var result = await NewNotifier(sms, _ => StubJson(500, "boom"))
+            .SendAsync("内容", Phone, "key-1", CancellationToken.None);
 
-        Assert.Equal(AlertNotifyState.Failed, result.State);
+        Assert.Equal(AlertSendOutcome.Retryable, result.Outcome);
         Assert.Contains("HTTP 500", result.Error);
-        Assert.Contains("138****2222", result.Error); // 日志/错误里的手机号脱敏
-        Assert.DoesNotContain("13811112222", result.Error);
+    }
+
+    /// <summary>4xx = 请求本身有问题,重发不会变好 → 永久失败。</summary>
+    [Fact]
+    public async Task 上游400_回永久失败()
+    {
+        var sms = EnabledSms();
+
+        var result = await NewNotifier(sms, _ => StubJson(400, "bad request"))
+            .SendAsync("内容", Phone, "key-1", CancellationToken.None);
+
+        Assert.Equal(AlertSendOutcome.Permanent, result.Outcome);
+        Assert.Contains("HTTP 400", result.Error);
+    }
+
+    /// <summary>429 虽属 4xx 但语义是"稍后再试" → 可重试。</summary>
+    [Fact]
+    public async Task 上游429_回可重试()
+    {
+        var sms = EnabledSms();
+
+        var result = await NewNotifier(sms, _ => StubJson(429, "too many"))
+            .SendAsync("内容", Phone, "key-1", CancellationToken.None);
+
+        Assert.Equal(AlertSendOutcome.Retryable, result.Outcome);
     }
 
     [Fact]
@@ -154,9 +180,9 @@ public class SmsHttpNotifierTests
         sms.SuccessContains = "SUCCESS";
 
         var result = await NewNotifier(sms, _ => StubJson(200, "{\"code\":\"FAIL\"}"))
-            .SendAsync("内容", CancellationToken.None);
+            .SendAsync("内容", Phone, "key-1", CancellationToken.None);
 
-        Assert.Equal(AlertNotifyState.Failed, result.State);
+        Assert.Equal(AlertSendOutcome.Retryable, result.Outcome);
         Assert.Contains("HTTP 200", result.Error);
     }
 
@@ -171,15 +197,19 @@ public class SmsHttpNotifierTests
         {
             capturedHeader = req.Headers.TryGetValues("X-Auth", out var v) ? string.Join(',', v) : null;
             return StubJson(200, "OK");
-        }).SendAsync("内容", CancellationToken.None);
+        }).SendAsync("内容", Phone, "key-1", CancellationToken.None);
 
         // 含控制字符的配置值被整头跳过(不中断发送),请求照常成功
-        Assert.Equal(AlertNotifyState.Sent, result.State);
+        Assert.Equal(AlertSendOutcome.Sent, result.Outcome);
         Assert.Null(capturedHeader);
     }
 
+    /// <summary>
+    /// 超时 = 请求已发出、网关可能已受理 → 结果未知,不自动重发
+    /// (审查修复 2026-12-10 P2-1:盲目重发即重复短信)。
+    /// </summary>
     [Fact]
-    public async Task 上游超时_回Failed并注明超时时长()
+    public async Task 上游超时_回结果未知并注明超时时长()
     {
         var sms = EnabledSms();
         sms.TimeoutSeconds = 1;
@@ -189,27 +219,59 @@ public class SmsHttpNotifierTests
             // 桩无视取消令牌硬等 3s:链接 CTS 在 1s 处取消 HttpClient 的等待,命中超时臂
             Task.Delay(3000).Wait();
             return StubJson(200, "OK");
-        }).SendAsync("内容", CancellationToken.None);
+        }).SendAsync("内容", Phone, "key-1", CancellationToken.None);
 
-        Assert.Equal(AlertNotifyState.Failed, result.State);
+        Assert.Equal(AlertSendOutcome.Unknown, result.Outcome);
         Assert.Contains("请求超时(1s)", result.Error);
     }
 
+    /// <summary>幂等标识按配置的头名下发,重发时网关侧可据此去重。</summary>
     [Fact]
-    public async Task 多接收人_部分失败_整批Failed并聚合原因()
+    public async Task 幂等标识_按配置头下发()
     {
-        var sms = EnabledSms(recipients: ["13800001111", "13800002222"]);
+        string? capturedKey = null;
+        var sms = EnabledSms();
+        sms.IdempotencyHeader = "X-Idempotency-Key";
 
         var result = await NewNotifier(sms, req =>
         {
-            // POST JSON:按请求体里的手机号分流,一人成功一人失败
-            var body = req.Content is null ? string.Empty : req.Content.ReadAsStringAsync().GetAwaiter().GetResult();
-            return body.Contains("13800002222") ? StubJson(502, "bad gateway") : StubJson(200, "OK");
-        }).SendAsync("内容", CancellationToken.None);
+            capturedKey = req.Headers.TryGetValues("X-Idempotency-Key", out var v) ? string.Join(',', v) : null;
+            return StubJson(200, "OK");
+        }).SendAsync("内容", Phone, "stable-key-abc", CancellationToken.None);
 
-        Assert.Equal(AlertNotifyState.Failed, result.State);
-        Assert.Contains("138****2222", result.Error);
-        Assert.Contains("HTTP 502", result.Error);
+        Assert.Equal(AlertSendOutcome.Sent, result.Outcome);
+        Assert.Equal("stable-key-abc", capturedKey);
+    }
+
+    /// <summary>未配幂等头时不下发(网关不支持就不添乱)。</summary>
+    [Fact]
+    public async Task 未配幂等头_不下发该头()
+    {
+        string? capturedKey = null;
+        var sms = EnabledSms();
+
+        var result = await NewNotifier(sms, req =>
+        {
+            capturedKey = req.Headers.TryGetValues("X-Idempotency-Key", out var v) ? string.Join(',', v) : null;
+            return StubJson(200, "OK");
+        }).SendAsync("内容", Phone, "stable-key-abc", CancellationToken.None);
+
+        Assert.Equal(AlertSendOutcome.Sent, result.Outcome);
+        Assert.Null(capturedKey);
+    }
+
+    /// <summary>按收件人单发:一次调用只发一个人,失败只影响这一条任务。</summary>
+    [Fact]
+    public async Task 按收件人单发_一次只发一人()
+    {
+        var sms = EnabledSms(recipients: ["13800001111", "13800002222"]);
+        var notifier = NewNotifier(sms);
+
+        Assert.Equal(2, notifier.Recipients.Count);
+
+        var result = await notifier.SendAsync("内容", "13800002222", "key-2", CancellationToken.None);
+
+        Assert.Equal(AlertSendOutcome.Sent, result.Outcome);
     }
 
     private static HttpResponseMessage StubJson(int status, string body) => new((HttpStatusCode)status)

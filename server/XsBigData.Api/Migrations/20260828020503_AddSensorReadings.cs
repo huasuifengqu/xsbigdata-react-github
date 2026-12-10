@@ -27,7 +27,8 @@ namespace XsBigData.Api.Migrations
                 """);
 
             // 初始月分区(下界含、上界不含):上月 + 当月 + 未来三个月;
-            // 后续月份由任务巡检类后台任务预建(TODO 第 6 项),过期写入会落空报错
+            // 后续月份由分区维护预建(非生产由 PartitionMaintenanceService 巡检,
+            // 生产由 --database-maintenance=partitions 定时任务);缺失月份的写入会落空报错
             migrationBuilder.Sql("""
                 CREATE TABLE sensor_readings_2026_07 PARTITION OF sensor_readings
                     FOR VALUES FROM ('2026-07-01') TO ('2026-08-01');

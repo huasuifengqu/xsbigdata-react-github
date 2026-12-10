@@ -26,6 +26,10 @@ export const DeviceOnlineStateValues = ["Online", "Alarm", "Offline"] as const
 
 export type DeviceOnlineState = (typeof DeviceOnlineStateValues)[number]
 
+export const DeviceScreenFreshnessStatusValues = ["Fresh", "Stale", "NoRecentData", "NeverReported", "NoDevice"] as const
+
+export type DeviceScreenFreshnessStatus = (typeof DeviceScreenFreshnessStatusValues)[number]
+
 export const MenuTypeValues = ["Directory", "Page", "Button"] as const
 
 export type MenuType = (typeof MenuTypeValues)[number]

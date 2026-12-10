@@ -11,20 +11,21 @@ namespace XsBigData.Api.Features.Alerts;
 
 /// <summary>
 /// 传感器阈值告警评估:取回看窗口内每台传感器的最新读数,与 UpLimit/DownLimit 比较,
-/// 超限且超出静默期去重后落库为告警事件,落库即实时推送,再逐渠道通知。
+/// 超限且超出静默期去重后落库为告警事件,落库即实时推送,并同步落通知任务。
 /// 参与条件:State(台账启用) 且 AlertEnabled(设备级告警开关) 且配有阈值。
 /// 静默期去重查 alert_events 而非内存缓存——重启安全;(target_type,target_id,occurred_at) 索引
 /// + 时间条件天然触发分区裁剪,评估低频(分钟级),开销可忽略。持续超限 = 每静默期一条周期性提醒。
+/// 审查修复 2026-12-10 P2-1:评估不再直接发送通知,改为事件提交时同步落通知任务
+/// (见 <see cref="AlertNotificationDispatcher"/>),由派发服务原子领取后发送——
+/// 消除"失败即终态不再补发"的漏发与"无领取动作"的重复发送。
 /// </summary>
 public sealed class AlertEvaluationService(
     XsBigDataDbContext db,
-    IEnumerable<IAlertNotifier> notifiers,
+    AlertNotificationDispatcher dispatcher,
     IHubContext<AlertHub> hubContext,
     IOptions<AlertingOptions> options,
     ILogger<AlertEvaluationService> logger)
 {
-    // 审查 N-18(2026-09-09):通知器收口为只读列表,每轮评估不再重新枚举 DI 描述符
-    private readonly IReadOnlyList<IAlertNotifier> notifierList = [.. notifiers];
     /// <summary>手动触发端点与后台周期可能并发:互斥门防止同一超限被双写。
     /// 服务为 Scoped 注册,实例字段门对每轮评估各新建一个,互斥失效;改 static 跨实例共享(单实例部署有效;
     /// 多实例部署由下方数据库 advisory lock 兜底,审查 L-10)。</summary>
@@ -38,25 +39,10 @@ public sealed class AlertEvaluationService(
 
     private const int AdvisoryLockKey = 1;
 
-    /// <summary>审查 XS-PERF-01:通知环节的事件级并发上限(对齐 SmsHttpNotifier 的 MaxDOP=4,温和值)。</summary>
-    private const int NotifyMaxDop = 4;
-
-    /// <summary>
-    /// 通知补发兜底的宽限期(分钟):事件落库后通知正常在秒级完成,超时仍 Pending 才认定
-    /// "通知回写被取消/宕机打断",避免与进行中的正常通知竞争造成重复短信。
-    /// </summary>
-    private const int NotifyBackstopGraceMinutes = 5;
-
-    /// <summary>
-    /// 通知补发兜底的回看下界(天):只补发最近一天内滞留 Pending 的事件——更早的视为历史遗留
-    /// 不再重发(反复补发陈年告警只会骚扰接收人),同时把扫描面钉在最近一两个月分区上。
-    /// </summary>
-    private const int NotifyBackstopLookbackDays = 1;
-
     /// <summary>
     /// 执行一轮评估,返回新增事件数;-1 = 另一轮评估正在进行(本进程或另一实例,直接返回,不排队)。
-    /// 审查 XS-PERF-01:锁内只做"评估 + 落库 + 实时推送"(快、且落库需锁保证不重复写),
-    /// 逐渠道通知(慢、幂等、单条最长 10s)移到锁外,不再拖住周期循环、人工触发端点与数据库连接。
+    /// 审查 XS-PERF-01:锁内只做"评估 + 落库 + 建通知任务 + 实时推送"(快、且落库需锁保证不重复写),
+    /// 通知发送(慢、单条最长 10s)由派发服务独立承担,不再拖住周期循环、人工触发端点与数据库连接。
     /// </summary>
     public async Task<int> EvaluateAsync(CancellationToken ct, string source = AlertPushSources.Auto)
     {
@@ -65,8 +51,6 @@ public sealed class AlertEvaluationService(
             return -1;
         }
 
-        List<AlertEvent> pendingNotify;
-        List<AlertEvent> stalePending;
         int created;
         try
         {
@@ -86,7 +70,7 @@ public sealed class AlertEvaluationService(
 
                 try
                 {
-                    (created, pendingNotify, stalePending) = await EvaluateLockedAsync(ct, source);
+                    created = await EvaluateLockedAsync(ct, source);
                 }
                 finally
                 {
@@ -107,27 +91,10 @@ public sealed class AlertEvaluationService(
             gate.Release();
         }
 
-        // 审查 XS-PERF-01:通知在锁与进程门外执行,锁持有时长与通知耗时解耦
-        if (pendingNotify.Count > 0)
-        {
-            await NotifyBatchAsync(pendingNotify, ct);
-        }
-
-        // 通知补发兜底(审查 2026-09-28):NotifyBatchAsync 若在评估落库后、通知回写前被取消/宕机,
-        // 事件 NotifyState 永远 Pending,短信静默缺失。每轮评估顺带把超时仍 Pending 的事件重走
-        // 既有通知路径一次(本轮新事件 OccurredAt=now,天然不满足超时条件,不会与本批重复);
-        // 补发成功由 NotifyBatchAsync 回写终态,失败仅记日志,下轮评估再试
-        if (stalePending.Count > 0)
-        {
-            logger.LogWarning("发现 {Count} 条告警事件通知状态滞留 Pending,本轮评估顺带补发", stalePending.Count);
-            await NotifyBatchAsync(stalePending, ct);
-        }
-
         return created;
     }
 
-    private async Task<(int Created, List<AlertEvent> ToNotify, List<AlertEvent> StalePending)> EvaluateLockedAsync(
-        CancellationToken ct, string source)
+    private async Task<int> EvaluateLockedAsync(CancellationToken ct, string source)
     {
         var opt = options.Value;
         var now = Infrastructure.BeijingClock.Now;
@@ -212,23 +179,33 @@ public sealed class AlertEvaluationService(
             });
         }
 
-        // 通知补发兜底(背景见 EvaluateAsync):扫超时仍 Pending 的事件复走通知。AsNoTracking 直读,
-        // 通知路径只消费 Id/Content/OccurredAt;时间下界钉住扫描面,OccurredAt 边界兼触发分区裁剪。
-        // 挂在早退之前:无新增事件的评估轮次同样执行补发
-        var stalePending = await db.AlertEvents.AsNoTracking()
-            .Where(e => e.NotifyState == AlertNotifyState.Pending
-                && e.OccurredAt >= now.AddDays(-NotifyBackstopLookbackDays)
-                && e.OccurredAt < now.AddMinutes(-NotifyBackstopGraceMinutes))
-            .OrderBy(e => e.OccurredAt).ThenBy(e => e.Id)
-            .ToListAsync(ct);
-
         if (events.Count == 0)
         {
-            return (0, [], stalePending);
+            return 0;
         }
 
-        db.AlertEvents.AddRange(events);
-        await db.SaveChangesAsync(ct);
+        var hasRecipients = dispatcher.HasAnyRecipient;
+        if (!hasRecipients)
+        {
+            foreach (var evt in events)
+            {
+                evt.NotifyState = AlertNotifyState.Skipped;
+                evt.NotifyError = "渠道未启用或无收件人";
+            }
+        }
+
+        // 第一次保存分配事件 ID，第二次保存任务。两次保存共用一个事务，提交后才对外推送。
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        {
+            db.AlertEvents.AddRange(events);
+            await db.SaveChangesAsync(ct);
+            if (hasRecipients)
+            {
+                await dispatcher.CreateTasksAsync(events, now, ct);
+            }
+
+            await transaction.CommitAsync(ct);
+        }
 
         // 审查 2026-09-08 A-6:baseId 一次批量解析(原每事件一次查询);推送为本地 WebSocket 写,保留逐条
         var targetIds = events.Select(e => e.TargetId).Distinct().ToList();
@@ -244,9 +221,7 @@ public sealed class AlertEvaluationService(
             await PushAsync(evt, baseIdMap.GetValueOrDefault(evt.TargetId), source, ct);
         }
 
-        // 审查 2026-09-08 A-6:通知状态按终态分组批量回写(原每事件一次 ExecuteUpdate)
-        // 审查 XS-PERF-01:通知本体移出锁外,由 EvaluateAsync 在解锁后调用;此处仅返回待通知事件
-        return (events.Count, events, stalePending);
+        return events.Count;
     }
 
     /// <summary>超限判定(严格不等:压线不告警);优先报上限。</summary>
@@ -290,70 +265,4 @@ public sealed class AlertEvaluationService(
             logger.LogWarning(ex, "告警实时推送失败(事件 {EventId})", evt.Id);
         }
     }
-
-    /// <summary>
-    /// 逐渠道分发并批量回写通知状态。本期单渠道;未来多渠道需引入独立通知记录表,再谈逐渠道状态。
-    /// 审查 2026-09-08 A-6:回写按 (OccurredAt, 终态) 分组一次 UPDATE,谓词携带分区键 OccurredAt
-    /// 触发分区裁剪(alert_events 主键为 (Id, OccurredAt),仅按 Id 过滤会扫全部月分区)。
-    /// 审查 XS-PERF-01:事件之间受限并行(MaxDOP=4),事件内部仍逐渠道串行;方法在锁外被调用。
-    /// </summary>
-    private async Task NotifyBatchAsync(List<AlertEvent> events, CancellationToken ct)
-    {
-        var results = new System.Collections.Concurrent.ConcurrentBag<(AlertEvent Evt, AlertNotifyState State, string? Error, DateTime? NotifiedAt)>();
-        await Parallel.ForEachAsync(
-            events,
-            new ParallelOptions { MaxDegreeOfParallelism = NotifyMaxDop, CancellationToken = ct },
-            async (evt, token) =>
-            {
-                var state = AlertNotifyState.Pending;
-                string? error = null;
-                DateTime? notifiedAt = null;
-                foreach (var notifier in notifierList)
-                {
-                    AlertSendResult result;
-                    try
-                    {
-                        result = await notifier.SendAsync(evt.Content ?? string.Empty, token);
-                    }
-                    catch (OperationCanceledException) when (token.IsCancellationRequested)
-                    {
-                        throw;
-                    }
-                    catch (Exception ex)
-                    {
-                        logger.LogError(ex, "渠道 {Channel} 通知异常(事件 {EventId})", notifier.Channel, evt.Id);
-                        result = AlertSendResult.Fail(ex.Message);
-                    }
-
-                    if (result.State == AlertNotifyState.Skipped)
-                    {
-                        logger.LogInformation("告警 {EventId} 通知被渠道跳过:{Reason}", evt.Id, result.Error);
-                    }
-
-                    state = result.State;
-                    error = result.Error;
-                    notifiedAt = result.State == AlertNotifyState.Sent ? Infrastructure.BeijingClock.Now : null;
-                }
-
-                results.Add((evt, state, error, notifiedAt));
-            });
-
-        // 回写按 (OccurredAt, 终态) 分组:正常评估单轮单 now(审查 N-2 的不变量保留),
-        // 补发兜底复用本方法时事件可跨多个 OccurredAt——按 OccurredAt 一并分组,保证每条谓词
-        // 仍以相等条件携带分区键(alert_events 主键 (Id, OccurredAt),裁剪保留,同 NotifyBatch 既有规则)。
-        // 回写串行执行:此时连接已归还池,ExecuteUpdate 按需重开;并发共用同一 DbContext 不安全
-        foreach (var group in results.GroupBy(r => (r.Evt.OccurredAt, r.State, r.Error, r.NotifiedAt)))
-        {
-            var ids = group.Select(r => r.Evt.Id).ToList();
-            var occurredAt = group.Key.OccurredAt;
-            await db.AlertEvents
-                .Where(e => ids.Contains(e.Id) && e.OccurredAt == occurredAt)
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(e => e.NotifyState, group.Key.State)
-                    .SetProperty(e => e.NotifyError, group.Key.Error)
-                    .SetProperty(e => e.NotifiedAt, group.Key.NotifiedAt), ct);
-        }
-    }
-
-
 }

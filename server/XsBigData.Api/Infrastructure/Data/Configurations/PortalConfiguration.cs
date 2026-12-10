@@ -108,5 +108,11 @@ internal sealed class PortalDocFileConfiguration : IEntityTypeConfiguration<Port
     {
         builder.HasIndex(x => x.Url).IsUnique();
         builder.HasIndex(x => x.OwnerUserId);
+        // 旧版本未写入 State，数据库默认按完成登记；新版本的 Reserved=0 必须显式落库。
+        builder.Property(x => x.State)
+            .HasDefaultValue(PortalDocFileState.Completed)
+            .HasSentinel(PortalDocFileState.Completed);
+        builder.HasIndex(x => new { x.OwnerUserId, x.State });
+        builder.HasIndex(x => x.State);
     }
 }

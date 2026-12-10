@@ -53,6 +53,8 @@ public sealed class ServerFixture : IAsyncLifetime
             b.ConfigureTestServices(services => services.AddDataProtection().PersistKeysToFileSystem(keys));
             b.UseSetting("ConnectionStrings:Default", container.GetConnectionString());
             b.UseSetting("XsBigData:BootstrapAdminPassword", AdminPassword);
+            // 共享库中的桩渠道由用例手动派发；保留后台服务启动冒烟。
+            b.UseSetting("Alerting:Notify:DispatchIntervalSeconds", "3600");
             // TestServer 全部请求同源 IP:portal-auth 档(默认 10/分/IP)会被用例自身的高密度
             // 打点(验证码+注册+登录)打满——测试工厂放宽为 500,prod 默认不受影响
             b.UseSetting("RateLimiting:PortalAuthPermitLimit", "500");
@@ -143,6 +145,7 @@ public sealed class ServerFixture : IAsyncLifetime
         {
             b.UseSetting("ConnectionStrings:Default", fixture.ConnectionString);
             b.UseSetting("XsBigData:BootstrapAdminPassword", AdminPassword);
+            b.UseSetting("Alerting:Notify:DispatchIntervalSeconds", "3600");
             b.UseSetting("RateLimiting:PortalAuthPermitLimit", "500");
             b.UseSetting("RateLimiting:PortalWritePermitLimit", "500");
             // Argon2 降参同主 Host(门户 Host 也要跑登录/注册的口令派生)

@@ -52,8 +52,12 @@ public static class PortalDocsAccessGate
             }
 
             var db = ctx.RequestServices.GetRequiredService<XsBigDataDbContext>();
+            // 审查修复 2026-12-10 P2-2:只认 Completed 行——预留中的文件尚未发布确认,
+            // 门禁不得据未完成的登记放行(上传中途崩溃的预留行不应变成可访问的附件)
             return await db.PortalDocFiles
-                .AnyAsync(f => f.Url == ctx.Request.Path.Value && f.OwnerUserId == userId);
+                .AnyAsync(f => f.Url == ctx.Request.Path.Value
+                    && f.OwnerUserId == userId
+                    && f.State == Domain.Portal.PortalDocFileState.Completed);
         }
 
         // 管理端会话:默认方案 + 审核类权限(权限 claim 由登录/回查按库内最新重建)

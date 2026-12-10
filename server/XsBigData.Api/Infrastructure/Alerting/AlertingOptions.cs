@@ -58,4 +58,38 @@ public sealed class SmsGatewayOptions
 
     /// <summary>可选:响应体包含此串才算成功(部分服务商 HTTP 200 但业务码报错)。</summary>
     public string? SuccessContains { get; set; }
+
+    /// <summary>
+    /// 幂等标识请求头名(审查修复 2026-12-10 P2-1):非空时每次发送随请求下发稳定的
+    /// <c>idempotencyKey</c>,让"结果未知"的任务重发时能被网关侧去重。留空 = 网关不支持,不下发。
+    /// </summary>
+    public string? IdempotencyHeader { get; set; }
+}
+
+/// <summary>
+/// 告警通知任务调度配置(审查修复 2026-12-10 P2-1,节名 Alerting:Notify)。
+/// 重试上限与退避决定"可重试失败"最终收敛,租约决定发送方崩溃后任务多久可被回收。
+/// </summary>
+public sealed class AlertNotifyOptions
+{
+    /// <summary>最大尝试次数(含首次):达上限仍未成功即转永久失败,不再重发。</summary>
+    public int MaxAttempts { get; set; } = 3;
+
+    /// <summary>首次重试退避(秒);后续按倍数递增,上限 <see cref="MaxBackoffSeconds"/>。</summary>
+    public int InitialBackoffSeconds { get; set; } = 60;
+
+    /// <summary>退避倍数(指数退避)。</summary>
+    public double BackoffMultiplier { get; set; } = 3;
+
+    /// <summary>退避上限(秒)。</summary>
+    public int MaxBackoffSeconds { get; set; } = 900;
+
+    /// <summary>单条任务租约(秒):到期后仅幂等渠道可自动补发,其他渠道记为结果未知。</summary>
+    public int LeaseSeconds { get; set; } = 120;
+
+    /// <summary>单轮领取上限(避免一次扫太多;积压时分轮收敛)。</summary>
+    public int BatchSize { get; set; } = 100;
+
+    /// <summary>派发周期(秒):独立于评估周期的发送轮询。</summary>
+    public int DispatchIntervalSeconds { get; set; } = 30;
 }

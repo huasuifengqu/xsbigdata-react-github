@@ -19,6 +19,9 @@ export type DeviceScreenDeviceDetail = Narrowed<Schemas['DeviceScreenDeviceDetai
 /** DeviceScreenDeviceRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type DeviceScreenDeviceRow = Narrowed<Schemas['DeviceScreenDeviceRow']>
 
+/** DeviceScreenFreshnessStatus（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type DeviceScreenFreshnessStatus = Narrowed<Schemas['DeviceScreenFreshnessStatus']>
+
 /** DeviceScreenMonthlyStatRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type DeviceScreenMonthlyStatRow = Narrowed<Schemas['DeviceScreenMonthlyStatRow']>
 
@@ -176,6 +179,10 @@ export function isDeviceScreenDeviceRow(v: unknown): v is Narrowed<Schemas['Devi
   )
 }
 
+export function isDeviceScreenFreshnessStatus(v: unknown): v is Narrowed<Schemas['DeviceScreenFreshnessStatus']> {
+  return v === "Fresh" || v === "Stale" || v === "NoRecentData" || v === "NeverReported" || v === "NoDevice"
+}
+
 export function isDeviceScreenMonthlyStatRow(v: unknown): v is Narrowed<Schemas['DeviceScreenMonthlyStatRow']> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
   const o = v as Record<string, unknown>
@@ -203,6 +210,7 @@ export function isDeviceScreenOverview(v: unknown): v is Narrowed<Schemas['Devic
     typeof o.noCoordinate === 'number' &&
     (o.latestDataTime === null || typeof o.latestDataTime === 'string') &&
     (o.syncHint === null || typeof o.syncHint === 'string') &&
+    isDeviceScreenFreshnessStatus(o.freshnessStatus) &&
     (Array.isArray(o.byClass) && o.byClass.every(isDeviceScreenClassCount))
   )
 }

@@ -42,7 +42,8 @@ if (!app.Environment.IsDevelopment() && bootstrap.IsSuperuserConnectionString)
 
 // 审查 S-3 彻底修(三层防御):
 // 1) launchSettings.json 默认 profile 已改 Production——生产误用 dotnet run 不再自动进 Development;
-// 2) Security:EnforceProductionEnvironment=true(README 生产清单强制项)+ 检测到 Development → 启动即崩;
+// 2) Security:EnforceProductionEnvironment=true(生产检查清单强制项,见 server/docs/多实例部署前置改造与生产检查清单.md)
+//    + 检测到 Development → 启动即崩;
 // 3) 发布产物直接运行 exe 本就默认 Production。
 // 此处打印当前环境留痕,便于运维在启动日志里一眼确认。
 app.Logger.LogInformation("当前运行环境:{Environment};监听生产流量时必须为 Production",
@@ -133,6 +134,8 @@ if (PortalFilesPath.ShouldMigrateLegacyRoot(legacyPortalFilesRoot, portalFilesRo
     }
 }
 Directory.CreateDirectory(portalFilesRoot); // 首次部署尚无上传时预建,PhysicalFileProvider 要求目录存在
+// 上传暂存区(P2-2):与正式根平级、不在静态伺服根内,预建免首传时再创建
+Directory.CreateDirectory(PortalFilesPath.ResolveStagingRoot(portalFilesRoot));
 app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(portalFilesRoot),
