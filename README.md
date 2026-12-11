@@ -37,8 +37,35 @@ npm run build          # 双端构建(web/dist、portal/dist)
 npm run lint           # 全仓 oxlint
 npm run test           # vitest 三端(web/portal/shared)
 npm run test:watch     # vitest watch 模式
-pwsh scripts/publish.ps1   # 构建双端并同步管理端至仓内后端 wwwroot(默认目标即仓内后端)
+pwsh scripts/publish.ps1   # 本地联调用:构建双端并同步管理端至仓内后端 wwwroot
+npm run release:pack   # 生产发布包(见下节;判据不过不出包)
 ```
+
+## 发布打包(release:pack)
+
+生产包由 `npm run release:pack` 生成,一条命令走完「构建双端 → `dotnet publish -c Release`
+→ 合成交付面 → 三道判据 → 清单 → 归档」,只收白名单来源(`web/dist`、`portal/dist`、
+publish 输出),不从工作区拷散件:
+
+```bash
+npm run release:pack                          # 构建 + 发布 + 判据扫描 + 归档
+npm run release:pack -- --runtime linux-x64   # 指定 RID(默认框架依赖、当前平台)
+npm run release:pack -- --skip-build          # 复用现有 web/dist 与 portal/dist
+npm run release:pack -- --skip-publish        # 复用上一轮暂存的 server/
+npm run release:pack -- --no-archive          # 只产出 release/xsbigdata-react-bundle/
+npm run release:pack -- --allow-dirty         # 放宽“工作树必须干净”
+npm run release:pack -- --help                # 选项速查
+```
+
+产物:`release/xsbigdata-react-bundle/{server,portal}` + `RELEASE-MANIFEST.json`
+(逐文件 sha256、提交号、运行时),以及 `xsbigdata-react-<commit>-<时间戳>.tar.gz` 与 `.sha256`。
+
+判据 fail-closed:路径黑名单(`appsettings.Production.json`、`portal-files/`、
+`portal-files-staging/`、`*.pdb`、`*.map`、前后端源码)、本机凭据真值比对(取
+`.env.local` 与 `appsettings.Production.json` 里的口令当 needle)、凭据形态扫描、
+DataProtection 密文前缀。生产配置真身**不进包**,只带 `.example` 模板,真值在现场按
+[`docs/部署指南.md`](docs/部署指南.md) §3.1 填写。自测:`npm run test:release-pack`。
+
 
 后端联调:先启动仓内后端(`cd server && dotnet run --launch-profile development`,端口 5210);
 门户/管理端开发服均反代同源,Cookie 语义不跨站,无需 CORS。
