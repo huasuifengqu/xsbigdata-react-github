@@ -30,6 +30,8 @@
     "check:format": "oxfmt --check .",
     "contracts": "node scripts/gen-contracts.mjs",
     "contracts:check": "node scripts/gen-contracts.mjs --check",
+    "release:pack": "node scripts/release-pack.mjs",
+    "test:release-pack": "node --test scripts/release-pack.test.mjs",
     "check:boundary": "node scripts/check-chunk-boundary.mjs web/dist portal/dist",
     "size": "size-limit && node scripts/check-route-budget.mjs",
     "test:e2e": "playwright test"

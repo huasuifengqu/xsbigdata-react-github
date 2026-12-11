@@ -5,6 +5,9 @@ coverage/
 *.tsbuildinfo
 test-results/
 
+# 发布包产物(npm run release:pack 的暂存树与 tar.gz;属交付物,绝不入库)
+release/
+
 # 日志
 *.log
 npm-debug.log*
