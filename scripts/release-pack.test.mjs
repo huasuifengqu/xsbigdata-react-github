@@ -13,6 +13,7 @@ import {
   missingIndexAssets,
   normalizeModes,
   scanReleaseTree,
+  staticAssetEndpointCount,
   stripMachineConfig,
 } from './release-pack.mjs'
 
@@ -122,6 +123,25 @@ describe('本机配置剔除', () => {
     const removed = stripMachineConfig(tree)
     assert.deepEqual(removed, ['server/appsettings.Production.json'])
     assert.deepEqual(scanReleaseTree(tree, { root: tree }).failures, [])
+  })
+})
+
+describe('静态资产端点清单', () => {
+  it('清单为空或缺失都判 0，正常清单按端点计数', () => {
+    const tree = makeTree({
+      'empty/XsBigData.Api.staticwebassets.endpoints.json':
+        '{"Version":1,"ManifestType":"Publish","Endpoints":[]}',
+      'ok/XsBigData.Api.staticwebassets.endpoints.json':
+        '{"Version":1,"ManifestType":"Publish","Endpoints":[{"Route":"/assets/a.js"},{"Route":"/index.html"}]}',
+      'noManifest/appsettings.json': '{}',
+    })
+    const empty = staticAssetEndpointCount(join(tree, 'empty'))
+    assert.equal(empty.count, 0)
+    assert.equal(empty.reason, 'empty')
+    assert.equal(staticAssetEndpointCount(join(tree, 'ok')).count, 2)
+    const missing = staticAssetEndpointCount(join(tree, 'noManifest'))
+    assert.equal(missing.count, 0)
+    assert.equal(missing.reason, 'missing')
   })
 })
 

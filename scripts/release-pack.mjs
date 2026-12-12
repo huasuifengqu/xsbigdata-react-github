@@ -201,6 +201,22 @@ export function stageStaticAssets(stageDir, { webDist = WEB_DIST, portalDist = P
 }
 
 /**
+ * 静态资产端点清单非空判据。
+ * `MapStaticAssets` 的资产端点来自 publish 时生成的 `XsBigData.Api.staticwebassets.endpoints.json`。
+ * 清单若是空数组，运行时不会注册任何资产端点，`/assets/*`、`/favicon.svg` 会落到兜底鉴权端点
+ * 返回 401——HTML 200、前端白屏。`missingIndexAssets` 只看文件在不在包里，看不出这种残缺
+ * （文件在包里，只是从未被注册成端点），所以必须单独断言。
+ * 2026-12-12 的本机部署现场踩到过：包内 assets 齐全，清单却是 `{"Endpoints":[]}`。
+ */
+export function staticAssetEndpointCount(serverDir) {
+  const manifest = join(serverDir, 'XsBigData.Api.staticwebassets.endpoints.json')
+  if (!existsSync(manifest)) return { count: 0, manifest, reason: 'missing' }
+  const json = JSON.parse(readFileSync(manifest, 'utf8'))
+  const endpoints = Array.isArray(json.Endpoints) ? json.Endpoints : []
+  return { count: endpoints.length, manifest, reason: endpoints.length === 0 ? 'empty' : 'ok' }
+}
+
+/**
  * index.html 引用的资源必须齐全。
  * 少一个 hash 资源就是「白屏 + 一堆 404」，而发布包的判据只看路径与凭据，看不出这种残缺。
  * publish.ps1 当年就靠这一步发现拷贝中断并回滚，这里保留同一条断言的语义。
@@ -224,11 +240,7 @@ export function missingIndexAssets(dir) {
  * 来源是 `dotnet publish` 的默认行为：`appsettings.*.json` 会被当作 Content 拷进发布面。
  * 部署机上的生产配置按 `docs/部署指南.md` §3.1 在现场准备，包内只带 `.example` 模板。
  */
-export const STRIP_NAMES = [
-  'appsettings.Production.json',
-  'dbsecret.bin',
-  'setup-token.txt',
-]
+export const STRIP_NAMES = ['appsettings.Production.json', 'dbsecret.bin', 'setup-token.txt']
 
 export function stripMachineConfig(stageDir) {
   const removed = []
@@ -308,7 +320,13 @@ function isSecretish(value) {
   return /[\d!#$%^&*+/=.@~]/.test(v) && /[A-Za-z]/.test(v)
 }
 
-const PLACEHOLDER = [/^__[\s\S]*__$/, /^\$\{[\s\S]*\}$/, /^%[\s\S]*%$/, /^<[\s\S]*>$/, /^<redacted>$/i]
+const PLACEHOLDER = [
+  /^__[\s\S]*__$/,
+  /^\$\{[\s\S]*\}$/,
+  /^%[\s\S]*%$/,
+  /^<[\s\S]*>$/,
+  /^<redacted>$/i,
+]
 const isPlaceholder = (value) => PLACEHOLDER.some((re) => re.test(String(value).trim()))
 
 /**
@@ -386,10 +404,12 @@ export function collectLocalSecrets(root = ROOT) {
   const prodPath = join(root, 'server', 'XsBigData.Api', 'appsettings.Production.json')
   if (existsSync(prodPath)) {
     const text = readFileSync(prodPath, 'utf8')
-    const lineRe = /["']?([A-Za-z0-9_$.[\]]*(?:Password|Pwd|Secret|Token|ApiKey|HmacKey|Connection[A-Za-z]*)[A-Za-z0-9_$.[\]]*)["']?\s*:\s*["']([^"']{8,})["']/gi
+    const lineRe =
+      /["']?([A-Za-z0-9_$.[\]]*(?:Password|Pwd|Secret|Token|ApiKey|HmacKey|Connection[A-Za-z]*)[A-Za-z0-9_$.[\]]*)["']?\s*:\s*["']([^"']{8,})["']/gi
     for (const m of text.matchAll(lineRe)) push('appsettings.Production.json', m[1], m[2])
     const connRe = /(?:^|[;\s])(?:Password|Pwd)=([^;"'\s]{8,})/gi
-    for (const m of text.matchAll(connRe)) push('appsettings.Production.json:连接串', 'Password', m[1])
+    for (const m of text.matchAll(connRe))
+      push('appsettings.Production.json:连接串', 'Password', m[1])
   }
 
   const sessionPath = join(root, 'scripts', '.sessions.local')
@@ -602,18 +622,22 @@ function preflight(args) {
   // 必须带尾斜杠：.gitignore 里写的是 `release/`，而 git check-ignore 对「不带斜杠的目录名」
   // 只在目录已存在时才命中；首次发布会话里 release/ 还不存在，裸 `release` 会返回 1 而误判。
   const outRel = relative(ROOT, args.outDir) || 'release'
-  const ignored = spawnSync('git', ['check-ignore', '-q', outRel.endsWith('/') ? outRel : `${outRel}/`], {
-    cwd: ROOT,
-    windowsHide: true,
-  })
+  const ignored = spawnSync(
+    'git',
+    ['check-ignore', '-q', outRel.endsWith('/') ? outRel : `${outRel}/`],
+    {
+      cwd: ROOT,
+      windowsHide: true,
+    },
+  )
   if (ignored.status !== 0) {
-    throw new Error(
-      `${outRel}/ 未被 .gitignore 覆盖——先补忽略规则，避免发布产物入库`,
-    )
+    throw new Error(`${outRel}/ 未被 .gitignore 覆盖——先补忽略规则，避免发布产物入库`)
   }
   const dirty = capture('git', ['status', '--porcelain']) !== ''
   if (dirty && !args.allowDirty) {
-    throw new Error('工作树有未提交改动：发布包必须对应一个可复现的提交（确需打包用 --allow-dirty）')
+    throw new Error(
+      '工作树有未提交改动：发布包必须对应一个可复现的提交（确需打包用 --allow-dirty）',
+    )
   }
   return { dirty, commit: capture('git', ['rev-parse', '--short', 'HEAD']) }
 }
@@ -728,6 +752,15 @@ async function main() {
     }
 
     if (!args.skipPublish) {
+      // 前端产物必须先落进源树 wwwroot，再 publish：`MapStaticAssets` 的端点清单
+      // （`XsBigData.Api.staticwebassets.endpoints.json`）是 publish 时按 wwwroot 内容生成的。
+      // 那份目录被 .gitignore 忽略，若此时为空（本机没跑过 publish.ps1），清单就是
+      // `{"Endpoints":[]}`，运行时一个资产端点都不注册 —— 包内文件齐全、部署后 HTML 200，
+      // 但 /assets/*、/favicon.svg 全部落到兜底鉴权端点返回 401（前端白屏）。
+      // 2026-12-12 的本机部署即此故障；下方 ③ 之后再断言一次清单非空，防回归。
+      const sourceWwwroot = join(dirname(SERVER_PROJECT), 'wwwroot')
+      rmSync(sourceWwwroot, { recursive: true, force: true })
+      copyTree(WEB_DIST, sourceWwwroot, (src) => !basename(src).startsWith('.'))
       console.log('── ② 后端发布（dotnet publish -c Release）')
       const publishArgs = [
         'publish',
@@ -757,7 +790,20 @@ async function main() {
       ['portal', join(stageDir, 'portal')],
     ]) {
       const missing = missingIndexAssets(dir)
-      if (missing.length > 0) throw new Error(`${label} 缺 index.html 引用的资源：${missing.join(', ')}`)
+      if (missing.length > 0)
+        throw new Error(`${label} 缺 index.html 引用的资源：${missing.join(', ')}`)
+    }
+
+    // 静态资产端点清单必须非空：清单为空表示「文件在包里、但运行时没注册成端点」，
+    // 部署后 /assets/* 一律 401（HTML 200、前端白屏），文件齐全性检查看不出来。
+    const assetEndpoints = staticAssetEndpointCount(join(stageDir, 'server'))
+    if (assetEndpoints.count === 0) {
+      throw new Error(
+        `静态资产端点清单为空（${relative(ROOT, assetEndpoints.manifest) || assetEndpoints.manifest}，` +
+          `${assetEndpoints.reason === 'missing' ? '文件缺失' : 'Endpoints 为 []'}）：` +
+          'dotnet publish 时 server/XsBigData.Api/wwwroot 必须是本轮 web/dist，' +
+          '否则 MapStaticAssets 不注册资产端点，部署后 /assets/* 全是 401',
+      )
     }
     const stripped = stripMachineConfig(stageDir)
     if (stripped.length > 0) {

@@ -3,6 +3,9 @@
   // (该文件名已被 .gitignore 忽略,不会入库)后填写占位符。
   // 安全审查 L-6(2026-09-10):AllowedHosts 的占位符能通过 fail-fast 校验,但会拒绝所有
   // 真实 Host(服务拒答)——务必替换为实际主机名/IP,不要带占位符直接部署!
+  // 2026-12-12 补:经反代/WAF 访问时,后端看到的是反代透传的原始 Host(用户浏览器里的地址),
+  // 所以这里要填「用户实际访问用的域名或 IP」;只写 127.0.0.1/localhost 时,外部访问会 400
+  // Invalid Hostname(页面拿不到,但 /api/health 之类本机探针仍 200,容易误判)。
   "AllowedHosts": "请填写实际访问主机名或IP;分号分隔",
   "ConnectionStrings": {
     // 口径:业务时间戳为北京时间墙钟(见 Infrastructure/BeijingClock),会话时区保持一致

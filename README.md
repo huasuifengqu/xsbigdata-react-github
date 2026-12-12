@@ -66,7 +66,6 @@ npm run release:pack -- --help                # 选项速查
 DataProtection 密文前缀。生产配置真身**不进包**,只带 `.example` 模板,真值在现场按
 [`docs/部署指南.md`](docs/部署指南.md) §3.1 填写。自测:`npm run test:release-pack`。
 
-
 后端联调:先启动仓内后端(`cd server && dotnet run --launch-profile development`,端口 5210);
 门户/管理端开发服均反代同源,Cookie 语义不跨站,无需 CORS。
 腾讯地图需在后端"系统设置 → 外部服务地址"配置 Key(经 `/api/settings/map` 下发)。
