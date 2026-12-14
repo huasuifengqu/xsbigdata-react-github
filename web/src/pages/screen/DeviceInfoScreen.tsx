@@ -1,3 +1,4 @@
+import { LocalDeviceScreen } from './LocalDeviceScreen'
 import { screenApi, type CollectArea } from '@/api/screen'
 
 import { useTMap } from '@/hooks/useTMap'
@@ -57,6 +58,33 @@ interface CollectPoint {
 
 /** 设备信息大屏:农联网采集点腾讯地图 + 设备状态/历史曲线/报警统计 + 实时数据表。 */
 export function DeviceInfoScreen() {
+  const [external, setExternal] = useState(false)
+  return (
+    <div style={{ position: 'relative', height: '100%' }}>
+      <button
+        type="button"
+        style={{
+          position: 'absolute',
+          zIndex: 15,
+          top: '2vh',
+          left: '25vw',
+          border: '1px solid #318b71',
+          background: '#0b4037',
+          borderRadius: 6,
+          color: '#d3fff4',
+          cursor: 'pointer',
+          padding: '6px 12px',
+        }}
+        onClick={() => setExternal(!external)}
+      >
+        {external ? '切换至本地设备' : '切换至农联网'}
+      </button>
+      {external ? <ExternalDevices /> : <LocalDeviceScreen />}
+    </div>
+  )
+}
+
+function ExternalDevices() {
   const collect = useQuery({
     queryKey: screenKeys.collectPoints(),
     queryFn: ({ signal }) => screenApi.deviceInfo.collectPoints(signal),

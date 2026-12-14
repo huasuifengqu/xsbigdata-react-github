@@ -1,3 +1,5 @@
+import './detail/IndustryDetail.css'
+import { vrLink } from './detail/vrLink'
 import { INDUSTRY_META, screenApi, type MapPoint } from '@/api/screen'
 import { screenKeys } from '@shared/api/queries'
 import { useQuery } from '@tanstack/react-query'
@@ -10,7 +12,8 @@ import { HistoryPanel } from './detail/HistoryPanel'
 import { DetailLeftColumn } from './detail/leftColumn'
 import { MachineryPanel } from './detail/MachineryPanel'
 import { PointTabBar, type PointTabKey } from './detail/PointTabBar'
-import { DetailRightColumn } from './detail/rightColumn'
+import { DetailRightColumn, ReadingsTable } from './detail/rightColumn'
+import { Panel, Centered } from './parts'
 import { ScreenWeatherBar } from './ScreenWeatherBar'
 
 /** 产业码 → 名称(也接受中文名直入)。 */
@@ -20,9 +23,6 @@ function resolveIndustry(type: string | undefined): string | null {
   if (Object.values(INDUSTRY_META).includes(type)) return type
   return null
 }
-
-const FIT_RATIO_DEFAULT = 0.85
-const FIT_RATIO_LIANGYOU = 0.78
 
 /**
  * 产业详情大屏(R3-4 拆解后):主文件只做布局编排——
@@ -55,7 +55,7 @@ export function IndustryDetailScreen() {
         boxSizing: 'border-box',
         display: 'flex',
         flexDirection: 'column',
-        padding: '8.9vh 0.8vw 1.2vh',
+        padding: '10.8vh 0.55vw 1.2vh',
         gap: '0.6vh',
       }}
     >
@@ -78,6 +78,7 @@ export function IndustryDetailScreen() {
         </div>
       ) : (
         <DetailBody
+          key={industry}
           industry={industry}
           isZy={isZy}
           isLiangyou={isLiangyou}
@@ -91,7 +92,7 @@ export function IndustryDetailScreen() {
 
 /**
  * 详情主体编排:左(种类占比/设备状态/报警月)+ 中(农田地图/打点)+ 右(实时表/曲线/远程控制),
- * 外加浮层弹窗对与历史曲线第四面板——弹窗/历史曲线留在三栏容器层(absolute 定位依赖屏根上下文),
+ * 曲线放在相应产业的侧栏，弹窗保留在屏根容器。
  * 传感器选中态跨栏(右栏行点击 → 历史面板),因此收口在这里。
  */
 function DetailBody({
@@ -107,43 +108,81 @@ function DetailBody({
   tab: PointTabKey | undefined
   onTab: (v: PointTabKey) => void
 }) {
-  // 默认选中传感器的推导源(右栏读数表/中栏地图各自同键自取,React Query 缓存去重不发第二请求)
   const mapNodes = useQuery({
     queryKey: screenKeys.nodes(industry),
     queryFn: ({ signal }) => screenApi.industryScreen.mapNodes({ industry }, signal),
+    refetchInterval: 60000,
   })
-
-  const [selectedSensor, setSelectedSensor] = useState<{
-    id: number
-    name: string
-    unit: string | null
-  } | null>(null)
+  // 老版从蓝莓种植和一号棚开始，节点接口的顺序则按台账编号。
+  const nodes = (mapNodes.data ?? [])
+    .map((n) => {
+      const reported = n.sensors.filter((s) => s.latest != null)
+      const sensors = [...(reported.length ? reported : n.sensors)]
+      const priority = (name: string) => (/土壤EC|二氧化碳/.test(name) ? 0 : 1)
+      sensors.sort((a, b) => priority(a.name) - priority(b.name))
+      return { ...n, sensors }
+    })
+    .sort((a, b) => nodeRank(a.name) - nodeRank(b.name))
+  const [nodeName, setNodeName] = useState<string | null>(null)
+  const [sensorId, setSensorId] = useState<number | null>(null)
+  const node = nodes.find((n) => n.name === nodeName) ?? nodes[0]
+  const activeSensor =
+    node?.sensors.find((s) => s.id === sensorId) ??
+    node?.sensors.find((s) => s.latest != null) ??
+    node?.sensors[0]
   const [cameraOpen, setCameraOpen] = useState<MapPoint | null>(null)
   const [valveDlg, setValveDlg] = useState<{ deviceId: number; title: string } | null>(null)
 
-  // 默认选中传感器(渲染期推导):首个有读数节点的首个有读数传感器
-  const defaultSensor = (() => {
-    for (const n of mapNodes.data ?? []) {
-      const s = n.sensors.find((x) => x.latest != null)
-      if (s) return { id: s.id, name: s.name, unit: s.unit }
-    }
-    return null
-  })()
-  const activeSensor = selectedSensor ?? defaultSensor
+  function openCamera(p: MapPoint) {
+    const vr = vrLink(p)
+    if (vr) window.open(vr, '_blank', 'noopener,noreferrer')
+    else setCameraOpen(p)
+  }
 
+  const history =
+    !isLiangyou && activeSensor ? (
+      <HistoryPanel sensorId={activeSensor.id} name={activeSensor.name} unit={activeSensor.unit} />
+    ) : (
+      <Panel title="历史数据曲线">
+        <Centered>暂无历史数据</Centered>
+      </Panel>
+    )
+  const readings = (
+    <ReadingsTable
+      nodes={nodes}
+      node={node}
+      activeId={activeSensor?.id}
+      loading={mapNodes.isPending}
+      failed={mapNodes.isError}
+      onNode={(name) => {
+        setNodeName(name)
+        setSensorId(null)
+      }}
+      onSelect={setSensorId}
+    />
+  )
   return (
-    <div style={{ display: 'flex', flexGrow: 1, minHeight: 0, gap: '0.6vw' }}>
+    <div
+      className="industry-detail"
+      style={{ display: 'flex', flexGrow: 1, minHeight: 0, gap: '0.6vw' }}
+    >
       {/* 左栏 */}
-      <DetailLeftColumn industry={industry} isZy={isZy} isLiangyou={isLiangyou} />
+      <DetailLeftColumn industry={industry} isZy={isZy} isLiangyou={isLiangyou}>
+        {!isZy && !isLiangyou && (
+          <>
+            {history}
+            {readings}
+          </>
+        )}
+      </DetailLeftColumn>
 
       {/* 中栏:农田地图 */}
       <DetailCenterColumn
         industry={industry}
         isLiangyou={isLiangyou}
-        fitRatio={isLiangyou ? FIT_RATIO_LIANGYOU : FIT_RATIO_DEFAULT}
         tab={tab}
         onTab={onTab}
-        onCamera={(p) => setCameraOpen(p)}
+        onCamera={openCamera}
         onValve={(p) => setValveDlg({ deviceId: p.deviceId!, title: `${p.name}阀门控制` })}
       />
 
@@ -152,8 +191,15 @@ function DetailBody({
         industry={industry}
         isZy={isZy}
         isLiangyou={isLiangyou}
-        onSelectSensor={setSelectedSensor}
-      />
+        onCamera={openCamera}
+      >
+        {isZy && (
+          <>
+            {readings}
+            {history}
+          </>
+        )}
+      </DetailRightColumn>
 
       {cameraOpen && <CameraDialog point={cameraOpen} onClose={() => setCameraOpen(null)} />}
       {valveDlg && (
@@ -163,13 +209,12 @@ function DetailBody({
           onClose={() => setValveDlg(null)}
         />
       )}
-      {(isZy || isLiangyou) && activeSensor && (
-        <HistoryPanel
-          sensorId={activeSensor.id}
-          name={activeSensor.name}
-          unit={activeSensor.unit}
-        />
-      )}
     </div>
   )
+}
+
+function nodeRank(name: string) {
+  if (name.includes('蓝莓种植')) return 0
+  const number = name.match(/(\d+)号(?:棚|位置)/)?.[1]
+  return number ? Number(number) : 1000
 }

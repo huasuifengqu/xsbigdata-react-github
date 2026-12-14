@@ -51,13 +51,12 @@ public sealed class SecurityHeadersOptions
         // 仅为地图 SDK 保留,勿再放大;若改用不依赖 eval 的 SDK 版本,应把它去掉。
         //
         // 2026-09-11 CSP 白名单收集(审查 M-13 第 1 步):script-src 收敛到实测主机。
-        //   - 删除高德(webapi/*.amap.com/a.amap.com)与百度(api.map.baidu.com/*.bdimg.com/*.bdstatic.com):
-        //     tmap.ts 只认 provider=tencent(非 tencent 直接抛错),这三家是历史遗留死配置;
+        //   - 产业详情通过 api.map.baidu.com 加载百度 JS API 3.0 和模块，园区图片由本站提供。
         //   - 删除 https://*.qq.com:任意腾讯子域可执行脚本,是供应链面;
         //   - 保留 map.qq.com(SDK 入口,实测 200)+ *.map.qq.com(SDK 会按需从子域加载分包);
         //     注意 CSP 主机通配不含裸域,故两者都要写;
         //   - mapapi.qq.com 为保险项(SDK 源码内出现该主机):Report-Only 收集若无命中即可删除。
-        "script-src 'self' 'unsafe-eval' https://map.qq.com https://*.map.qq.com https://mapapi.qq.com; " +
+        "script-src 'self' 'unsafe-eval' https://map.qq.com https://*.map.qq.com https://mapapi.qq.com https://api.map.baidu.com; " +
         "style-src 'self' 'unsafe-inline'; " +
         // M-5 归因:img-src https: = 门户资讯/封面外链图(维持至 Report-Only 确认无其余域名)
         "img-src 'self' data: blob: https:; " +

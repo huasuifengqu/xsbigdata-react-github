@@ -63,6 +63,11 @@ public class CensusEntityEndpointTests(ServerFixture fixture)
             industry = "粮油",
             legalPerson = "王农民",
             area = 3200L,
+            farmCode = "F-321",
+            content = "原介绍",
+            lon = "120.50",
+            seedYieldTotal = 180L,
+            entityType = "COMPANY4",
         });
         Assert.True(created.Success, created.Message);
         var id = created.Data.GetInt32();
@@ -79,10 +84,19 @@ public class CensusEntityEndpointTests(ServerFixture fixture)
             geographyId = geoId,
             industry = "蔬菜",
             legalPerson = "李农妇",
+            content = "",
         });
         Assert.True(edit.Success, edit.Message);
         var editedRow = await FindRowAsync(admin, $"/api/census/entities?page=1&pageSize=50&keyword={Uri.EscapeDataString($"合作社改-{marker}")}", $"合作社改-{marker}");
         Assert.Equal("李农妇", editedRow.GetProperty("legalPerson").GetString());
+        Assert.Equal("原介绍", editedRow.GetProperty("content").GetString());
+        Assert.Equal("F-321", editedRow.GetProperty("farmCode").GetString());
+        Assert.Equal("120.50", editedRow.GetProperty("lon").GetString());
+        Assert.Equal(180L, editedRow.GetProperty("seedYieldTotal").GetInt64());
+        var filtered = await admin.GetEnvelopeAsync($"/api/census/entities?entityType=COMPANY4&state=true&keyword={marker}");
+        Assert.Equal(1, filtered.Data.GetProperty("total").GetInt32());
+        var other = await admin.GetEnvelopeAsync($"/api/census/entities?entityType=COMPANY6&keyword={marker}");
+        Assert.Equal(0, other.Data.GetProperty("total").GetInt32());
 
         var removed = await DeleteAsync(admin, $"/api/census/entities/{id}");
         Assert.True(removed.Success, removed.Message);

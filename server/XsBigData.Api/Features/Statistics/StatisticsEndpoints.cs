@@ -9,7 +9,7 @@ using XsBigData.Api.Infrastructure.Data;
 namespace XsBigData.Api.Features.Statistics;
 
 /// <summary>
-/// 大屏统计接口(直译老 _ZZW 存储过程口径,读普查新模型 census_*)。
+/// 大屏统计接口。普查读 census_*，产业年报和预测分别只读对应的全量镜像。
 /// 数据为公开普查汇总,组级要求 screen:view 权限(审查 W-2:原仅要求登录,现以权限码区分大屏账号)。
 /// 口径出处:old/老库提取/kyzhty_new_ddl.sql 的 BI_*_ZZW 定义体。
 /// </summary>
@@ -55,6 +55,8 @@ public static class StatisticsEndpoints
             .ProducesEnvelope<IReadOnlyList<StatisticsEntityCountRow>>();
         group.MapGet("/annual-trends", AnnualTrendsAsync)
             .ProducesEnvelope<IReadOnlyList<StatisticsAnnualTrendRow>>();
+        group.MapGet("/industry-yields", IndustryYieldsAsync)
+            .ProducesEnvelope<IReadOnlyList<StatisticsYieldRow>>();
         group.MapGet("/latest-year", LatestYearAsync)
             .ProducesEnvelope<StatisticsLatestYear>();
         // 首页聚合:一次取全,替代上面前五个端点的并发拉取(理由见类注释)
@@ -66,15 +68,19 @@ public static class StatisticsEndpoints
 
     // ---------- 查询内核:单端点与聚合端点共用 ----------
 
-    /// <summary>产业面积汇总(可按镇域过滤)。</summary>
+    // 旧版按地域排序并默认选择第一项。区级已经包含镇级，不能再求和。
+    private static async Task<List<StatisticsAreaRegion>> QueryAreaRegionsAsync(
+        XsBigDataDbContext db, CancellationToken ct) =>
+        await db.CensusGeographies.AsNoTracking()
+            .Where(g => g.State && db.CensusIndustrialAreas.Any(a => a.State && a.GeographyId == g.Id))
+            .OrderBy(g => g.SortOrder).ThenBy(g => g.LegacyId).ThenBy(g => g.Id)
+            .Select(g => new StatisticsAreaRegion(g.Id, g.Name)).ToListAsync(ct);
+
+    /// <summary>单一地域的产业面积。未维护地域时只统计未分区记录。</summary>
     private static async Task<IReadOnlyList<StatisticsIndustryAreaRow>> QueryIndustryAreasAsync(
         XsBigDataDbContext db, int? geographyId, CancellationToken ct)
     {
-        var query = db.CensusIndustrialAreas.AsNoTracking().Where(a => a.State);
-        if (geographyId.HasValue)
-        {
-            query = query.Where(a => a.GeographyId == geographyId.Value);
-        }
+        var query = db.CensusIndustrialAreas.AsNoTracking().Where(a => a.State && a.GeographyId == geographyId);
 
         var rows = await query
             .GroupBy(a => a.Industry)
@@ -90,9 +96,11 @@ public static class StatisticsEndpoints
     {
         var rows = await db.CensusOutputRankings.AsNoTracking().Where(r => r.State)
             .OrderByDescending(r => r.OutputValue)
-            .Select(r => new { r.Industry, r.OutputValue })
+            .Select(r => new { r.Industry, r.OutputValue, r.Memo })
             .ToListAsync(ct);
-        return rows.Select(x => new StatisticsOutputRankingRow(x.Industry, x.OutputValue)).ToList();
+        // 旧版用备注保存统计年份。没有明确年份时不以当前年份代替。
+        return rows.Select(x => new StatisticsOutputRankingRow(x.Industry, x.OutputValue,
+            int.TryParse(x.Memo?.Trim().TrimEnd('年'), out var year) && year is >= 1000 and <= 9999 ? year : null)).ToList();
     }
 
     /// <summary>经营土地占比(按镇,面积倒序)。</summary>
@@ -106,11 +114,13 @@ public static class StatisticsEndpoints
         return rows.Select(x => new StatisticsLandProportionRow(x.Town, x.Area)).ToList();
     }
 
-    /// <summary>经营主体六卡计数(entity_type 字典码直接计数)。</summary>
+    /// <summary>按 BI_jingyingzhuti_ZZW 的主体名称、地区、产业、类型去重。同主体多条产品明细只计一次。</summary>
     private static async Task<IReadOnlyList<StatisticsEntityCountRow>> QueryEntitiesStatsAsync(
         XsBigDataDbContext db, CancellationToken ct)
     {
         var rows = await db.CensusEntities.AsNoTracking().Where(e => e.State && e.EntityType != null)
+            .Select(e => new { e.Name, e.GeographyId, e.Industry, e.EntityType })
+            .Distinct()
             .GroupBy(e => e.EntityType)
             .Select(g => new { EntityType = g.Key!, Count = g.Count() })
             .OrderBy(x => x.EntityType)
@@ -148,7 +158,7 @@ public static class StatisticsEndpoints
                 .ToList());
     }
 
-    /// <summary>历年产值趋势(原 BI_liniannongyechanzhi_ZZW:年度统计按年汇总,可按产业过滤;含产量序列供"产业产量"折线)。</summary>
+    /// <summary>分地域年度普查汇总，可按产业过滤。产业年报另见 industry-yields。</summary>
     private static async Task<IReadOnlyList<StatisticsAnnualTrendRow>> QueryAnnualTrendsAsync(
         XsBigDataDbContext db, string[] names, string? industry, CancellationToken ct)
     {
@@ -167,7 +177,7 @@ public static class StatisticsEndpoints
         return rows.Select(x => new StatisticsAnnualTrendRow(x.Year, x.OutputValue, x.Yield)).ToList();
     }
 
-    /// <summary>最新年度各产业三数(原 BI_chanyechanliang/chanzhi 家族取最新年份):面积/产量/产值。</summary>
+    /// <summary>分地域普查表最新年度的面积、产量、产值。</summary>
     private static async Task<StatisticsLatestYear> QueryLatestYearAsync(
         XsBigDataDbContext db, string[] names, CancellationToken ct)
     {
@@ -197,13 +207,14 @@ public static class StatisticsEndpoints
     private static async Task<IResult> IndustryAreasAsync(
         IMemoryCache cache, IServiceScopeFactory scopeFactory, int? geographyId = null)
     {
-        // 键含镇域参数;null 以 "*" 表全量(与 VarietyOccupation 键形态一致)
+        // 不带地域的工作台与大屏默认选择相同。
         var cacheKey = $"{CacheKeyPrefix}industry-areas:{(geographyId is { } gid ? gid.ToString(CultureInfo.InvariantCulture) : "*")}";
         var data = await CacheEntryLoader.GetOrCreateAsync(cache, cacheKey, CacheTtl, async (sf, token) =>
         {
             using var scope = sf.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
-            return await QueryIndustryAreasAsync(db, geographyId, token);
+            var selected = geographyId ?? (await QueryAreaRegionsAsync(db, token)).FirstOrDefault()?.GeographyId;
+            return await QueryIndustryAreasAsync(db, selected, token);
         }, scopeFactory);
         return Results.Ok(ApiResponse<IReadOnlyList<StatisticsIndustryAreaRow>>.Ok(data));
     }
@@ -261,7 +272,7 @@ public static class StatisticsEndpoints
         return Results.Ok(ApiResponse<StatisticsEntitiesDistribution>.Ok(data));
     }
 
-    /// <summary>历年产值趋势(原 BI_liniannongyechanzhi_ZZW:年度统计按年汇总,可按产业过滤;含产量序列供"产业产量"折线)。</summary>
+    /// <summary>分地域年度普查汇总，可按产业过滤。产业年报另见 industry-yields。</summary>
     private static async Task<IResult> AnnualTrendsAsync(
         IMemoryCache cache, IServiceScopeFactory scopeFactory, string? industry = null)
     {
@@ -277,7 +288,7 @@ public static class StatisticsEndpoints
         return Results.Ok(ApiResponse<IReadOnlyList<StatisticsAnnualTrendRow>>.Ok(data));
     }
 
-    /// <summary>最新年度各产业三数(原 BI_chanyechanliang/chanzhi 家族取最新年份):面积/产量/产值。</summary>
+    /// <summary>分地域普查表最新年度的面积、产量、产值。</summary>
     private static async Task<IResult> LatestYearAsync(IMemoryCache cache, IServiceScopeFactory scopeFactory)
     {
         var data = await CacheEntryLoader.GetOrCreateAsync(cache, $"{CacheKeyPrefix}latest-year", CacheTtl, async (sf, token) =>
@@ -287,6 +298,48 @@ public static class StatisticsEndpoints
             return await QueryLatestYearAsync(db, await IndustryDictionary.GetNamesAsync(cache, sf), token);
         }, scopeFactory);
         return Results.Ok(ApiResponse<StatisticsLatestYear>.Ok(data));
+    }
+
+    // BI_chanyechanliang_ZZW 与 BI_chanliangyuce_ZZW 分别取产业年报和年度预测。
+    // 不能用分地域普查表填空，也不能跨单位累加。
+    private static async Task<IResult> IndustryYieldsAsync(
+        IMemoryCache cache, IServiceScopeFactory scopeFactory, string industry, bool forecast = false)
+    {
+        var names = await IndustryDictionary.GetNamesAsync(cache, scopeFactory);
+        if (!int.TryParse(IndustryDictionary.ToCode(names, industry), out var id) || id < 1 || id >= names.Length)
+        {
+            return Results.Ok(ApiResponse<IReadOnlyList<StatisticsYieldRow>>.Ok([]));
+        }
+
+        var data = await CacheEntryLoader.GetOrCreateAsync(cache, $"{CacheKeyPrefix}industry-yields:{id}:{forecast}",
+            CacheTtl, async (sf, token) =>
+            {
+                using var scope = sf.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
+                var table = forecast ? "legacy_mirror.yf_production_budget_tbl" : "legacy_mirror.yf_propertyinfo_tbl";
+                if (!await db.Database.SqlQuery<bool>($"SELECT to_regclass({table}) IS NOT NULL AS \"Value\"").SingleAsync(token))
+                {
+                    return new List<StatisticsYieldRow>();
+                }
+
+                FormattableString sql = forecast
+                    ? (FormattableString)$"""
+                        SELECT cycle AS year, sum(totalnum)::bigint AS yield, coalesce(nullif(trim(unit), ''), '公斤') AS unit
+                        FROM legacy_mirror.yf_production_budget_tbl
+                        WHERE state = 1 AND cycletype = 3 AND plantitem_id = {id}
+                          AND cycle BETWEEN 1000 AND 9999 AND totalnum IS NOT NULL
+                        GROUP BY 1, 3 ORDER BY 1, 3
+                        """
+                    : $"""
+                        SELECT year::int AS year, sum(yield)::bigint AS yield, coalesce(nullif(trim(memo), ''), '吨') AS unit
+                        FROM legacy_mirror.yf_propertyinfo_tbl
+                        WHERE state = 1 AND propertyclass = {id.ToString(CultureInfo.InvariantCulture)}
+                          AND year ~ '^[0-9][0-9][0-9][0-9]$' AND yield IS NOT NULL
+                        GROUP BY 1, 3 ORDER BY 1, 3
+                        """;
+                return await db.Database.SqlQuery<StatisticsYieldRow>(sql).ToListAsync(token);
+            }, scopeFactory);
+        return Results.Ok(ApiResponse<IReadOnlyList<StatisticsYieldRow>>.Ok(data));
     }
 
     // ---------- 首页聚合 ----------
@@ -304,9 +357,11 @@ public static class StatisticsEndpoints
             using var scope = sf.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<XsBigDataDbContext>();
             var names = await IndustryDictionary.GetNamesAsync(cache, sf);
+            var regions = await QueryAreaRegionsAsync(db, token);
             return new StatisticsScreenOverview(
                 await QueryLandProportionsAsync(db, token),
-                await QueryIndustryAreasAsync(db, null, token),
+                await QueryIndustryAreasAsync(db, regions.FirstOrDefault()?.GeographyId, token),
+                regions,
                 await QueryOutputRankingsAsync(db, token),
                 await QueryEntitiesDistributionAsync(db, names, token),
                 await QueryEntitiesStatsAsync(db, token));

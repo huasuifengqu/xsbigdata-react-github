@@ -16,6 +16,8 @@ muteUnhandledRejection()
  */
 
 const mocks = vi.hoisted(() => ({
+  mapGet: vi.fn(),
+  mapSave: vi.fn(),
   externalGet: vi.fn(),
   externalSave: vi.fn(),
   externalProbe: vi.fn(),
@@ -32,6 +34,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/api/admin', () => ({
   adminApi: {
     settings: {
+      map: { get: mocks.mapGet, save: mocks.mapSave },
       external: {
         get: mocks.externalGet,
         save: mocks.externalSave,
@@ -63,6 +66,13 @@ const EXTERNAL = { bi9930: 'http://10.0.0.9:9930', insect: null, huace: null, po
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.mapGet.mockResolvedValue({
+    provider: null,
+    keyTencent: null,
+    keyBaidu: 'keep',
+    keyGaode: null,
+  })
+  mocks.mapSave.mockResolvedValue(null)
   mocks.externalGet.mockResolvedValue(EXTERNAL)
   mocks.externalSave.mockResolvedValue(null)
   mocks.externalProbe.mockResolvedValue({ reachable: true })
@@ -78,6 +88,44 @@ beforeEach(() => {
   mocks.deviceInfoCollectPoints.mockResolvedValue([])
   mocks.policyGet.mockResolvedValue({ customDenyTokens: null })
   mocks.policySave.mockResolvedValue(null)
+})
+
+describe('腾讯地图配置', () => {
+  it('启用和停用百度地图不覆盖已有密钥', async () => {
+    const config = { provider: 'tencent', keyTencent: 't', keyBaidu: 'keep', keyGaode: 'g' }
+    mocks.mapGet.mockResolvedValue(config)
+    renderPage(<SettingPage />, { permissions: ['systemSetting:manage'] })
+    await userEvent.click(await screen.findByRole('button', { name: '保存并启用百度地图' }))
+    await screen.findByText('已启用')
+    expect(mocks.mapSave).toHaveBeenCalledWith({ ...config, provider: 'baidu' })
+    mocks.mapGet.mockResolvedValue({ ...config, provider: 'baidu' })
+    await userEvent.click(screen.getByRole('button', { name: '切回内置地图' }))
+    await waitFor(() => expect(mocks.mapSave).toHaveBeenLastCalledWith(config))
+  })
+
+  it('更新腾讯密钥不切走百度产业地图', async () => {
+    const config = { provider: 'baidu', keyTencent: 't', keyBaidu: 'keep', keyGaode: null }
+    mocks.mapGet.mockResolvedValue(config)
+    renderPage(<SettingPage />, { permissions: ['systemSetting:manage'] })
+    await userEvent.type(await screen.findByLabelText('JavaScript API GL Key'), 'new')
+    await userEvent.click(screen.getByRole('button', { name: '保存地图配置' }))
+    await waitFor(() =>
+      expect(mocks.mapSave).toHaveBeenCalledWith({ ...config, keyTencent: 'new' }),
+    )
+  })
+  it('保存浏览器 Key 并保留其他地图设置', async () => {
+    renderPage(<SettingPage />, { permissions: ['systemSetting:manage'] })
+    const key = await screen.findByLabelText('JavaScript API GL Key')
+    await userEvent.type(key, ' demo ')
+    await userEvent.click(screen.getByRole('button', { name: '保存地图配置' }))
+    await screen.findByText('已保存，请刷新已打开的地图页面')
+    expect(mocks.mapSave).toHaveBeenCalledWith({
+      provider: 'tencent',
+      keyTencent: 'demo',
+      keyBaidu: 'keep',
+      keyGaode: null,
+    })
+  })
 })
 
 describe('系统设置页:外部服务地址', () => {

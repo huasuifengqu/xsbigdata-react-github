@@ -34,7 +34,10 @@ export function toVarietyPlantBody(values: FormValues, id: number) {
     outputValue:
       values.outputValue === null || values.outputValue === '' ? null : Number(values.outputValue),
     yield: values.yield === null || values.yield === '' ? null : Number(values.yield),
-    sortOrder: 0,
+    categoryId: Number(values.categoryId ?? 0),
+    unitYield: String(values.unitYield ?? ''),
+    unitValue: String(values.unitValue ?? ''),
+    sortOrder: Number(values.sortOrder ?? 0),
     memo: String(values.memo ?? ''),
   } satisfies Record<string, FormValues[string]>
 }

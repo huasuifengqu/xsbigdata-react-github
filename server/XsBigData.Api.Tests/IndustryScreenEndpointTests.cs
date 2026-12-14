@@ -65,11 +65,69 @@ public class IndustryScreenEndpointTests(ServerFixture fixture)
         var body = await admin.GetEnvelopeAsync(
             $"/api/industry-screen/device-status?industry={Uri.EscapeDataString($"蔬菜{marker}")}");
         Assert.True(body.Success, body.Message);
-        // 启用传感器:在线(s1/s5/s6)=3、离线(s2)=1;控制器:启用(c1/c2)=2、禁用(c3)=1
+        // 控制器开、关各一台均在线，禁用设备不计入离线。
         Assert.Equal(3, body.Data.GetProperty("sensorOnline").GetInt32());
         Assert.Equal(1, body.Data.GetProperty("sensorOffline").GetInt32());
         Assert.Equal(2, body.Data.GetProperty("controllerOnline").GetInt32());
-        Assert.Equal(1, body.Data.GetProperty("controllerOffline").GetInt32());
+        Assert.Equal(0, body.Data.GetProperty("controllerOffline").GetInt32());
+
+        await using var conn = new Npgsql.NpgsqlConnection(fixture.ConnectionString);
+        await conn.OpenAsync(TestContext.Current.CancellationToken);
+        await using var update = new Npgsql.NpgsqlCommand("""
+            UPDATE control_devices SET online_state=3 WHERE id=$1;
+            """, conn);
+        update.Parameters.AddWithValue(ids.ControlOffId);
+        await update.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        var path = "/api/industry-screen/device-status?industry=" + Uri.EscapeDataString($"蔬菜{marker}");
+        var offline = await admin.GetEnvelopeAsync(path);
+        Assert.Equal(1, offline.Data.GetProperty("controllerOnline").GetInt32());
+        Assert.Equal(1, offline.Data.GetProperty("controllerOffline").GetInt32());
+    }
+
+    [Fact]
+    public async Task 控制器跨企业挂接_产业统计与清单和打点按原企业归属()
+    {
+        var marker = ScreenSeedHelpers.NewMarker();
+        var node = await fixture.SeedScreenGraphAsync(marker, $"花卉{marker}");
+        var owner = await fixture.SeedScreenGraphAsync(ScreenSeedHelpers.NewMarker(), $"其他{marker}");
+        await using var conn = new Npgsql.NpgsqlConnection(fixture.ConnectionString);
+        await conn.OpenAsync(TestContext.Current.CancellationToken);
+        await using var update = new Npgsql.NpgsqlCommand("UPDATE control_devices SET source_base_id=$1 WHERE id=$2", conn);
+        update.Parameters.AddWithValue(owner.BaseId);
+        update.Parameters.AddWithValue(node.ControlOnId);
+        await update.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        var admin = await fixture.AdminAsync();
+        const string prefix = "/api/industry-screen/";
+        var filter = "?industry=" + Uri.EscapeDataString($"花卉{marker}");
+        var status = await admin.GetEnvelopeAsync(prefix + "device-status" + filter);
+        Assert.Equal(1, status.Data.GetProperty("controllerOnline").GetInt32());
+        var list = await admin.GetEnvelopeAsync(prefix + "control-devices" + filter);
+        Assert.Equal(node.ControlOffId, Assert.Single(list.Data.EnumerateArray()).GetProperty("id").GetInt32());
+        var points = await admin.GetEnvelopeAsync(prefix + "map-points" + filter);
+        Assert.DoesNotContain(points.Data.EnumerateArray(), p => p.GetProperty("name").GetString() == $"控制器开-{marker}");
+        var other = await admin.GetEnvelopeAsync(prefix + "device-status?industry=" + Uri.EscapeDataString($"其他{marker}"));
+        Assert.Equal(3, other.Data.GetProperty("controllerOnline").GetInt32());
+    }
+
+    [Fact]
+    public async Task 同名控制器保留两个设备ID并标注不同端口()
+    {
+        var marker = ScreenSeedHelpers.NewMarker();
+        var ids = await fixture.SeedScreenGraphAsync(marker, marker);
+        await using var conn = new Npgsql.NpgsqlConnection(fixture.ConnectionString);
+        await conn.OpenAsync(TestContext.Current.CancellationToken);
+        await using var update = new Npgsql.NpgsqlCommand("""
+            UPDATE control_devices SET name='卷膜机', port_num=CASE WHEN id=$1 THEN 9 ELSE 22 END
+            WHERE id IN ($1,$2)
+            """, conn);
+        update.Parameters.AddWithValue(ids.ControlOnId);
+        update.Parameters.AddWithValue(ids.ControlOffId);
+        await update.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        var admin = await fixture.AdminAsync();
+        var body = await admin.GetEnvelopeAsync("/api/industry-screen/control-devices?industry=" + marker);
+        var names = body.Data.EnumerateArray().ToDictionary(x => x.GetProperty("id").GetInt32(), x => x.GetProperty("name").GetString());
+        Assert.Equal("卷膜机（端口9）", names[ids.ControlOnId]);
+        Assert.Equal("卷膜机（端口22）", names[ids.ControlOffId]);
     }
 
     [Fact]

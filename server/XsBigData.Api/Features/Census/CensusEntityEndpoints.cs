@@ -2,6 +2,8 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+using XsBigData.Api.Features.Statistics;
 using XsBigData.Api.Domain.Census;
 using XsBigData.Api.Infrastructure;
 using XsBigData.Api.Infrastructure.Data;
@@ -32,7 +34,23 @@ public static class CensusEntityEndpoints
     public sealed record CensusEntityRow(
         int Id, string Name, int? GeographyId, string? GeographyName, string? Industry, string? EntityType,
         string? Varieties, long? Area, string? LegalPerson, string? Address, string? Brand,
-        string? Authentication, string? Level, bool State, int SortOrder, string? Memo, DateTime CreateTime);
+        string? Authentication, string? Level, bool State, int SortOrder, string? Memo, DateTime CreateTime,
+        string? Lat,
+        string? Lon,
+        string? FarmCode,
+        string? AwardingBodies,
+        string? ShowTime,
+        string? Content,
+        long? SeedYieldTotal,
+        long? ProductYieldTotal,
+        long? SeedSaleNumTotal,
+        long? ProductSaleNumTotal,
+        long? SeedSaleMoneyTotal,
+        long? ProductSaleMoneyTotal,
+        string? SeedYieldUnit,
+        string? ProductYieldUnit,
+        string? SeedSaleNumUnit,
+        string? ProductSaleNumUnit);
 
     public sealed record CensusEntitySaveRequest(
         [Required] string Name = null!,
@@ -64,12 +82,13 @@ public static class CensusEntityEndpoints
         string? SeedSaleNumUnit = null,
         string? ProductSaleNumUnit = null,
         int SortOrder = 0,
-        string? Memo = null);
+        string? Memo = null,
+        bool UpdateDetails = false);
 
     private static async Task<IResult> ListAsync(
-        XsBigDataDbContext db, CancellationToken ct,
+        XsBigDataDbContext db, IMemoryCache cache, IServiceScopeFactory scopes, CancellationToken ct,
         int page = 1, int pageSize = QueryLimits.PageSizeSmall, string? keyword = null, int? geographyId = null,
-        string? industry = null, bool? state = null)
+        string? industry = null, bool? state = null, string? entityType = null)
     {
         Paging.Clamp(ref page, ref pageSize);
         var query = db.CensusEntities.AsNoTracking();
@@ -86,7 +105,12 @@ public static class CensusEntityEndpoints
 
         if (!string.IsNullOrWhiteSpace(industry))
         {
-            query = query.Where(e => e.Industry == industry);
+            var code = IndustryDictionary.ToCode(await IndustryDictionary.GetNamesAsync(cache, scopes), industry);
+            query = query.Where(e => e.Industry == industry || e.Industry == code);
+        }
+        if (!string.IsNullOrWhiteSpace(entityType))
+        {
+            query = query.Where(e => e.EntityType == entityType);
         }
 
         if (state.HasValue)
@@ -101,7 +125,23 @@ public static class CensusEntityEndpoints
             .Select(e => new CensusEntityRow(
                 e.Id, e.Name, e.GeographyId, e.Geography!.Name, e.Industry, e.EntityType,
                 e.Varieties, e.Area, e.LegalPerson, e.Address, e.Brand,
-                e.Authentication, e.Level, e.State, e.SortOrder, e.Memo, e.CreateTime))
+                e.Authentication, e.Level, e.State, e.SortOrder, e.Memo, e.CreateTime,
+                e.Lat,
+                e.Lon,
+                e.FarmCode,
+                e.AwardingBodies,
+                e.ShowTime,
+                e.Content,
+                e.SeedYieldTotal,
+                e.ProductYieldTotal,
+                e.SeedSaleNumTotal,
+                e.ProductSaleNumTotal,
+                e.SeedSaleMoneyTotal,
+                e.ProductSaleMoneyTotal,
+                e.SeedYieldUnit,
+                e.ProductYieldUnit,
+                e.SeedSaleNumUnit,
+                e.ProductSaleNumUnit))
             .ToListAsync(ct);
         return Results.Ok(ApiResponse<PagedResult<CensusEntityRow>>.Ok(new PagedResult<CensusEntityRow>(items, total)));
     }
@@ -198,31 +238,34 @@ public static class CensusEntityEndpoints
         entity.Name = req.Name;
         entity.GeographyId = req.GeographyId;
         entity.Industry = req.Industry;
-        entity.EntityType = req.EntityType;
+        entity.EntityType = req.EntityType ?? entity.EntityType;
         entity.Varieties = req.Varieties;
         entity.Area = req.Area;
         entity.LegalPerson = req.LegalPerson;
         entity.Address = req.Address;
-        entity.Lat = req.Lat;
-        entity.Lon = req.Lon;
+        // 兼容旧版摘要表单，旧页面没有取回详细资料，保存时会发送空值。
+        string? Text(string? value, string? saved) => req.UpdateDetails || !string.IsNullOrEmpty(value) ? value : saved;
+        long? Number(long? value, long? saved) => req.UpdateDetails ? value : value ?? saved;
+        entity.Lat = Text(req.Lat, entity.Lat);
+        entity.Lon = Text(req.Lon, entity.Lon);
         entity.Brand = req.Brand;
-        entity.Authentication = req.Authentication;
-        entity.Level = req.Level;
-        entity.FarmCode = req.FarmCode;
-        entity.AwardingBodies = req.AwardingBodies;
-        entity.ShowTime = req.ShowTime;
-        entity.Content = req.Content;
-        entity.Images = req.Images;
-        entity.SeedYieldTotal = req.SeedYieldTotal;
-        entity.ProductYieldTotal = req.ProductYieldTotal;
-        entity.SeedSaleNumTotal = req.SeedSaleNumTotal;
-        entity.ProductSaleNumTotal = req.ProductSaleNumTotal;
-        entity.SeedSaleMoneyTotal = req.SeedSaleMoneyTotal;
-        entity.ProductSaleMoneyTotal = req.ProductSaleMoneyTotal;
-        entity.SeedYieldUnit = req.SeedYieldUnit;
-        entity.ProductYieldUnit = req.ProductYieldUnit;
-        entity.SeedSaleNumUnit = req.SeedSaleNumUnit;
-        entity.ProductSaleNumUnit = req.ProductSaleNumUnit;
+        entity.Authentication = Text(req.Authentication, entity.Authentication);
+        entity.Level = Text(req.Level, entity.Level);
+        entity.FarmCode = Text(req.FarmCode, entity.FarmCode);
+        entity.AwardingBodies = Text(req.AwardingBodies, entity.AwardingBodies);
+        entity.ShowTime = Text(req.ShowTime, entity.ShowTime);
+        entity.Content = Text(req.Content, entity.Content);
+        entity.Images = req.Images ?? entity.Images;
+        entity.SeedYieldTotal = Number(req.SeedYieldTotal, entity.SeedYieldTotal);
+        entity.ProductYieldTotal = Number(req.ProductYieldTotal, entity.ProductYieldTotal);
+        entity.SeedSaleNumTotal = Number(req.SeedSaleNumTotal, entity.SeedSaleNumTotal);
+        entity.ProductSaleNumTotal = Number(req.ProductSaleNumTotal, entity.ProductSaleNumTotal);
+        entity.SeedSaleMoneyTotal = Number(req.SeedSaleMoneyTotal, entity.SeedSaleMoneyTotal);
+        entity.ProductSaleMoneyTotal = Number(req.ProductSaleMoneyTotal, entity.ProductSaleMoneyTotal);
+        entity.SeedYieldUnit = Text(req.SeedYieldUnit, entity.SeedYieldUnit);
+        entity.ProductYieldUnit = Text(req.ProductYieldUnit, entity.ProductYieldUnit);
+        entity.SeedSaleNumUnit = Text(req.SeedSaleNumUnit, entity.SeedSaleNumUnit);
+        entity.ProductSaleNumUnit = Text(req.ProductSaleNumUnit, entity.ProductSaleNumUnit);
         entity.SortOrder = req.SortOrder;
         entity.Memo = req.Memo;
         audit.Enqueue(http.User.CurrentUserId, http.User.CurrentUserName, "普查-经营主体", $"编辑了经营主体 {entity.Name}");

@@ -10,10 +10,8 @@ import { useQuery } from '@tanstack/react-query'
 
 import type { ColumnsType } from 'antd/es/table'
 
-/**
- * 经营主体信息:30 字段大表单;表单模型外的字段(authentication/level/farmCode 等)
- * 按空值随提交体保留(后端以空串覆盖语义),编辑保存不"顺手保留旧值"。
- */
+/** 经营主体编辑时从列表回填全部表单字段。经纬度沿用旧库文本，保留原始精度。 */
+const industryName = (raw: string | null) => INDUSTRIES[Number(raw) - 1] ?? raw ?? ''
 const fields = [
   { name: 'name', label: '主体名称', control: 'text', required: true },
   {
@@ -34,22 +32,40 @@ const fields = [
   { name: 'address', label: '地址', control: 'text' },
   { name: 'brand', label: '品牌', control: 'text' },
   { name: 'varieties', label: '种植品种', control: 'text' },
-  { name: 'lon', label: '经度', control: 'number', precision: 6, min: -180, max: 180 },
-  { name: 'lat', label: '纬度', control: 'number', precision: 6, min: -90, max: 90 },
+  { name: 'lon', label: '经度', control: 'text' },
+  { name: 'lat', label: '纬度', control: 'text' },
   { name: 'seedYieldTotal', label: '种子产量', control: 'number' },
   { name: 'seedYieldUnit', label: '种子产量单位', control: 'text', placeholder: '公斤/吨' },
   { name: 'productYieldTotal', label: '产品产量', control: 'number' },
   { name: 'productYieldUnit', label: '产品产量单位', control: 'text', placeholder: '公斤/吨' },
   { name: 'seedSaleMoneyTotal', label: '种子销售额(万)', control: 'number' },
   { name: 'productSaleMoneyTotal', label: '产品销售额(万)', control: 'number' },
+  { name: 'farmCode', label: '农场编码或证书编号', control: 'text' },
+  { name: 'awardingBodies', label: '颁证机构', control: 'text' },
+  { name: 'showTime', label: '展示时间', control: 'text' },
+  { name: 'authentication', label: '认证信息', control: 'text' },
+  { name: 'level', label: '级别', control: 'text' },
+  { name: 'seedSaleNumTotal', label: '种子销量', control: 'number' },
+  { name: 'productSaleNumTotal', label: '产品销量', control: 'number' },
+  { name: 'seedSaleNumUnit', label: '种子销量单位', control: 'text' },
+  { name: 'productSaleNumUnit', label: '产品销量单位', control: 'text' },
   { name: 'content', label: '介绍', control: 'textarea', rows: 3 },
   { name: 'memo', label: '备注', control: 'textarea' },
 ] as const
 
-/** 编辑回填的表单模型骨架(未建模字段按空提交)。 */
+/** 表单初值。 */
 function emptyForm(): Record<string, string | number | null> {
   return {
     name: '',
+    farmCode: '',
+    awardingBodies: '',
+    showTime: '',
+    authentication: '',
+    level: '',
+    seedSaleNumTotal: null,
+    productSaleNumTotal: null,
+    seedSaleNumUnit: '',
+    productSaleNumUnit: '',
     geographyId: null,
     industry: '',
     entityType: '',
@@ -96,7 +112,7 @@ export function EntityListPage() {
       dataIndex: 'industry',
       key: 'industry',
       width: 80,
-      render: (_, row) => row.industry ?? '',
+      render: (_, row) => industryName(row.industry),
     },
     {
       title: '主体类型',
@@ -161,27 +177,23 @@ export function EntityListPage() {
       actionWidth={130}
       toForm={(row) => {
         if (!row) return emptyForm()
-        const form = emptyForm()
-        const overrides: Record<string, string | number | null> = {
-          name: row.name,
-          geographyId: row.geographyId,
-          industry: row.industry ?? '',
-          entityType: row.entityType ?? '',
-          area: row.area,
-          legalPerson: row.legalPerson ?? '',
-          address: row.address ?? '',
-          brand: row.brand ?? '',
-          varieties: row.varieties ?? '',
-          sortOrder: row.sortOrder,
-          memo: row.memo ?? '',
-        }
-        // 行内同名字段覆盖骨架(经纬度/介绍等表单字段随行回填;未建模字段保持空)
-        for (const [k, v] of Object.entries(overrides)) {
-          if (k in form && v !== null) (form as Record<string, unknown>)[k] = v
-        }
-        return form
+        return Object.fromEntries(
+          Object.entries(emptyForm()).map(([key, fallback]) => [
+            key,
+            key === 'industry'
+              ? industryName(row.industry)
+              : (row[key as keyof typeof row] ?? fallback),
+          ]),
+        )
       }}
-      toBody={(values) => ({ ...values })}
+      toBody={(values, row) => ({
+        ...values,
+        industry:
+          row && industryName(row.industry) === values.industry
+            ? row.industry
+            : (values.industry ?? null),
+        updateDetails: true,
+      })}
     />
   )
 }

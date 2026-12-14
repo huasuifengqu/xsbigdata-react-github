@@ -19,6 +19,7 @@ import type { FormValues } from '../types/form'
 export type { BaseItemRow, BaseRow, PlotRow } from '@shared/api/contracts/guards/archives.guards'
 
 export type BaseSaveBody = {
+  industry?: string
   name: string
   address: string
   contact: string

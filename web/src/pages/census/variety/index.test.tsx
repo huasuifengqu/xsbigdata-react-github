@@ -32,6 +32,9 @@ vi.mock('@/api/census', () => ({
       save: mocks.surveysSave,
       remove: mocks.surveysRemove,
     },
+    categories: {
+      list: async () => [{ id: 1, name: '蔬菜', parentId: null, isLeaf: true, sortOrder: 1 }],
+    },
     plants: {
       list: mocks.plantsList,
       save: mocks.plantsSave,
@@ -72,6 +75,9 @@ beforeEach(() => {
         name: '苏秀9号',
         categoryId: 1,
         categoryName: '蔬菜',
+        unitValue: '万元',
+        unitYield: '斤',
+        sortOrder: 3,
         year: 2025,
         outputValue: 18,
         yield: 66,
@@ -151,7 +157,12 @@ describe('品种管理页:品种普查页签', () => {
 describe('品种管理页:品种库页签', () => {
   async function gotoPlantTab() {
     renderPage(<VarietyPage />, {
-      permissions: ['censusCatalog:add', 'censusCatalog:edit', 'censusCatalog:delete'],
+      permissions: [
+        'censusCatalog:list',
+        'censusCatalog:add',
+        'censusCatalog:edit',
+        'censusCatalog:delete',
+      ],
     })
     await waitFor(() => expect(screen.getByText('苏秀9号')).toBeTruthy())
     await userEvent.click(screen.getByRole('tab', { name: '品种库' }))
@@ -171,6 +182,24 @@ describe('品种管理页:品种库页签', () => {
     )
   })
 
+  it('品种编辑保留类别、单位和排序，类别管理可达', async () => {
+    await gotoPlantTab()
+    await userEvent.click(screen.getByRole('button', { name: /编\s*辑/ }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: /保\s*存/ }))
+    await waitFor(() =>
+      expect(mocks.plantsSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          categoryId: 1,
+          unitValue: '万元',
+          unitYield: '斤',
+          sortOrder: 3,
+        }),
+      ),
+    )
+    await userEvent.click(screen.getByRole('tab', { name: '品种类别' }))
+    expect(await screen.findByText('新增类别')).toBeTruthy()
+  })
   it('新增品种:名称必填,保存体空数值折算 null', async () => {
     await gotoPlantTab()
 
@@ -190,6 +219,9 @@ describe('品种管理页:品种库页签', () => {
       year: null,
       outputValue: null,
       yield: null,
+      categoryId: 0,
+      unitValue: '',
+      unitYield: '',
       sortOrder: 0,
       memo: '',
     })

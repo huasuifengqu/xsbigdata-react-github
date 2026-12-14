@@ -9,7 +9,7 @@ import { vi } from 'vitest'
 export const screenMocks = {
   weather: vi.fn(),
   screenOverview: vi.fn(),
-  annualTrends: vi.fn(),
+  industryYields: vi.fn(),
   outputRankings: vi.fn(),
   industryAreas: vi.fn(),
   deviceStatus: vi.fn(),
@@ -39,9 +39,10 @@ export const screenMocks = {
 export function screenApiStub() {
   return {
     statistics: {
+      latestYear: async () => ({ year: null, items: [] }),
       outputRankings: screenMocks.outputRankings,
       industryAreas: screenMocks.industryAreas,
-      annualTrends: screenMocks.annualTrends,
+      industryYields: screenMocks.industryYields,
       screenOverview: screenMocks.screenOverview,
     },
     industryScreen: {
@@ -108,7 +109,7 @@ export const DETAIL_NODE_STUB = [
 export function stubScreenDefaults() {
   screenMocks.weather.mockResolvedValue(WEATHER_STUB)
   screenMocks.screenOverview.mockResolvedValue(null)
-  screenMocks.annualTrends.mockResolvedValue([])
+  screenMocks.industryYields.mockResolvedValue([])
   screenMocks.outputRankings.mockResolvedValue([])
   screenMocks.industryAreas.mockResolvedValue([])
   screenMocks.deviceStatus.mockResolvedValue({

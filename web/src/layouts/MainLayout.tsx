@@ -28,6 +28,8 @@ import {
 } from '../api/signalr'
 import { siteApi } from '../api/site'
 import { MenuList } from '../components/MenuList'
+import { Can } from '../components/Can'
+import { PERMS } from '../api/perms'
 import { PageHeader } from '../components/PageHeader'
 import { useAuthActions } from '../hooks/useAuthActions'
 import { useAuthStore } from '../stores/auth'
@@ -250,6 +252,17 @@ export function MainLayout() {
             </Button>
           </Dropdown>
         )}
+        <Can permission={PERMS.screen.view}>
+          <Button
+            type="text"
+            style={{ color: '#fff' }}
+            href="/screen/industry"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            产业大屏
+          </Button>
+        </Can>
         <AlertBell />
         <Tooltip title={mode === 'dark' ? '切换亮色' : '切换暗色'}>
           <Button

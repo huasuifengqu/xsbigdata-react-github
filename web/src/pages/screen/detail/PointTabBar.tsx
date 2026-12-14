@@ -22,31 +22,32 @@ export function PointTabBar({
     <div
       style={{
         position: 'absolute',
-        bottom: 10,
+        bottom: '4.2vh',
         left: '50%',
         transform: 'translateX(-50%)',
         zIndex: 10,
         display: 'flex',
         justifyContent: 'center',
-        gap: 8,
+        gap: 1,
       }}
     >
       {tabs.map((t) => (
         <button
           key={t.key}
+          aria-pressed={value === t.key}
           type="button"
           onClick={() => onChange(t.key)}
           style={{
             fontFamily: 'inherit',
-            fontSize: 13,
+            fontSize: 'clamp(13px,1.1vw,21px)',
             lineHeight: 1.75,
             fontWeight: 500,
-            borderRadius: 999,
-            padding: '4px 24px',
+            borderRadius: 0,
+            padding: '4px clamp(6px,1.25vw,24px)',
             whiteSpace: 'nowrap',
             border: '1px solid #2c6e5c',
-            backgroundColor: value === t.key ? 'rgba(44,110,92,0.9)' : 'rgba(8,35,29,0.9)',
-            color: value === t.key ? '#ffd76e' : '#bdeee0',
+            backgroundColor: value === t.key ? '#286061' : '#114043',
+            color: value === t.key ? '#fff' : '#add3da',
             cursor: 'pointer',
           }}
         >

@@ -73,6 +73,9 @@ export type SensorStatRow = Narrowed<Schemas['SensorStatRow']>
 /** StatisticsAnnualTrendRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type StatisticsAnnualTrendRow = Narrowed<Schemas['StatisticsAnnualTrendRow']>
 
+/** StatisticsAreaRegion（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type StatisticsAreaRegion = Narrowed<Schemas['StatisticsAreaRegion']>
+
 /** StatisticsEntitiesDistribution（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type StatisticsEntitiesDistribution = Narrowed<Schemas['StatisticsEntitiesDistribution']>
 
@@ -102,6 +105,9 @@ export type StatisticsOutputRankingRow = Narrowed<Schemas['StatisticsOutputRanki
 
 /** StatisticsScreenOverview（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type StatisticsScreenOverview = Narrowed<Schemas['StatisticsScreenOverview']>
+
+/** StatisticsYieldRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
+export type StatisticsYieldRow = Narrowed<Schemas['StatisticsYieldRow']>
 
 /** ValveCommandHistoryRow（XsBigData.Api.json components.schemas）的视图类型：Narrowed 投影后即各域 api 的 re-export 源 */
 export type ValveCommandHistoryRow = Narrowed<Schemas['ValveCommandHistoryRow']>
@@ -370,6 +376,15 @@ export function isStatisticsAnnualTrendRow(v: unknown): v is Narrowed<Schemas['S
   )
 }
 
+export function isStatisticsAreaRegion(v: unknown): v is Narrowed<Schemas['StatisticsAreaRegion']> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  return (
+    typeof o.geographyId === 'number' &&
+    typeof o.name === 'string'
+  )
+}
+
 export function isStatisticsEntitiesDistribution(v: unknown): v is Narrowed<Schemas['StatisticsEntitiesDistribution']> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
   const o = v as Record<string, unknown>
@@ -451,7 +466,8 @@ export function isStatisticsOutputRankingRow(v: unknown): v is Narrowed<Schemas[
   const o = v as Record<string, unknown>
   return (
     typeof o.industry === 'string' &&
-    typeof o.outputValue === 'number'
+    typeof o.outputValue === 'number' &&
+    (o.year === null || typeof o.year === 'number')
   )
 }
 
@@ -461,9 +477,20 @@ export function isStatisticsScreenOverview(v: unknown): v is Narrowed<Schemas['S
   return (
     (Array.isArray(o.landProportions) && o.landProportions.every(isStatisticsLandProportionRow)) &&
     (Array.isArray(o.industryAreas) && o.industryAreas.every(isStatisticsIndustryAreaRow)) &&
+    (Array.isArray(o.areaRegions) && o.areaRegions.every(isStatisticsAreaRegion)) &&
     (Array.isArray(o.outputRankings) && o.outputRankings.every(isStatisticsOutputRankingRow)) &&
     isStatisticsEntitiesDistribution(o.entitiesDistribution) &&
     (Array.isArray(o.entitiesStats) && o.entitiesStats.every(isStatisticsEntityCountRow))
+  )
+}
+
+export function isStatisticsYieldRow(v: unknown): v is Narrowed<Schemas['StatisticsYieldRow']> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  return (
+    typeof o.year === 'number' &&
+    typeof o.yield === 'number' &&
+    typeof o.unit === 'string'
   )
 }
 
@@ -630,6 +657,11 @@ export function isStatisticsEntitiesStatsData(v: unknown): v is StatisticsEntity
 /** GET /api/statistics/industry-areas 的 data 载荷守卫 */
 export function isStatisticsIndustryAreasData(v: unknown): v is StatisticsIndustryAreaRow[] {
   return (Array.isArray(v) && v.every(isStatisticsIndustryAreaRow))
+}
+
+/** GET /api/statistics/industry-yields 的 data 载荷守卫 */
+export function isStatisticsIndustryYieldsData(v: unknown): v is StatisticsYieldRow[] {
+  return (Array.isArray(v) && v.every(isStatisticsYieldRow))
 }
 
 /** GET /api/statistics/land-proportions 的 data 载荷守卫 */

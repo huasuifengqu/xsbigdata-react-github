@@ -1344,6 +1344,10 @@ namespace XsBigData.Api.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("sort_order");
 
+                    b.Property<int?>("SourceBaseId")
+                        .HasColumnType("integer")
+                        .HasColumnName("source_base_id");
+
                     b.Property<bool>("State")
                         .HasColumnType("boolean")
                         .HasColumnName("state");
@@ -1379,6 +1383,9 @@ namespace XsBigData.Api.Migrations
 
                     b.HasIndex("PlotId")
                         .HasDatabaseName("ix_control_devices_plot_id");
+
+                    b.HasIndex("SourceBaseId")
+                        .HasDatabaseName("ix_control_devices_source_base_id");
 
                     b.ToTable("control_devices", (string)null);
                 });
@@ -2261,8 +2268,8 @@ namespace XsBigData.Api.Migrations
                     b.Property<int>("State")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
-                        .HasColumnName("state")
-                        .HasDefaultValue(1);
+                        .HasDefaultValue(1)
+                        .HasColumnName("state");
 
                     b.Property<string>("TempPath")
                         .HasColumnType("text")
@@ -3000,11 +3007,19 @@ namespace XsBigData.Api.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_control_devices_plots_plot_id");
 
+                    b.HasOne("XsBigData.Api.Domain.Archive.Base", "SourceBase")
+                        .WithMany()
+                        .HasForeignKey("SourceBaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_control_devices_bases_source_base_id");
+
                     b.Navigation("CommDevice");
 
                     b.Navigation("Model");
 
                     b.Navigation("Plot");
+
+                    b.Navigation("SourceBase");
                 });
 
             modelBuilder.Entity("XsBigData.Api.Domain.Device.ControlLog", b =>

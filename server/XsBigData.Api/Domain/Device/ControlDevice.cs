@@ -15,6 +15,11 @@ public class ControlDevice : ILedgerEntity
 
     public int? CommDeviceId { get; set; }
 
+    /// <summary>老台账直接登记的所属企业。只用于业务归属，通信链路和数据授权仍以节点为准。</summary>
+    public int? SourceBaseId { get; set; }
+
+    public Base? SourceBase { get; set; }
+
     public int? PortNum { get; set; }
 
     /// <summary>行程操作描述(如 开/关/停)。</summary>

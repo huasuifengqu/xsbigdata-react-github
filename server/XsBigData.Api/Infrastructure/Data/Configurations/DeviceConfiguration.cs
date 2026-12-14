@@ -46,6 +46,7 @@ internal sealed class ControlDeviceConfiguration : IEntityTypeConfiguration<Cont
     public void Configure(EntityTypeBuilder<ControlDevice> builder)
     {
         LegacyIdShadowProperty.Configure(builder);
+        builder.HasOne(x => x.SourceBase).WithMany().HasForeignKey(x => x.SourceBaseId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(x => x.Code).IsUnique();
         builder.HasOne(x => x.Model).WithMany().HasForeignKey(x => x.ModelId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.CommDevice).WithMany().HasForeignKey(x => x.CommDeviceId).OnDelete(DeleteBehavior.Restrict);

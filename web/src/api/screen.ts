@@ -13,7 +13,9 @@ import type {
   NameValueRow,
   PowerAlarmRow,
   SensorStatRow,
+  StatisticsLatestYear,
   StatisticsAnnualTrendRow,
+  StatisticsYieldRow,
   StatisticsIndustryAreaRow,
   StatisticsOutputRankingRow,
   StatisticsScreenOverview,
@@ -79,6 +81,7 @@ export type IndustryArea = StatisticsIndustryAreaRow
 
 /** 年度走势(GET /api/statistics/annual-trends)= 生成契约 StatisticsAnnualTrendRow。 */
 export type TrendRow = StatisticsAnnualTrendRow
+export type YieldRow = StatisticsYieldRow
 
 /** 大屏总览(GET /api/statistics/screen-overview)= 生成契约 StatisticsScreenOverview。 */
 export type ScreenOverview = StatisticsScreenOverview
@@ -119,6 +122,14 @@ export { INDUSTRY_META } from '@shared/domain/industries'
 
 export const screenApi = {
   statistics: {
+    latestYear: (signal?: AbortSignal) =>
+      withGuard(
+        http.get<never, StatisticsLatestYear>('/api/statistics/latest-year', withSignal(signal)),
+        'screen',
+        '/api/statistics/latest-year',
+        'StatisticsLatestYear',
+        (g) => g.isStatisticsLatestYearData,
+      ),
     outputRankings: (signal?: AbortSignal) =>
       withGuard(
         http.get<never, OutputRank[] | null>('/api/statistics/output-rankings', withSignal(signal)),
@@ -127,10 +138,11 @@ export const screenApi = {
         'StatisticsOutputRankingRow[]',
         (g) => g.isStatisticsOutputRankingsData,
       ),
-    industryAreas: (signal?: AbortSignal) =>
+    industryAreas: (signal?: AbortSignal, geographyId?: number) =>
       withGuard(
         http.get<never, IndustryArea[] | null>(
-          '/api/statistics/industry-areas',
+          '/api/statistics/industry-areas' +
+            (geographyId == null ? '' : `?geographyId=${geographyId}`),
           withSignal(signal),
         ),
         'screen',
@@ -138,6 +150,20 @@ export const screenApi = {
         'StatisticsIndustryAreaRow[]',
         (g) => g.isStatisticsIndustryAreasData,
       ),
+    industryYields: async (industry: string, signal?: AbortSignal, forecast = false) => {
+      const rows = await withGuard(
+        http.get<never, YieldRow[]>(
+          `/api/statistics/industry-yields?${new URLSearchParams({ industry, forecast: String(forecast) })}`,
+          withSignal(signal),
+        ),
+        'screen',
+        '/api/statistics/industry-yields',
+        'StatisticsYieldRow[]',
+        (g) => g.isStatisticsIndustryYieldsData,
+      )
+      if (rows.some((r) => r.unit !== rows[0]?.unit)) throw new Error('产量单位不一致')
+      return rows
+    },
     annualTrends: (industry: string, signal?: AbortSignal) =>
       withGuard(
         http.get<never, TrendRow[] | null>(

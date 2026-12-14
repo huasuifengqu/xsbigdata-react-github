@@ -1,6 +1,4 @@
-/* AutoScroll 无缝滚动(CSS 化,组件仅负责足屏判定与时长换算):
-   动画作用于双份内容的包裹层,translateY(-50%) 恰好滚过一份拷贝即无缝回绕;
-   时长由组件按内容高度/速度写入 --marquee-duration(内联在包裹层 style 上)。 */
+/* 每轮恰好滚过一份内容，时长和位移均随首份内容的实测高度更新。 */
 
 .auto-scroll-content--rolling {
   animation: auto-scroll-loop var(--marquee-duration, 30s) linear infinite;
@@ -20,6 +18,6 @@
 
 @keyframes auto-scroll-loop {
   to {
-    transform: translateY(-50%);
+    transform: translateY(var(--marquee-offset, -50%));
   }
 }

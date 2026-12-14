@@ -146,6 +146,10 @@ public class CensusCatalogEndpointTests(ServerFixture fixture)
         Assert.True((await PostAsync(admin, "/api/census/plants/categories", new { id = 0, parentId, name = childName })).Success);
         var childId = IdOf(FindByName((await admin.GetEnvelopeAsync("/api/census/plants/categories")).Data, childName));
 
+        var cycle = await PostAsync(admin, "/api/census/plants/categories", new { id = parentId, parentId = childId, name = "循环" });
+        Assert.False(cycle.Success);
+        Assert.Equal("上级不能是下级类别", cycle.Message);
+
         var badParent = await PostAsync(admin, "/api/census/plants/categories", new { id = 0, parentId = 99999999, name = $"悬空类-{marker}" });
         Assert.False(badParent.Success);
         Assert.Equal("上级类别不存在", badParent.Message);
@@ -259,7 +263,7 @@ public class CensusCatalogEndpointTests(ServerFixture fixture)
         Assert.Equal("品种不存在", missing.Message);
 
         var name = $"可改品种-{marker}";
-        Assert.True((await PostAsync(admin, "/api/census/plants", new { id = 0, name })).Success);
+        Assert.True((await PostAsync(admin, "/api/census/plants", new { id = 0, name, unitValue = "万元", unitYield = "斤", sortOrder = 7 })).Success);
         var id = (await admin.GetEnvelopeAsync($"/api/census/plants?page=1&pageSize=50&keyword={Uri.EscapeDataString(name)}"))
             .Data.GetProperty("items").EnumerateArray().First().GetProperty("id").GetInt32();
 
@@ -268,6 +272,9 @@ public class CensusCatalogEndpointTests(ServerFixture fixture)
         var row = (await admin.GetEnvelopeAsync($"/api/census/plants?page=1&pageSize=50&keyword={Uri.EscapeDataString(renamed)}"))
             .Data.GetProperty("items").EnumerateArray().First();
         Assert.Equal(55, row.GetProperty("yield").GetInt64());
+        Assert.Equal("万元", row.GetProperty("unitValue").GetString());
+        Assert.Equal("斤", row.GetProperty("unitYield").GetString());
+        Assert.Equal(7, row.GetProperty("sortOrder").GetInt32());
     }
 
     [Fact]

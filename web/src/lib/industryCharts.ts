@@ -21,16 +21,16 @@ export interface ChartMapPointLike {
 
 /** 农田图层打点图标(/img/screen/farmland 下 webp 资产,ECharts symbol 的 image:// 形式)。 */
 const ICON_BASE = '/img/screen/farmland'
-const nodeIconFor = (nodeType: string | null | undefined): string => {
+export const nodeIconFor = (nodeType: string | null | undefined): string => {
   const t = nodeType ?? ''
   if (t.includes('水质')) return `${ICON_BASE}/icon-water.webp`
   if (t.includes('气象')) return `${ICON_BASE}/icon-weather.webp`
   if (t.includes('土壤')) return `${ICON_BASE}/icon-soil.webp`
   return `${ICON_BASE}/icon-iot.webp`
 }
-const ICON_CAMERA = `${ICON_BASE}/icon-camera.webp`
-const ICON_VALVE_ON = `${ICON_BASE}/icon-valve-on.webp`
-const ICON_VALVE_OFF = `${ICON_BASE}/icon-valve-off.webp`
+export const ICON_CAMERA = `${ICON_BASE}/icon-camera.webp`
+export const ICON_VALVE_ON = `${ICON_BASE}/icon-valve-on.webp`
+export const ICON_VALVE_OFF = `${ICON_BASE}/icon-valve-off.webp`
 
 /** 种类占比环图(空数据返回 null,交由 ChartBox 呈现空态)。 */
 export function varietyPieOption(
@@ -39,7 +39,7 @@ export function varietyPieOption(
   if (data.length === 0) return null
   return {
     tooltip: { trigger: 'item', formatter: '{b}: {c} 亩({d}%)' },
-    legend: { bottom: 0, type: 'scroll', textStyle: { color: '#8fd8c6', fontSize: 10 } },
+    legend: { bottom: 0, type: 'scroll', textStyle: { color: '#fff', fontSize: 12 } },
     series: [
       {
         type: 'pie',
@@ -83,36 +83,65 @@ export function deviceDonutsOption(
   const total =
     data.sensorOnline + data.sensorOffline + data.controllerOnline + data.controllerOffline
   if (total === 0) return null
-  const donut = (online: number, offline: number, cx: string) => ({
-    type: 'pie',
-    radius: ['28%', '50%'],
-    center: [cx, '70%'],
-    data: [
-      { name: '在线', value: online, itemStyle: { color: '#5ad8a6' } },
-      { name: '离线', value: offline, itemStyle: { color: '#5d7092' } },
-    ],
-    label: { show: false },
-  })
+  const pairs = [
+    {
+      label: '传感设备',
+      cx: '27%',
+      online: data.sensorOnline,
+      offline: data.sensorOffline,
+      color: '#e8a3eb',
+    },
+    {
+      label: '控制设备',
+      cx: '73%',
+      online: data.controllerOnline,
+      offline: data.controllerOffline,
+      color: '#a6ecea',
+    },
+  ]
   return {
-    title: [
-      {
-        text: `传感设备 在线数: ${data.sensorOnline}`,
-        left: '27%',
-        top: '2%',
+    tooltip: { trigger: 'item' },
+    title: pairs.flatMap((p) =>
+      ['离线数 ' + p.offline, '在线数 ' + p.online, p.label].map((text, i) => ({
+        text,
+        left: p.cx,
+        top: ['5%', '72%', '87%'][i],
         textAlign: 'center',
-        textStyle: { color: '#bdeee0', fontSize: 12 },
-      },
-      {
-        text: `控制设备 在线数: ${data.controllerOnline}`,
-        left: '73%',
-        top: '2%',
-        textAlign: 'center',
-        textStyle: { color: '#bdeee0', fontSize: 12 },
-      },
-    ],
-    series: [
-      donut(data.sensorOnline, data.sensorOffline, '27%'),
-      donut(data.controllerOnline, data.controllerOffline, '73%'),
+        textStyle: { color: '#e6ffff', fontSize: 12 },
+      })),
+    ),
+    series: pairs.map((p) => ({
+      type: 'pie',
+      radius: ['23%', '47%'],
+      center: [p.cx, '46%'],
+      label: { show: false },
+      data: [
+        { name: '在线', value: p.online, itemStyle: { color: p.color } },
+        { name: '离线', value: p.offline, itemStyle: { color: '#506769' } },
+      ],
+    })),
+  }
+}
+
+function barGradient(i: number) {
+  const stops = [
+    ['#fd8c8c', '#f92323'],
+    ['#f9c090', '#e36701'],
+    ['#f7e487', '#d3ab08'],
+    ['#bdfdac', '#24a901'],
+    ['#9ffdeb', '#00bd98'],
+    ['#01ccfe', '#1268f3'],
+  ]
+  const [from, to] = stops[i % stops.length]!
+  return {
+    type: 'linear',
+    x: 0,
+    y: 0,
+    x2: 1,
+    y2: 0,
+    colorStops: [
+      { offset: 0, color: from },
+      { offset: 1, color: to },
     ],
   }
 }
@@ -127,20 +156,21 @@ export function alarmMonthlyBarOption(
     grid: { left: 12, right: 12, top: 14, bottom: 14, containLabel: true },
     xAxis: {
       type: 'category',
-      data: data.map((d) => d.month.slice(2)),
-      axisLabel: { color: '#8fd8c6', fontSize: 9 },
+      data: data.map((d) => d.month),
+      axisLabel: { color: '#fff', fontSize: 12 },
     },
     yAxis: {
       type: 'value',
-      axisLabel: { color: '#8fd8c6', fontSize: 9 },
-      splitLine: { lineStyle: { color: '#163f35' } },
+      minInterval: 1,
+      axisLabel: { color: '#fff', fontSize: 12, formatter: '{value}次' },
+      splitLine: { lineStyle: { color: 'rgba(238,238,238,.17)' } },
     },
     series: [
       {
         type: 'bar',
         data: data.map((d) => d.count),
-        itemStyle: { color: '#e8684a' },
-        barMaxWidth: 12,
+        itemStyle: { color: ({ dataIndex }: { dataIndex: number }) => barGradient(dataIndex) },
+        barWidth: '58%',
       },
     ],
   }
@@ -148,29 +178,28 @@ export function alarmMonthlyBarOption(
 
 /** 品种产量预测柱图(空数据返回 null)。 */
 export function yieldBarOption(
-  data: readonly { year: number; yield: number }[],
+  data: readonly { year: number; yield: number; unit: string }[],
 ): Record<string, unknown> | null {
   if (data.length === 0) return null
   return {
-    tooltip: { trigger: 'axis' },
-    grid: { left: 36, right: 10, top: 16, bottom: 22 },
+    tooltip: { trigger: 'axis', renderMode: 'richText', formatter: `{b0}年 {c0} ${data[0]?.unit}` },
+    grid: { left: 8, right: 10, top: 16, bottom: 8, containLabel: true },
     xAxis: {
       type: 'category',
       data: data.map((d) => String(d.year)),
-      axisLabel: { color: '#8fd8c6', fontSize: 10 },
+      axisLabel: { color: '#fff', fontSize: 12 },
     },
     yAxis: {
       type: 'value',
-      name: '吨',
-      axisLabel: { color: '#8fd8c6', fontSize: 10 },
-      splitLine: { lineStyle: { color: '#163f35' } },
+      axisLabel: { color: '#fff', fontSize: 12, formatter: '{value}' + (data[0]?.unit ?? '') },
+      splitLine: { lineStyle: { color: 'rgba(238,238,238,.17)' } },
     },
     series: [
       {
         type: 'bar',
         data: data.map((d) => d.yield),
-        itemStyle: { color: '#e8a13c' },
-        barMaxWidth: 16,
+        itemStyle: { color: ({ dataIndex }: { dataIndex: number }) => barGradient(dataIndex) },
+        barWidth: '60%',
       },
     ],
   }
@@ -185,31 +214,45 @@ export function sensorHistoryOption(
   if (points.length === 0) return null
   return {
     tooltip: { trigger: 'axis' },
-    grid: { left: 40, right: 10, top: 24, bottom: 40 },
-    title: {
-      text: `${name}(近 7 天${unit ? `,${unit}` : ''})`,
-      left: 'center',
-      textStyle: { color: '#bdeee0', fontSize: 12 },
-    },
+    grid: { left: 6, right: 15, top: 14, bottom: 6, containLabel: true },
     xAxis: {
       type: 'category',
-      data: points.map((p) => p.time),
-      axisLabel: { color: '#8fd8c6', fontSize: 9, rotate: 30 },
+      boundaryGap: false,
+      data: points.map((p) => p.time.replace('T', ' ').slice(5, 16)),
+      axisLabel: {
+        color: '#fff',
+        fontSize: 12,
+        hideOverlap: true,
+        formatter: (value: string) => value.replace(' ', '\n'),
+      },
     },
     yAxis: {
       type: 'value',
-      scale: true,
-      axisLabel: { color: '#8fd8c6', fontSize: 9 },
-      splitLine: { lineStyle: { color: '#163f35' } },
+      axisLabel: { color: '#fff', fontSize: 12, formatter: '{value}' + (unit ?? '') },
+      splitLine: { lineStyle: { color: 'rgba(238,238,238,.13)' } },
     },
     series: [
       {
+        name,
         type: 'line',
-        smooth: true,
-        symbol: 'none',
+        showSymbol: points.length === 1,
+        smooth: false,
         data: points.map((p) => p.value),
-        lineStyle: { color: '#45e0b0', width: 1.6 },
-        areaStyle: { color: 'rgba(69,224,176,0.12)' },
+        lineStyle: {
+          color: {
+            type: 'linear',
+            x: 0,
+            y: 0,
+            x2: 0,
+            y2: 1,
+            colorStops: [
+              { offset: 0, color: '#00d8ff' },
+              { offset: 1, color: '#1366f1' },
+            ],
+          },
+          width: 1.7,
+        },
+        itemStyle: { color: '#14baff' },
       },
     ],
   }
@@ -224,7 +267,7 @@ export function farmlandGeoOption(): Record<string, unknown> {
       silent: true,
       layoutCenter: ['50%', '50%'],
       layoutSize: '82%',
-      aspectScale: 0.75,
+      aspectScale: 0.851,
       itemStyle: { areaColor: 'transparent', borderColor: 'transparent' },
     },
     series: [],

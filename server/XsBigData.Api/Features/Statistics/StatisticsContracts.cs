@@ -9,8 +9,13 @@ namespace XsBigData.Api.Features.Statistics;
 /// </summary>
 public sealed record StatisticsIndustryAreaRow(string Industry, long Area);
 
+public sealed record StatisticsAreaRegion(int GeographyId, string Name);
+
+/// <summary>产业年报实绩或年度预测，单位来自相应源表。</summary>
+public sealed record StatisticsYieldRow(int Year, long Yield, string Unit);
+
 /// <summary>产值排行。</summary>
-public sealed record StatisticsOutputRankingRow(string Industry, long OutputValue);
+public sealed record StatisticsOutputRankingRow(string Industry, long OutputValue, int? Year);
 
 /// <summary>经营土地占比(按镇)。</summary>
 public sealed record StatisticsLandProportionRow(string Town, long Area);
@@ -45,6 +50,7 @@ public sealed record StatisticsLatestYear(
 public sealed record StatisticsScreenOverview(
     IReadOnlyList<StatisticsLandProportionRow> LandProportions,
     IReadOnlyList<StatisticsIndustryAreaRow> IndustryAreas,
+    IReadOnlyList<StatisticsAreaRegion> AreaRegions,
     IReadOnlyList<StatisticsOutputRankingRow> OutputRankings,
     StatisticsEntitiesDistribution EntitiesDistribution,
     IReadOnlyList<StatisticsEntityCountRow> EntitiesStats);

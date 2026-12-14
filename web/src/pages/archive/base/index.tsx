@@ -1,6 +1,6 @@
 import { archivesApi, type BaseRow, type BaseSaveBody } from '@/api/archives'
 
-import { PERMS } from '@/api/perms'
+import { INDUSTRIES, PERMS } from '@/api/perms'
 
 import { CrudListPage } from '@/components/crud/CrudListPage'
 
@@ -12,6 +12,13 @@ import type { ColumnsType } from 'antd/es/table'
 
 const fields = [
   { name: 'name', label: '名称', control: 'text', required: true },
+  {
+    name: 'industry',
+    label: '所属产业',
+    control: 'select',
+    multiple: true,
+    options: INDUSTRIES.map((value) => ({ value, label: value })),
+  },
   { name: 'address', label: '地址', control: 'text' },
   { name: 'contact', label: '联系人', control: 'text' },
   { name: 'phone', label: '电话', control: 'text' },
@@ -23,6 +30,12 @@ const fields = [
 export function BaseListPage() {
   const columns: ColumnsType<BaseRow> = [
     { title: '名称', dataIndex: 'name', key: 'name', width: 140 },
+    {
+      title: '所属产业',
+      dataIndex: 'industry',
+      width: 150,
+      render: (_, row) => row.industry || '未设置',
+    },
     {
       title: '地址',
       dataIndex: 'address',
@@ -83,6 +96,7 @@ export function BaseListPage() {
         row
           ? {
               name: row.name,
+              industry: row.industry?.split(/[,，、]/).filter(Boolean) ?? [],
               address: row.address ?? '',
               contact: row.contact ?? '',
               phone: row.phone ?? '',
@@ -92,6 +106,7 @@ export function BaseListPage() {
             }
           : {
               name: '',
+              industry: [],
               address: '',
               contact: '',
               phone: '',
@@ -102,6 +117,7 @@ export function BaseListPage() {
       }
       toBody={(values) =>
         ({
+          industry: Array.isArray(values.industry) ? values.industry.join(',') : '',
           name: String(values.name ?? ''),
           address: String(values.address ?? ''),
           contact: String(values.contact ?? ''),

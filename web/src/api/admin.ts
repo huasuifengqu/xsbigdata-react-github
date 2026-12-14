@@ -205,6 +205,7 @@ export const adminApi = {
   },
   settings: {
     map: {
+      save: (body: MapSettings) => http.put<never, null>('/api/settings/map', body),
       get: (signal?: AbortSignal) =>
         withGuard(
           http.get<never, MapSettings | null>('/api/settings/map', withSignal(signal)),

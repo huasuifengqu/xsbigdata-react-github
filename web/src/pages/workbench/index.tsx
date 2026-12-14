@@ -69,7 +69,11 @@ export function WorkbenchPage() {
       <Row gutter={[12, 12]} align="stretch">
         <Col xs={24} lg={7} style={{ display: 'flex', flexDirection: 'column' }}>
           <Flex vertical gap={12} style={{ flex: 1 }}>
-            <SectionCard title="产业产值排行(万)" style={chartCardStyle} bodyStyle={chartBodyStyle}>
+            <SectionCard
+              title="产业产值排行(万元)"
+              style={chartCardStyle}
+              bodyStyle={chartBodyStyle}
+            >
               <OutputRankChart />
             </SectionCard>
             <SectionCard title="产业面积(亩)" style={chartCardStyle} bodyStyle={chartBodyStyle}>
@@ -304,7 +308,7 @@ function OutputRankChart() {
     const data = ranks.data ?? []
     if (data.length === 0) return null
     return {
-      tooltip: { trigger: 'axis', valueFormatter: (v) => `${fmtNumber(Number(v))} 万` },
+      tooltip: { trigger: 'axis', valueFormatter: (v) => `${fmtNumber(Number(v))} 万元` },
       grid: { left: 12, right: 16, top: 8, bottom: 8, containLabel: true },
       xAxis: { type: 'value', axisLabel: { fontSize: 10 } },
       yAxis: {
@@ -359,14 +363,17 @@ function YieldCard() {
   const [industry, setIndustry] = useState('粮油')
   const trends = useQuery({
     queryKey: wbKeys.yield(industry),
-    queryFn: ({ signal }) => screenApi.statistics.annualTrends(industry, signal),
+    queryFn: ({ signal }) => screenApi.statistics.industryYields(industry, signal),
   })
   const option = useMemo<EChartsOptionLike | null>(() => {
     const data = trends.data ?? []
-    // 年度产量是离散量:柱状比折线诚实(两点折线会画出并不存在的趋势),不足两点直接空态
-    if (data.length < 2) return null
+    if (!data.length) return null
     return {
-      tooltip: { trigger: 'axis', valueFormatter: (v) => fmtNumber(Number(v)) },
+      tooltip: {
+        trigger: 'axis',
+        renderMode: 'richText',
+        valueFormatter: (v) => `${fmtNumber(Number(v))} ${data[0]?.unit}`,
+      },
       grid: { left: 12, right: 12, top: 12, bottom: 8, containLabel: true },
       xAxis: {
         type: 'category',
@@ -391,7 +398,7 @@ function YieldCard() {
         <span>
           产业产量
           <Typography.Text type="secondary" style={{ fontSize: 12, marginInlineStart: 8 }}>
-            单位待业务确认
+            {trends.data?.[0]?.unit}
           </Typography.Text>
         </span>
       }

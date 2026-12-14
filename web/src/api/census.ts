@@ -1,6 +1,7 @@
 import { withSignal } from '@shared/api/http'
 import type {
   AnnualStatRow,
+  CategoryNode,
   CensusEntityRow,
   GeographyNode,
   IndustrialAreaRow,
@@ -29,7 +30,7 @@ export type EntityRow = CensusEntityRow
 export type SurveyRow = VarietySurveyRow
 /** 品种库行(GET /api/census/plants)= 生成契约 PlantItemRow。 */
 export type PlantRow = PlantItemRow
-export type { GeographyNode } from '@shared/api/contracts/guards/census.guards'
+export type { GeographyNode, CategoryNode } from '@shared/api/contracts/guards/census.guards'
 /** 年度统计行(GET /api/census/annual-stats)= 生成契约 AnnualStatRow。 */
 export type AnnualRow = AnnualStatRow
 /** 产业集聚区行(GET /api/census/industrial-areas)= 生成契约 IndustrialAreaRow。 */
@@ -48,6 +49,8 @@ export const censusApi = {
         keyword?: string
         geographyId?: number | null
         industry?: string
+        entityType?: string
+        state?: boolean
       },
       signal?: AbortSignal,
     ) => {
@@ -59,6 +62,8 @@ export const censusApi = {
       })
       if (q.geographyId) sp.set('geographyId', String(q.geographyId))
       if (q.industry) sp.set('industry', q.industry)
+      if (q.entityType) sp.set('entityType', q.entityType)
+      if (q.state !== undefined) sp.set('state', String(q.state))
       return withGuard(
         http.get<never, PagedResult<EntityRow>>(`/api/census/entities?${sp}`, withSignal(signal)),
         'census',
@@ -86,6 +91,18 @@ export const censusApi = {
       ),
     save: (body: FormValues) => http.post<never, null>('/api/census/variety-surveys', body),
     remove: (id: number) => http.delete<never, null>(`/api/census/variety-surveys/${id}`),
+  },
+  categories: {
+    list: (signal?: AbortSignal) =>
+      withGuard(
+        http.get<never, CategoryNode[]>('/api/census/plants/categories', withSignal(signal)),
+        'census',
+        '/api/census/plants/categories',
+        'CategoryNode[]',
+        (g) => g.isCensusPlantsCategoriesData,
+      ),
+    save: (body: FormValues) => http.post<never, null>('/api/census/plants/categories', body),
+    remove: (id: number) => http.delete<never, null>(`/api/census/plants/categories/${id}`),
   },
   plants: {
     list: (q: { page: number; pageSize: number; keyword?: string }, signal?: AbortSignal) => {

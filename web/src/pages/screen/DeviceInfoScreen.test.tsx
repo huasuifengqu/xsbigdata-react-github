@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, fireEvent } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { renderScreenPage } from '../../test/screen'
@@ -16,6 +16,33 @@ vi.mock('@/api/screen', async () => {
   const { INDUSTRY_META } = await import('@shared/domain/industries')
   const { screenApiStub } = await import('../../test/screenMock')
   return { INDUSTRY_META, screenApi: screenApiStub() }
+})
+
+vi.mock('@/api/local-device', () => ({
+  localDeviceApi: {
+    overview: async () => ({ total: 2, online: 1, offline: 1, alarm: 0 }),
+    devices: async () => [
+      {
+        id: 1,
+        name: '土温',
+        code: 'T1',
+        latestValue: 0,
+        latestTime: '2026-12-13T10:00:00',
+        unit: '℃',
+      },
+      { id: 2, name: '土湿', code: 'T2', latestValue: 0, latestTime: '0001-01-01T00:00:00' },
+    ],
+    detail: async () => ({ points: [], total: 0 }),
+    month: async () => [{ avg: 12, max: 30, min: 0, samples: 123 }],
+    readings: async () => ({ points: [], total: 0 }),
+  },
+}))
+it('默认展示本地设备，零读数与未上报分开显示', async () => {
+  await renderScreenPage('/screen/device', <DeviceInfoScreen />)
+  expect(await screen.findByText('0 ℃')).toBeTruthy()
+  expect(screen.getByText('近24小时无读数')).toBeTruthy()
+  expect(await screen.findByText(/123 条/)).toBeTruthy()
+  expect(screenMocks.collectPoints).not.toHaveBeenCalled()
 })
 
 vi.mock('@/hooks/useChart', () => ({
@@ -63,6 +90,7 @@ describe('设备信息大屏:挂载冒烟', () => {
     ])
 
     await renderScreenPage('/screen/device', <DeviceInfoScreen />)
+    fireEvent.click(screen.getByText('切换至农联网'))
 
     // 实时表读数先落定(依赖采集点选中 + 实时接口两跳):'本地远程'行被过滤,
     // 上报时间经 formatDateTime 落 YYYY-MM-DD HH:mm
@@ -84,6 +112,7 @@ describe('设备信息大屏:挂载冒烟', () => {
     screenMocks.realtime.mockRejectedValueOnce(new Error('boom'))
 
     await renderScreenPage('/screen/device', <DeviceInfoScreen />)
+    fireEvent.click(screen.getByText('切换至农联网'))
 
     expect(await screen.findByText('农联网平台暂不可用,请稍后重试')).toBeTruthy()
     expect(screen.getByText('实时数据')).toBeTruthy()

@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
   useChart: vi.fn(),
   outputRankings: vi.fn(),
   industryAreas: vi.fn(),
-  annualTrends: vi.fn(),
+  industryYields: vi.fn(),
   deviceStatus: vi.fn(),
   mapNodes: vi.fn(),
   alarmMonthly: vi.fn(),
@@ -36,7 +36,7 @@ vi.mock('@/api/screen', () => ({
     statistics: {
       outputRankings: mocks.outputRankings,
       industryAreas: mocks.industryAreas,
-      annualTrends: mocks.annualTrends,
+      industryYields: mocks.industryYields,
     },
     industryScreen: {
       deviceStatus: mocks.deviceStatus,
@@ -73,10 +73,10 @@ beforeEach(() => {
     { industry: '蔬菜', outputValue: 8 },
   ])
   mocks.industryAreas.mockResolvedValue([{ industry: '粮油', area: 100 }])
-  // 年产量是离散柱图:不足两点直接空态,故默认给两点
-  mocks.annualTrends.mockResolvedValue([
-    { year: 2024, yield: 3.2 },
-    { year: 2025, yield: 4.1 },
+  // 年度产量来自独立产业年报
+  mocks.industryYields.mockResolvedValue([
+    { year: 2024, yield: 3.2, unit: '吨' },
+    { year: 2025, yield: 4.1, unit: '吨' },
   ])
   mocks.deviceStatus.mockResolvedValue({
     sensorOnline: 10,
@@ -161,8 +161,8 @@ describe('工作台:图表 option 映射与空态', () => {
     await waitFor(() => expect(screen.getAllByText('暂无数据')).toHaveLength(1))
   })
 
-  it('年产量不足两点 → 产量图空态(不画两点折线)', async () => {
-    mocks.annualTrends.mockResolvedValue([{ year: 2023, yield: 10 }])
+  it('没有有效年报时展示空态', async () => {
+    mocks.industryYields.mockResolvedValue([])
     renderPage(<WorkbenchPage />)
     expect(await screen.findByText('暂无年度产量数据')).toBeTruthy()
   })
@@ -190,11 +190,15 @@ describe('工作台:图表 option 映射与空态', () => {
 describe('工作台:产业产量图', () => {
   it('默认"粮油"拉取年趋势,切换产业后按新产业重拉', async () => {
     renderPage(<WorkbenchPage />)
-    await waitFor(() => expect(mocks.annualTrends).toHaveBeenCalledWith('粮油', expect.anything()))
+    await waitFor(() =>
+      expect(mocks.industryYields).toHaveBeenCalledWith('粮油', expect.anything()),
+    )
     // 产业下拉 = 页面文档序第一个 combobox(左栏三图只有产量图带选择器)
     fireEvent.mouseDown(screen.getAllByRole('combobox')[0]!)
     await userEvent.click(await screen.findByTitle('水产'))
-    await waitFor(() => expect(mocks.annualTrends).toHaveBeenCalledWith('水产', expect.anything()))
+    await waitFor(() =>
+      expect(mocks.industryYields).toHaveBeenCalledWith('水产', expect.anything()),
+    )
   })
 
   it('年产量画柱图而非折线', async () => {

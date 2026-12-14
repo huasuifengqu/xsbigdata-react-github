@@ -13,7 +13,6 @@ import { PointTabBar, type PointTabKey } from './PointTabBar'
 export function DetailCenterColumn({
   industry,
   isLiangyou,
-  fitRatio,
   tab,
   onTab,
   onCamera,
@@ -21,7 +20,6 @@ export function DetailCenterColumn({
 }: {
   industry: string
   isLiangyou: boolean
-  fitRatio: number
   tab: PointTabKey | undefined
   onTab: (v: PointTabKey) => void
   onCamera: (p: MapPoint) => void
@@ -40,7 +38,6 @@ export function DetailCenterColumn({
     <Panel style={{ flexGrow: 1, minWidth: 0 }}>
       <FarmlandMap
         industry={industry}
-        fitRatio={fitRatio}
         tab={isLiangyou ? tab : undefined}
         points={mapPoints.data ?? []}
         nodes={mapNodes.data ?? []}

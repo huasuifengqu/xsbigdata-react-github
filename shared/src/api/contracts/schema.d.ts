@@ -392,6 +392,12 @@ export interface components {
             readonly message: null | string;
             readonly code?: null | string;
         };
+        readonly ApiResponseOfIReadOnlyListOfStatisticsYieldRow: {
+            readonly success: boolean;
+            readonly data: null | readonly components["schemas"]["StatisticsYieldRow"][];
+            readonly message: null | string;
+            readonly code?: null | string;
+        };
         readonly ApiResponseOfIReadOnlyListOfValveCommandHistoryRow: {
             readonly success: boolean;
             readonly data: null | readonly components["schemas"]["ValveCommandHistoryRow"][];
@@ -848,6 +854,7 @@ export interface components {
             readonly createTime: string;
             /** Format: int32 */
             readonly plotCount: number | string;
+            readonly industry: null | string;
         };
         readonly BaseSaveRequest: {
             readonly name?: string;
@@ -861,6 +868,7 @@ export interface components {
              */
             readonly sortOrder: number | string;
             readonly memo?: null | string;
+            readonly industry?: null | string;
         };
         readonly CameraRow: {
             /** Format: int32 */
@@ -976,6 +984,28 @@ export interface components {
             readonly memo: null | string;
             /** Format: date-time */
             readonly createTime: string;
+            readonly lat: null | string;
+            readonly lon: null | string;
+            readonly farmCode: null | string;
+            readonly awardingBodies: null | string;
+            readonly showTime: null | string;
+            readonly content: null | string;
+            /** Format: int64 */
+            readonly seedYieldTotal: null | number | string;
+            /** Format: int64 */
+            readonly productYieldTotal: null | number | string;
+            /** Format: int64 */
+            readonly seedSaleNumTotal: null | number | string;
+            /** Format: int64 */
+            readonly productSaleNumTotal: null | number | string;
+            /** Format: int64 */
+            readonly seedSaleMoneyTotal: null | number | string;
+            /** Format: int64 */
+            readonly productSaleMoneyTotal: null | number | string;
+            readonly seedYieldUnit: null | string;
+            readonly productYieldUnit: null | string;
+            readonly seedSaleNumUnit: null | string;
+            readonly productSaleNumUnit: null | string;
         };
         readonly CensusEntitySaveRequest: {
             readonly name?: string;
@@ -1020,6 +1050,8 @@ export interface components {
              */
             readonly sortOrder: number | string;
             readonly memo?: null | string;
+            /** @default false */
+            readonly updateDetails: boolean;
         };
         readonly ChangePasswordRequest: {
             readonly oldPassword?: string;
@@ -2740,6 +2772,11 @@ export interface components {
             /** Format: int64 */
             readonly yield: number | string;
         };
+        readonly StatisticsAreaRegion: {
+            /** Format: int32 */
+            readonly geographyId: number | string;
+            readonly name: string;
+        };
         readonly StatisticsEntitiesDistribution: {
             readonly byIndustry: readonly components["schemas"]["StatisticsIndustryCountRow"][];
             readonly byGeography: readonly components["schemas"]["StatisticsGeographyIndustryCountRow"][];
@@ -2790,13 +2827,23 @@ export interface components {
             readonly industry: string;
             /** Format: int64 */
             readonly outputValue: number | string;
+            /** Format: int32 */
+            readonly year: null | number | string;
         };
         readonly StatisticsScreenOverview: {
             readonly landProportions: readonly components["schemas"]["StatisticsLandProportionRow"][];
             readonly industryAreas: readonly components["schemas"]["StatisticsIndustryAreaRow"][];
+            readonly areaRegions: readonly components["schemas"]["StatisticsAreaRegion"][];
             readonly outputRankings: readonly components["schemas"]["StatisticsOutputRankingRow"][];
             readonly entitiesDistribution: components["schemas"]["StatisticsEntitiesDistribution"];
             readonly entitiesStats: readonly components["schemas"]["StatisticsEntityCountRow"][];
+        };
+        readonly StatisticsYieldRow: {
+            /** Format: int32 */
+            readonly year: number | string;
+            /** Format: int64 */
+            readonly yield: number | string;
+            readonly unit: string;
         };
         readonly SupplyListItem: {
             /** Format: int32 */

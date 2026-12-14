@@ -125,7 +125,23 @@ export function isCensusEntityRow(v: unknown): v is Narrowed<Schemas['CensusEnti
     typeof o.state === 'boolean' &&
     typeof o.sortOrder === 'number' &&
     (o.memo === null || typeof o.memo === 'string') &&
-    typeof o.createTime === 'string'
+    typeof o.createTime === 'string' &&
+    (o.lat === null || typeof o.lat === 'string') &&
+    (o.lon === null || typeof o.lon === 'string') &&
+    (o.farmCode === null || typeof o.farmCode === 'string') &&
+    (o.awardingBodies === null || typeof o.awardingBodies === 'string') &&
+    (o.showTime === null || typeof o.showTime === 'string') &&
+    (o.content === null || typeof o.content === 'string') &&
+    (o.seedYieldTotal === null || typeof o.seedYieldTotal === 'number') &&
+    (o.productYieldTotal === null || typeof o.productYieldTotal === 'number') &&
+    (o.seedSaleNumTotal === null || typeof o.seedSaleNumTotal === 'number') &&
+    (o.productSaleNumTotal === null || typeof o.productSaleNumTotal === 'number') &&
+    (o.seedSaleMoneyTotal === null || typeof o.seedSaleMoneyTotal === 'number') &&
+    (o.productSaleMoneyTotal === null || typeof o.productSaleMoneyTotal === 'number') &&
+    (o.seedYieldUnit === null || typeof o.seedYieldUnit === 'string') &&
+    (o.productYieldUnit === null || typeof o.productYieldUnit === 'string') &&
+    (o.seedSaleNumUnit === null || typeof o.seedSaleNumUnit === 'string') &&
+    (o.productSaleNumUnit === null || typeof o.productSaleNumUnit === 'string')
   )
 }
 

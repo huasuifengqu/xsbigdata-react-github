@@ -1,35 +1,15 @@
 import { screenApi, type MapPoint, type MonitorNodeLike } from '@/api/screen'
-
-import {
-  farmlandOverlayRect,
-  fitFarmlandViewOption,
-  pointIconOffsets,
-  probeFarmlandImageSize,
-  type FarmlandImgSize,
-} from '@/lib/farmland'
-import {
-  cameraScatterSeries,
-  controlScatterSeries,
-  farmlandGeoOption,
-  nodeScatterSeries,
-} from '@/lib/industryCharts'
-import { registerXishanMap } from '@/lib/xishanMap'
-import { screenKeys } from '@shared/api/queries'
+import { adminApi } from '@/api/admin'
+import { FarmSurface } from './FarmSurface'
+import { geoJsonToBlockLines, probeFarmlandImageSize } from '@/lib/farmland'
+import { screenKeys, settingKeys } from '@shared/api/queries'
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo, useState } from 'react'
-
-import { useChart } from '../../../hooks/useChart'
+import { useState } from 'react'
 import { Centered } from '../parts'
 import { TEXT_BTN_STYLE } from './styles'
 
-/**
- * 农田地图(贴图 + 打点 + 信息卡;R3-4 拆解自 IndustryDetailScreen.tsx):
- * geo 基座/打点 series 的 option 构建收敛在 lib/industryCharts 纯函数,
- * 本组件只做取数、视野标定与 setOption 编排(零行为变化)。
- */
 export function FarmlandMap({
   industry,
-  fitRatio,
   tab,
   points,
   nodes,
@@ -37,7 +17,6 @@ export function FarmlandMap({
   onValve,
 }: {
   industry: string
-  fitRatio: number
   tab?: 'sensor' | 'camera' | 'control' | 'agri' | undefined
   points: MapPoint[]
   nodes: MonitorNodeLike[]
@@ -48,122 +27,87 @@ export function FarmlandMap({
     queryKey: screenKeys.farmlandConfig(industry),
     queryFn: ({ signal }) => screenApi.industryScreen.farmlandConfig(industry, signal),
   })
-  const [imgSize, setImgSize] = useState<FarmlandImgSize | null>(null)
-  const [mapReady, setMapReady] = useState(false)
+  const blocksUrl = cfg.data?.blocks
+  const blocks = useQuery({
+    queryKey: screenKeys.farmlandBlocks(industry, blocksUrl),
+    enabled: !!blocksUrl,
+    queryFn: async ({ signal }) => {
+      if (!blocksUrl) return []
+      const url = new URL(blocksUrl, window.location.origin)
+      const response = await fetch(url, {
+        signal,
+        credentials: 'same-origin',
+        referrerPolicy: 'no-referrer',
+      })
+      if (!response.ok) throw new Error('田块边界加载失败')
+      return geoJsonToBlockLines(await response.json())
+    },
+    retry: false,
+  })
+  const settings = useQuery({
+    queryKey: settingKeys.map(),
+    queryFn: ({ signal }) => adminApi.settings.map.get(signal),
+    enabled: Boolean(cfg.data?.image),
+    retry: false,
+  })
+  const [baiduFailed, setBaiduFailed] = useState(false)
+  const ak = settings.data?.provider === 'baidu' ? settings.data.keyBaidu : null
+  const image = cfg.data?.image
+  const size = useQuery({
+    queryKey: ['screen', 'farm-image-size', image],
+    enabled: !!image,
+    queryFn: async () => {
+      const result = image && (await probeFarmlandImageSize(image))
+      if (!result) throw new Error('底图加载失败')
+      return result
+    },
+    retry: 1,
+  })
   const [card, setCard] = useState<{ x: number; y: number; node: MonitorNodeLike } | null>(null)
 
-  useEffect(() => {
-    let alive = true
-    registerXishanMap()
-      .then(() => alive && setMapReady(true))
-      .catch(() => {})
-    return () => {
-      alive = false
-    }
-  }, [])
-  useEffect(() => {
-    const image = cfg.data?.image
-    if (!image) return
-    void probeFarmlandImageSize(image).then(setImgSize)
-  }, [cfg.data?.image])
-
-  const option = useMemo(() => {
-    if (!mapReady) return null
-    return farmlandGeoOption()
-  }, [mapReady])
-
-  const { containerRef, chartRef } = useChart(option)
-
-  // 视野标定 + 贴图 + 打点(数据或尺寸变化后重算)
-  useEffect(() => {
-    const chart = chartRef.current
-    const bounds = cfg.data?.bounds
-    if (!chart || !bounds || bounds.length !== 4) return
-    const fit = fitFarmlandViewOption(chart, bounds, chart.getWidth(), fitRatio, imgSize)
-    if (!fit) return
-    chart.setOption({ geo: { zoom: fit.zoom, center: fit.center } })
-    const image = cfg.data?.image
-    if (image) {
-      const sw = chart.convertToPixel({ geoIndex: 0 }, [bounds[0], bounds[1]])
-      const ne = chart.convertToPixel({ geoIndex: 0 }, [bounds[2], bounds[3]])
-      const rect = farmlandOverlayRect(sw as [number, number], ne as [number, number], imgSize)
-      if (rect) {
-        chart.setOption({
-          graphic: [
-            {
-              id: 'farmland-image',
-              type: 'image',
-              left: rect.left,
-              top: rect.top,
-              z: 1,
-              silent: true,
-              style: { image, width: rect.width, height: rect.height },
-            },
-          ],
-        })
-      }
-    }
-    // 打点:tab 过滤(粮油)或节点/摄像机双 series(通用)
-    const cameras = points.filter((p) => p.category === 'camera')
-    const controls = points.filter((p) => p.category === 'control')
-    const series: Record<string, unknown>[] = []
-    if (tab === undefined || tab === 'sensor') {
-      const { nodeOffsets } = pointIconOffsets(nodes, cameras, 55, -48.5)
-      series.push(nodeScatterSeries(nodes, nodeOffsets))
-    }
-    if (tab === undefined || tab === 'camera') {
-      const { cameraOffsets } = pointIconOffsets(nodes, cameras, 55, -48.5)
-      series.push(cameraScatterSeries(cameras, cameraOffsets))
-    }
-    if (tab === 'control') {
-      series.push(controlScatterSeries(controls))
-    }
-    chart.setOption({ series }, { replaceMerge: ['series'] })
-  }, [cfg.data, chartRef, fitRatio, imgSize, industry, mapReady, nodes, points, tab])
-
-  // 点击:摄像机 → 播放;控制 → 阀门弹窗;节点 → 信息卡;空白 → 关卡
-  useEffect(() => {
-    const chart = chartRef.current
-    if (!chart) return
-    const onClick = (evt: unknown) => {
-      const params = evt as {
-        seriesId?: string
-        name?: string
-        event?: { offsetX?: number; offsetY?: number }
-        data?: { raw?: unknown }
-      }
-      if (params.seriesId === 'cameras') {
-        const raw = params.data?.raw as MapPoint | undefined
-        if (raw) onCamera(raw)
-      } else if (params.seriesId === 'controls') {
-        const raw = params.data?.raw as MapPoint | undefined
-        if (raw?.deviceId) onValve(raw)
-      } else if (params.seriesId === 'nodes') {
-        const raw = params.data?.raw as MonitorNodeLike | undefined
-        if (raw && params.event) {
-          setCard({
-            x: (params.event.offsetX ?? 0) + 12,
-            y: (params.event.offsetY ?? 0) + 12,
-            node: raw,
-          })
-        }
-      }
-    }
-    chart.on('click', onClick)
-    return () => {
-      chart.off('click', onClick)
-    }
-    // zr 空白点击经 on('click') target 判定简化处理
-  }, [chartRef, mapReady, onCamera, onValve])
-
-  const image = cfg.data?.image
-  if (!image && cfg.isSuccess) {
+  if (card && tab && tab !== 'sensor') setCard(null)
+  if (cfg.isError || size.isError) return <Centered>农田地图加载失败，请刷新页面</Centered>
+  if (cfg.isSuccess && (!image || !cfg.data?.bounds))
     return <Centered>该产业暂未配置农田底图(可到 贴图标定 页配置)</Centered>
-  }
+  if (!image || !cfg.data?.bounds || !size.data || settings.isPending)
+    return <Centered>园区底图加载中…</Centered>
+  const bounds = cfg.data.bounds
+  if (bounds[0] >= bounds[2] || bounds[1] >= bounds[3] || bounds[3] >= 90 || bounds[1] <= -90)
+    return <Centered>园区坐标无效，请检查贴图标定</Centered>
   return (
     <>
-      <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
-      {card && <NodeInfoCard card={card} onClose={() => setCard(null)} />}
+      <FarmSurface
+        key={ak && !baiduFailed ? 'baidu' : 'local'}
+        ak={baiduFailed ? null : (ak ?? null)}
+        image={image}
+        bounds={bounds}
+        size={size.data}
+        industry={industry}
+        blocks={blocks.data ?? []}
+        tab={tab}
+        nodes={nodes}
+        points={points}
+        onCamera={onCamera}
+        onValve={onValve}
+        onFailed={setBaiduFailed}
+        onNode={(node, x, y) => setCard({ node, x, y })}
+      />
+      {baiduFailed && (
+        <span
+          role="status"
+          style={{ position: 'absolute', top: 8, left: 10, color: '#ffdf73', fontSize: 12 }}
+        >
+          百度地图加载失败，已切回内置地图
+        </span>
+      )}
+      {blocksUrl && blocks.isError && (
+        <span style={{ position: 'absolute', bottom: 8, left: 8, color: '#ffdf73' }}>
+          田块边界加载失败
+        </span>
+      )}
+      {card && (!tab || tab === 'sensor') && (
+        <NodeInfoCard card={card} onClose={() => setCard(null)} />
+      )}
     </>
   )
 }
@@ -180,8 +124,10 @@ function NodeInfoCard({
     <div
       style={{
         position: 'absolute',
-        left: card.x,
-        top: card.y,
+        left: `clamp(0px, ${card.x}px, max(0px, 100% - 250px))`,
+        top: `clamp(0px, ${card.y}px, max(0px, 100% - 250px))`,
+        maxHeight: 220,
+        overflowY: 'auto',
         width: 230,
         padding: 8,
         zIndex: 10,
@@ -203,8 +149,15 @@ function NodeInfoCard({
         {node.sensors.map((s) => (
           <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between' }}>
             <div style={{ fontSize: 11, color: '#bdeee0' }}>{s.name}</div>
-            <div style={{ fontSize: 11, color: s.online ? '#ffd76e' : '#5d7092' }}>
-              {s.latest ?? '—'} {s.unit ?? ''} {s.online ? '' : '(离线)'}
+            <div
+              style={{
+                fontSize: 11,
+                color:
+                  s.online === 'Offline' ? '#a9bcc8' : s.online === 'Alarm' ? '#ff977e' : '#ffd76e',
+              }}
+            >
+              {s.latest ?? '—'} {s.unit ?? ''}{' '}
+              {s.online === 'Offline' ? '(离线)' : s.online === 'Alarm' ? '(报警)' : ''}
             </div>
           </div>
         ))}

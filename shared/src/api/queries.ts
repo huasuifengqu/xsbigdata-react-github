@@ -92,10 +92,14 @@ export const portalAdminKeys = {
 // ---------------------------------------------------------------------------
 
 export const screenKeys = {
+  localDevice: (part: string, id?: number, period?: string) =>
+    ['screen', 'local-device', part, id, period] as const,
   all: ['screen'] as const,
+  latestYear: () => ['screen', 'latest-year'] as const,
   overview: () => ['screen', 'overview'] as const,
   variety: (industry: string) => ['screen', 'variety', industry] as const,
-  trends: (industry: string) => ['screen', 'trends', industry] as const,
+  forecast: (industry: string) => ['screen', 'yield-forecast', industry] as const,
+  regionAreas: (id?: number) => ['screen', 'industry-areas', id] as const,
   industryYield: (industry: string) => ['screen', 'industry-yield', industry] as const,
   nodes: (industry: string) => ['screen', 'nodes', industry] as const,
   points: (industry: string) => ['screen', 'points', industry] as const,
@@ -112,6 +116,8 @@ export const screenKeys = {
   weather: () => ['screen', 'weather'] as const,
   powerAlarms: () => ['screen', 'power-alarms'] as const,
   machineryViewUrl: () => ['screen', 'machinery-view-url'] as const,
+  farmlandBlocks: (industry: string, url?: string | null) =>
+    ['screen', 'farmland-blocks', industry, url] as const,
   farmlandConfig: (industry: string) => ['screen', 'farmland-config', industry] as const,
   /** 设备信息大屏族(状态/实时/历史/告警按 deviceId 变体,整族失效打 deviceInfo.all)。 */
   deviceInfo: {
@@ -150,6 +156,7 @@ export const censusKeys = {
   geographies: () => ['census', 'geographies'] as const,
   geographyTree: () => ['census', 'geographies', 'tree'] as const,
   plants: () => ['census', 'plants'] as const,
+  categories: () => ['census', 'categories'] as const,
   plantItems: () => ['census', 'plants', 'items'] as const,
   varietySurveys: () => ['census', 'variety-surveys'] as const,
   entities: () => ['census', 'entities'] as const,
@@ -238,6 +245,7 @@ export const dataQualityKeys = {
     ['data-quality', 'detail', metric, String(days)] as const,
 }
 export const settingKeys = {
+  map: () => ['settings', 'map'] as const,
   external: () => ['settings', 'external'] as const,
   machinery: () => ['settings', 'machinery'] as const,
   deviceInfo: () => ['settings', 'device-info'] as const,

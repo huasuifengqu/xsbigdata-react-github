@@ -13,13 +13,14 @@ export function Panel({
   children,
   style,
 }: {
-  title?: string
+  title?: ReactNode
   extra?: ReactNode
   children: ReactNode
   style?: CSSProperties
 }) {
   return (
     <div
+      className="screen-panel"
       style={{
         backgroundColor: 'rgba(8,35,29,0.92)',
         border: '1px solid rgba(44,110,92,0.55)',
@@ -35,6 +36,7 @@ export function Panel({
     >
       {title && (
         <div
+          className="screen-panel-title"
           style={{
             alignSelf: 'center',
             width: '74%',

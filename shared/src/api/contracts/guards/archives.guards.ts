@@ -48,7 +48,8 @@ export function isBaseRow(v: unknown): v is Narrowed<Schemas['BaseRow']> {
     typeof o.sortOrder === 'number' &&
     (o.memo === null || typeof o.memo === 'string') &&
     typeof o.createTime === 'string' &&
-    typeof o.plotCount === 'number'
+    typeof o.plotCount === 'number' &&
+    (o.industry === null || typeof o.industry === 'string')
   )
 }
 

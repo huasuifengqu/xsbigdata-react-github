@@ -39,26 +39,3 @@ export const TEXT_BTN_STYLE: CSSProperties = {
   padding: '4px 8px',
   cursor: 'pointer',
 }
-
-/** 表头单元格内联样式:sticky 置顶白底表头,#e0e0e0 分隔线。 */
-export const TH_STYLE: CSSProperties = {
-  padding: '6px 16px',
-  borderBottom: '1px solid #e0e0e0',
-  fontSize: 11,
-  lineHeight: '24px',
-  fontWeight: 500,
-  textAlign: 'left',
-  color: '#8fd8c6',
-  position: 'sticky',
-  top: 0,
-  zIndex: 2,
-  backgroundColor: '#fff',
-}
-
-export const tdStyle = (color: string): CSSProperties => ({
-  padding: '6px 16px',
-  borderBottom: '1px solid #e0e0e0',
-  fontSize: 11,
-  lineHeight: '20px',
-  color,
-})

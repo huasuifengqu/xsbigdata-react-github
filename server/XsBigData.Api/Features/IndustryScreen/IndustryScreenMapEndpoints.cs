@@ -33,7 +33,7 @@ internal static class IndustryScreenMapEndpoints
         XsBigDataDbContext db, DataScopeContext scopeCtx, ILoggerFactory loggerFactory,
         CancellationToken ct, string? industry = null)
     {
-        // 产业过滤口径(老版各产业页只展示对应基地范围内的设备):传感器/控制器看通讯节点的基地,
+        // 产业筛选时传感器看通信节点，控制器优先取原所属企业，
         // 摄像机看地块的基地;未挂基地的设备在过滤态不显示。Base.Industry 存中文名,直接与参数比对。
         // 数据范围过滤(权威链):传感器/控制器沿通讯节点,摄像机沿录像机(与台账口径一致)。
         var dataScope = await scopeCtx.GetAsync(ct);
@@ -111,8 +111,7 @@ internal static class IndustryScreenMapEndpoints
         // 审查 A-14:同传感器,产业过滤下推
         if (industry is not null)
         {
-            controlSource = controlSource.Where(c => c.CommDevice != null && c.CommDevice.Base != null
-                && c.CommDevice.Base.Industry != null && c.CommDevice.Base.Industry.Contains(industry));
+            controlSource = controlSource.InIndustry(industry);
         }
 
         var controls = await controlSource
@@ -129,7 +128,6 @@ internal static class IndustryScreenMapEndpoints
                 Lat = c.Latitude,
                 PlotLng = c.Plot != null ? c.Plot.CenterLng : null,
                 PlotLat = c.Plot != null ? c.Plot.CenterLat : null,
-                BaseIndustry = c.CommDevice != null && c.CommDevice.Base != null ? c.CommDevice.Base.Industry : null,
             })
             .ToListAsync(ct);
 

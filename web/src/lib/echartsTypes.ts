@@ -16,6 +16,7 @@ export interface EChartsTextStyleLike {
 }
 
 export interface EChartsTooltipLike {
+  renderMode?: 'richText' | 'html'
   trigger?: string
   formatter?: string
   /** 轴类 tooltip 的数值格式化(ECharts 5+ valueFormatter):大数折万/补单位。 */
@@ -64,6 +65,7 @@ export interface EChartsAxisLike {
   name?: string
   data?: unknown[]
   inverse?: boolean
+  splitLine?: { show?: boolean; lineStyle?: { color?: string } }
   scale?: boolean
   axisLabel?: EChartsAxisLabelLike
 }
@@ -82,6 +84,7 @@ export interface EChartsLabelLike {
 
 /** series 元素最小面(bar/line/scatter/pie 已用字段的并集)。 */
 export interface EChartsSeriesLike {
+  showSymbol?: boolean
   id?: string
   name?: string
   /** 'bar' | 'line' | 'scatter' | 'pie' | … */

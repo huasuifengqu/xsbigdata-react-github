@@ -7,59 +7,81 @@ import './AutoScroll.css'
 const FIT_TOLERANCE_PX = 1
 
 /**
- * 无缝向上滚动容器:
- * 内容渲染两份,滚动全程交给 CSS 动画——内容包裹层 translateY(-50%) 无限循环;
- * 动画时长由 ResizeObserver 按单份高度/速度(speed px/s)换算写入 --marquee-duration;
- * hover/键盘焦点即暂停(:hover/:focus-within 暂停动画),系统开启"减少动态效果"时不滚动;
- * 内容不足一屏时不挂动画类(L-p2 语义保留:不空转),内容/视口尺寸变化时重判启停。
+ * 默认只滚动溢出的内容，悬停或聚焦时暂停。
+ * 指定 playback 时由外部播放控件决定状态，按视口补足副本以便大屏连续展示。
  */
 export function AutoScroll({
   children,
   speed = 22,
+  playback,
   style,
 }: {
-  children: ReactNode
+  children: ReactNode | ((copy: boolean) => ReactNode)
   speed?: number
+  playback?: 'running' | 'paused'
   style?: CSSProperties
 }) {
   const viewportRef = useRef<HTMLDivElement | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
+  const cycleHeight = useRef(0)
   const [rolling, setRolling] = useState(false)
+  const [copies, setCopies] = useState(2)
+  const continuous = playback !== undefined
 
   useEffect(() => {
     const vp = viewportRef.current
     const ct = contentRef.current
-    if (!vp || !ct) return
+    const first = ct?.firstElementChild
+    if (!vp || !ct || !first) return
 
-    // 足屏判定:半份内容(即单份拷贝)高过视口才滚动,不足一屏不挂动画;
-    // 足屏时把"单份高度 / 速度"换算成动画时长(滚过一份的秒数)写入 CSS 变量
     const reevaluate = () => {
-      const half = ct.scrollHeight / 2
-      const fits = half > vp.clientHeight + FIT_TOLERANCE_PX && speed > 0
-      if (fits) ct.style.setProperty('--marquee-duration', `${half / speed}s`)
-      setRolling(fits)
+      const height = first.getBoundingClientRect().height
+      cycleHeight.current = Math.round(height)
+      const active =
+        height > 0 && speed > 0 && (continuous || height > vp.clientHeight + FIT_TOLERANCE_PX)
+      if (active && !continuous) {
+        ct.style.setProperty('--marquee-duration', `${height / speed}s`)
+        ct.style.setProperty('--marquee-offset', `${-height}px`)
+      }
+      setCopies(continuous && active ? Math.max(2, Math.ceil(vp.clientHeight / height) + 1) : 2)
+      setRolling(active)
     }
 
     // 内容/视口高度变化即重判:变足屏则挂动画,变不足一屏即摘
     const observer = new ResizeObserver(reevaluate)
-    observer.observe(ct)
+    observer.observe(first)
     observer.observe(vp)
     reevaluate()
 
     return () => observer.disconnect()
-  }, [speed])
+  }, [speed, continuous])
+
+  // 受控的分组列表用真实滚动，让 sticky 标题跟随所属分组，也支持键盘定位。
+  useEffect(() => {
+    const vp = viewportRef.current
+    if (!vp || !rolling || playback !== 'running') return
+    const timer = window.setInterval(() => {
+      if (cycleHeight.current > 0) vp.scrollTop = (vp.scrollTop + 1) % cycleHeight.current
+    }, 1000 / speed)
+    return () => window.clearInterval(timer)
+  }, [rolling, playback, speed])
 
   return (
     <div ref={viewportRef} style={{ overflow: 'hidden', ...style }}>
       <div
         ref={contentRef}
+        data-playback={playback}
         className={
-          rolling ? 'auto-scroll-content auto-scroll-content--rolling' : 'auto-scroll-content'
+          rolling && !continuous
+            ? 'auto-scroll-content auto-scroll-content--rolling'
+            : 'auto-scroll-content'
         }
       >
-        {/* 双份内容各自包一层并给稳定 key:避免 children 内部元素跨两份重复 key/重复 id */}
-        <div key="copy-a">{children}</div>
-        <div key="copy-b">{children}</div>
+        {Array.from({ length: copies }, (_, index) => (
+          <div key={index} aria-hidden={index > 0 || undefined} style={{ display: 'flow-root' }}>
+            {typeof children === 'function' ? children(index > 0) : children}
+          </div>
+        ))}
       </div>
     </div>
   )

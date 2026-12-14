@@ -100,20 +100,17 @@ public static class IndustryScreenEndpoints
         return Results.Ok(ApiResponse<IReadOnlyList<NameValueRow>>.Ok(items));
     }
 
-    /// <summary>
-    /// 设备状态统计(老版双环图口径:传感设备/控制设备的在线数与离线数)。
-    /// 传感器按运行态 OnlineState 计在线;控制器实体无在线态,以启用近似(台账启停即运维可用性)。
-    /// 产业参数按基地归属过滤:传感器/控制器沿其通讯节点的基地(与地图打点口径一致);
-    /// 另按基地数据范围过滤(非全域只见关联集,全域选中基地则收窄)。
-    /// </summary>
     /// <summary>产业归属过滤(一园多产业的基地按包含匹配,如古来承山堂="茶果,中药")。</summary>
     /// <remarks>审查 N-7(2026-09-09):原"产业归属"谓词在本方法内逐字拷贝 4 份,抽扩展方法收敛;
     /// EF 对导航链自动生成 NULL 判定,LIKE 对 NULL 行为天然为假,无需手写三级空判。</remarks>
     private static IQueryable<Sensor> InIndustry(this IQueryable<Sensor> q, string industry) =>
         q.Where(s => s.CommDevice!.Base!.Industry!.Contains(industry));
 
-    private static IQueryable<ControlDevice> InIndustry(this IQueryable<ControlDevice> q, string industry) =>
-        q.Where(c => c.CommDevice!.Base!.Industry!.Contains(industry));
+    // 老数据按控制器所属企业筛选，本地台账沿用节点基地。数据范围仍单独沿通信节点校验。
+    internal static IQueryable<ControlDevice> InIndustry(this IQueryable<ControlDevice> q, string industry) =>
+        q.Where(c => c.SourceBaseId != null
+            ? c.SourceBase!.Industry!.Contains(industry)
+            : c.CommDevice!.Base!.Industry!.Contains(industry));
 
     private static async Task<IResult> DeviceStatusAsync(
         XsBigDataDbContext db, DataScopeContext scopeCtx, CancellationToken ct, string? industry = null)
@@ -123,7 +120,7 @@ public static class IndustryScreenEndpoints
         var controlScope = dataScope.ToPredicate<ControlDevice>(c => (int?)c.CommDevice!.BaseId);
 
         var sensors = db.Sensors.Where(s => s.State);
-        IQueryable<ControlDevice> controls = db.ControlDevices;
+        var controls = db.ControlDevices.Where(c => c.State);
         if (!string.IsNullOrWhiteSpace(industry))
         {
             sensors = sensors.InIndustry(industry);
@@ -140,8 +137,7 @@ public static class IndustryScreenEndpoints
             controls = controls.Where(cs);
         }
 
-        // 审查 N-7:4 次串行 CountAsync 合并为每实体一条条件聚合(GROUP BY 1 + COUNT(CASE)),
-        // 大屏首屏高频路径的数据库往返从 4 次降到 2 次;离线口径不变(传感=启用但非 Online,控制=未启用)
+        // 两类设备均只统计启用记录，按运行态分组。开关位置和台账启用标志都不代表在线。
         var sensorAgg = await sensors
             .GroupBy(_ => 1)
             .Select(g => new
@@ -154,8 +150,8 @@ public static class IndustryScreenEndpoints
             .GroupBy(_ => 1)
             .Select(g => new
             {
-                Online = g.Count(c => c.State),
-                Offline = g.Count(c => !c.State),
+                Online = g.Count(c => c.OnlineState == DeviceOnlineState.Online),
+                Offline = g.Count(c => c.OnlineState != DeviceOnlineState.Online),
             })
             .SingleOrDefaultAsync(ct);
 
@@ -170,7 +166,7 @@ public static class IndustryScreenEndpoints
     /// <summary>报警月统计:近 12 个月逐月告警数(空月补零,老版柱图口径)。</summary>
     /// <summary>
     /// 报警月统计(近 12 个月)。产业参数按基地归属过滤告警目标:
-    /// 传感器类告警沿传感器的通讯节点基地,控制器类告警沿控制器的通讯节点基地;其余目标类不参与过滤。
+    /// 产业筛选与设备状态和控制清单使用同一归属。
     /// </summary>
     private static async Task<IResult> AlarmMonthlyAsync(
         XsBigDataDbContext db, DataScopeContext scopeCtx, CancellationToken ct, string? industry = null)
@@ -186,11 +182,11 @@ public static class IndustryScreenEndpoints
         {
             // 产业过滤:审查 2026-09-08 A-14 用 EXISTS 子查询下推,
             // 不再物化传感器/控制器 id 列表拼巨型 IN(SQL 文本与计划缓存随设备量线性膨胀)
+            var industryControls = db.ControlDevices.InIndustry(industry);
             query = query.Where(e =>
                 (e.TargetType == AlertTargetType.Sensor && db.Sensors.Any(s => s.Id == e.TargetId
                     && s.CommDevice != null && s.CommDevice.Base != null && s.CommDevice.Base.Industry != null && s.CommDevice.Base.Industry.Contains(industry)))
-                || (e.TargetType == AlertTargetType.Controller && db.ControlDevices.Any(c => c.Id == e.TargetId
-                    && c.CommDevice != null && c.CommDevice.Base != null && c.CommDevice.Base.Industry != null && c.CommDevice.Base.Industry.Contains(industry))));
+                || (e.TargetType == AlertTargetType.Controller && industryControls.Any(c => c.Id == e.TargetId)));
         }
 
         var grouped = await query
@@ -383,14 +379,15 @@ public static class IndustryScreenEndpoints
     private sealed record WindowStat(int SensorId, double Max, double Min, double Avg);
 
 
-    /// <summary>设备远程控制清单(按基地产业过滤:控制器沿通讯节点的基地归属,与地图打点口径一致;一园多产业包含匹配)。另按基地数据范围过滤。</summary>
+    /// <summary>控制清单与地图、统计共用产业归属，另按通信节点所属基地校验数据范围。</summary>
     private static async Task<IResult> ControlDevicesAsync(
         XsBigDataDbContext db, DataScopeContext scopeCtx, CancellationToken ct, string? industry = null)
     {
-        IQueryable<ControlDevice> query = db.ControlDevices.AsNoTracking()
-            .Where(c => c.State)
-            .Where(c => industry == null
-                || (c.CommDevice != null && c.CommDevice.Base != null && c.CommDevice.Base.Industry != null && c.CommDevice.Base.Industry.Contains(industry)));
+        var query = db.ControlDevices.AsNoTracking().Where(c => c.State);
+        if (!string.IsNullOrWhiteSpace(industry))
+        {
+            query = query.InIndustry(industry);
+        }
         if (await scopeCtx.GetAsync(ct) is { } dataScope
             && dataScope.ToPredicate<ControlDevice>(c => (int?)c.CommDevice!.BaseId) is { } inScope)
         {
@@ -398,16 +395,27 @@ public static class IndustryScreenEndpoints
         }
 
         // 安全审查 P1(2026-09-12):清单行数硬上限(与地图打点同口径的 runaway 防线)
-        var items = await query
+        var rows = await query
             .OrderBy(c => c.SortOrder).ThenBy(c => c.Id)
             .Take(5_000)
-            .Select(c => new ControlDeviceRow(
-                c.Id,
-                c.Name,
-                c.Model != null ? c.Model.Name : null,
-                c.Plot != null ? c.Plot.Name : null,
-                c.OnOff))
+            .Select(c => new
+            {
+                Row = new ControlDeviceRow(c.Id, c.Name, c.Model != null ? c.Model.Name : null,
+                    c.Plot != null ? c.Plot.Name : null, c.OnOff),
+                c.PortNum,
+                Node = c.CommDevice != null ? c.CommDevice.Name : null,
+            })
             .ToListAsync(ct);
+        // 同一棚内有多个同名控制器。只消歧用户可见的显示名称，指令仍使用原设备 ID。
+        var names = rows.ToLookup(x => x.Row.Name);
+        var ports = rows.ToLookup(x => (x.Row.Name, x.PortNum));
+        var items = rows.Select(x =>
+        {
+            if (names[x.Row.Name].Count() == 1) return x.Row;
+            var suffix = x.PortNum.HasValue && ports[(x.Row.Name, x.PortNum)].Count() == 1
+                ? $"端口{x.PortNum}" : $"{x.Node} #{x.Row.Id}";
+            return x.Row with { Name = $"{x.Row.Name}（{suffix}）" };
+        }).ToList();
         return Results.Ok(ApiResponse<IReadOnlyList<ControlDeviceRow>>.Ok(items));
     }
 

@@ -150,9 +150,19 @@ public static class CensusCatalogEndpoints
             return Results.Ok(ApiResponse<object>.Fail("上级类别不存在"));
         }
 
-        if (req.Id != 0 && req.ParentId == req.Id)
+        if (req.Id != 0 && req.ParentId.HasValue)
         {
-            return Results.Ok(ApiResponse<object>.Fail("上级不能是自身"));
+            var parents = await db.CensusPlantCategories.AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.ParentId, ct);
+            var visited = new HashSet<int> { req.Id };
+            var current = req.ParentId;
+            while (current is int id)
+            {
+                if (!visited.Add(id))
+                {
+                    return Results.Ok(ApiResponse<object>.Fail(req.ParentId == req.Id ? "上级不能是自身" : "上级不能是下级类别"));
+                }
+                current = parents.GetValueOrDefault(id);
+            }
         }
 
         var entity = req.Id == 0
@@ -167,7 +177,7 @@ public static class CensusCatalogEndpoints
         entity.Name = req.Name;
         entity.IsLeaf = req.IsLeaf;
         entity.SortOrder = req.SortOrder;
-        entity.Memo = req.Memo;
+        entity.Memo = req.Memo ?? entity.Memo;
         if (entity.Id == 0)
         {
             db.CensusPlantCategories.Add(entity);
@@ -255,7 +265,7 @@ public static class CensusCatalogEndpoints
         {
             return Results.Forbid();
         }
-        if (req.CategoryId.HasValue && !await db.CensusPlantCategories.AnyAsync(c => c.Id == req.CategoryId.Value, ct))
+        if (req.CategoryId.HasValue && req.CategoryId != 0 && !await db.CensusPlantCategories.AnyAsync(c => c.Id == req.CategoryId.Value, ct))
         {
             return Results.Ok(ApiResponse<object>.Fail("品种类别不存在"));
         }
@@ -269,14 +279,22 @@ public static class CensusCatalogEndpoints
         }
 
         entity!.Name = req.Name;
-        entity.CategoryId = req.CategoryId;
+        // 旧客户端未提交类别、单位和图片。显式传 0 才解除类别关联。
+        if (req.CategoryId.HasValue)
+        {
+            entity.CategoryId = req.CategoryId == 0 ? null : req.CategoryId;
+        }
         entity.Year = req.Year;
         entity.OutputValue = req.OutputValue;
         entity.Yield = req.Yield;
-        entity.UnitValue = req.UnitValue;
-        entity.UnitYield = req.UnitYield;
-        entity.Image = req.Image;
-        entity.SortOrder = req.SortOrder;
+        entity.UnitValue = req.UnitValue ?? entity.UnitValue;
+        entity.UnitYield = req.UnitYield ?? entity.UnitYield;
+        entity.Image = req.Image ?? entity.Image;
+        // 旧版编辑表单固定发送排序 0，且没有任何扩展字段。
+        if (req.Id == 0 || req.SortOrder != 0 || req.CategoryId.HasValue || req.UnitValue is not null || req.UnitYield is not null)
+        {
+            entity.SortOrder = req.SortOrder;
+        }
         entity.Memo = req.Memo;
         if (entity.Id == 0)
         {

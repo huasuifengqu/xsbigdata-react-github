@@ -40,7 +40,7 @@ public static class BaseEndpoints
     public sealed record BaseRow(
         int Id, string Name, string? Address, string? Contact, string? Phone,
         string? BriefIntro, bool State, int SortOrder, string? Memo,
-        DateTime CreateTime, int PlotCount);
+        DateTime CreateTime, int PlotCount, string? Industry);
 
     public sealed record BaseSaveRequest(
         [Required] string Name = null!,
@@ -49,7 +49,15 @@ public static class BaseEndpoints
         string? Phone = null,
         string? BriefIntro = null,
         int SortOrder = 0,
-        string? Memo = null);
+        string? Memo = null,
+        string? Industry = null);
+
+    private static bool TryParseIndustries(string? raw, out string? industry)
+    {
+        var names = (raw ?? "").Split([',', '，', '、'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToArray();
+        industry = names.Length == 0 ? null : string.Join(",", names);
+        return names.All(n => n is "粮油" or "蔬菜" or "茶果" or "花卉" or "水产" or "种业" or "中药");
+    }
 
     public sealed record SetStateRequest(bool State);
 
@@ -82,7 +90,7 @@ public static class BaseEndpoints
             .Skip((page - 1) * pageSize).Take(pageSize)
             .Select(b => new BaseRow(
                 b.Id, b.Name, b.Address, b.Contact, b.Phone, b.BriefIntro,
-                b.State, b.SortOrder, b.Memo, b.CreateTime, b.Plots.Count))
+                b.State, b.SortOrder, b.Memo, b.CreateTime, b.Plots.Count, b.Industry))
             .ToListAsync(ct);
 
         return Results.Ok(ApiResponse<PagedResult<BaseRow>>.Ok(new PagedResult<BaseRow>(items, total)));
@@ -112,6 +120,10 @@ public static class BaseEndpoints
         BaseSaveRequest req, XsBigDataDbContext db, HttpContext http, AuditService audit,
         DataScopeContext scopeCtx, CancellationToken ct)
     {
+        if (!TryParseIndustries(req.Industry, out var industry))
+        {
+            return Results.Ok(ApiResponse<object>.Fail("请选择有效的产业"));
+        }
         if (await db.Bases.AnyAsync(b => b.Name == req.Name, ct))
         {
             return Results.Ok(ApiResponse<object>.Fail("基地名称已存在"));
@@ -130,6 +142,7 @@ public static class BaseEndpoints
             Contact = req.Contact,
             Phone = req.Phone,
             BriefIntro = req.BriefIntro,
+            Industry = industry,
             SortOrder = req.SortOrder,
             Memo = req.Memo,
             CreatorId = http.User.CurrentUserId,
@@ -153,6 +166,10 @@ public static class BaseEndpoints
             return Results.Ok(ApiResult.Fail("基地不存在"));
         }
 
+        if (!TryParseIndustries(req.Industry, out var industry))
+        {
+            return Results.Ok(ApiResponse<object>.Fail("请选择有效的产业"));
+        }
         if (await db.Bases.AnyAsync(b => b.Name == req.Name && b.Id != id, ct))
         {
             return Results.Ok(ApiResult.Fail("基地名称已存在"));
@@ -163,6 +180,10 @@ public static class BaseEndpoints
         entity.Contact = req.Contact;
         entity.Phone = req.Phone;
         entity.BriefIntro = req.BriefIntro;
+        if (req.Industry is not null)
+        {
+            entity.Industry = industry;
+        }
         entity.SortOrder = req.SortOrder;
         entity.Memo = req.Memo;
         audit.Enqueue(http.User.CurrentUserId, http.User.CurrentUserName, "基地档案", $"编辑了基地 {entity.Name}");

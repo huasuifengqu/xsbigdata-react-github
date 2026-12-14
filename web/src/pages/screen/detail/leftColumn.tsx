@@ -14,10 +14,12 @@ export function DetailLeftColumn({
   industry,
   isZy,
   isLiangyou,
+  children,
 }: {
   industry: string
   isZy: boolean
   isLiangyou: boolean
+  children?: React.ReactNode
 }) {
   const variety = useQuery({
     queryKey: screenKeys.variety(industry),
@@ -25,6 +27,7 @@ export function DetailLeftColumn({
   })
   const deviceStatus = useQuery({
     queryKey: screenKeys.deviceStatus(industry),
+    refetchInterval: 60_000,
     queryFn: ({ signal }) => screenApi.industryScreen.deviceStatus(industry, signal),
     enabled: isZy || isLiangyou,
   })
@@ -35,19 +38,11 @@ export function DetailLeftColumn({
   })
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 8,
-        width: '23.5%',
-        flexShrink: 0,
-        minHeight: 0,
-      }}
-    >
+    <div className="industry-side">
       <Panel title={`${industry === '水产' ? '养殖' : '种植'}种类占比`}>
         <VarietyPie data={variety.data ?? []} />
       </Panel>
+      {children}
       {(isZy || isLiangyou) && (
         <Panel title="设备状态统计">
           <DeviceDonuts data={deviceStatus.data} />
@@ -64,6 +59,14 @@ export function DetailLeftColumn({
 
 function VarietyPie({ data }: { data: { name: string; area: number }[] }) {
   const option = useMemo(() => varietyPieOption(data), [data])
+  if (data.length > 0 && data.every((d) => !d.name || d.name === '未分类')) {
+    const total = data.reduce((sum, d) => sum + d.area, 0)
+    return (
+      <div className="variety-empty">
+        <span title={'未分类面积 ' + total + ' 亩'}>暂无种类明细</span>
+      </div>
+    )
+  }
   return <ChartBox option={option} />
 }
 

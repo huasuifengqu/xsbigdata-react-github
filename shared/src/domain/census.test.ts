@@ -69,6 +69,9 @@ describe('toVarietyPlantBody', () => {
       year: null,
       outputValue: null,
       yield: null,
+      categoryId: 0,
+      unitYield: '',
+      unitValue: '',
       sortOrder: 0,
       memo: '',
     })
@@ -77,7 +80,17 @@ describe('toVarietyPlantBody', () => {
   it('编辑(id=行 id)且全字段:逐字段落值', () => {
     expect(
       toVarietyPlantBody(
-        { name: '南粳46', year: 2024, outputValue: 55.5, yield: 600, memo: '主栽品种' },
+        {
+          name: '南粳46',
+          year: 2024,
+          outputValue: 55.5,
+          yield: 600,
+          memo: '主栽品种',
+          categoryId: 12,
+          unitYield: '吨',
+          unitValue: '万元',
+          sortOrder: 8,
+        },
         8,
       ),
     ).toEqual({
@@ -86,7 +99,10 @@ describe('toVarietyPlantBody', () => {
       year: 2024,
       outputValue: 55.5,
       yield: 600,
-      sortOrder: 0,
+      categoryId: 12,
+      unitYield: '吨',
+      unitValue: '万元',
+      sortOrder: 8,
       memo: '主栽品种',
     })
   })

@@ -1,17 +1,25 @@
+import { vrLink } from './vrLink'
+import { ICON_VALVE_ON, ICON_VALVE_OFF } from '@/lib/industryCharts'
 import { PERMS } from '@/api/perms'
-import { screenApi, type ControlDevice, type MonitorNodeLike, type TrendRow } from '@/api/screen'
+import {
+  screenApi,
+  type ControlDevice,
+  type MapPoint,
+  type MonitorNodeLike,
+  type YieldRow,
+} from '@/api/screen'
 import { AutoScroll } from '@/components/AutoScroll'
-import { Can } from '@/components/Can'
+import { useAuthStore } from '@/stores/auth'
+import { useHlsPlayer } from '@/hooks/useHlsPlayer'
 import { yieldBarOption } from '@/lib/industryCharts'
 import { toast } from '@/stores/toast'
 import { apiErrorMessage } from '@shared/api/http'
 import { screenKeys } from '@shared/api/queries'
 import { formatDateTime } from '@shared/utils/format'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { useMemo, useState, useRef, useEffect } from 'react'
 
 import { ChartBox, Centered, Panel } from '../parts'
-import { smallBtnStyle, tdStyle, TH_STYLE } from './styles'
 
 /** 环境统计行(SensorStatRow 的表视角最小形状,@/api/screen 行型结构兼容)。 */
 interface EnvRow {
@@ -41,19 +49,24 @@ export function DetailRightColumn({
   industry,
   isZy,
   isLiangyou,
-  onSelectSensor,
+  children,
+  onCamera,
 }: {
   industry: string
   isZy: boolean
   isLiangyou: boolean
-  onSelectSensor: (s: { id: number; name: string; unit: string | null }) => void
+  children?: React.ReactNode
+  onCamera: (point: MapPoint) => void
 }) {
-  const mapNodes = useQuery({
-    queryKey: screenKeys.nodes(industry),
-    queryFn: ({ signal }) => screenApi.industryScreen.mapNodes({ industry }, signal),
+  const points = useQuery({
+    queryKey: screenKeys.points(industry),
+    queryFn: ({ signal }) => screenApi.industryScreen.mapPoints(industry, signal),
+    enabled: !isZy && !isLiangyou,
   })
+  const cameras = points.data?.filter((p) => p.category === 'camera') ?? []
   const controlDevices = useQuery({
     queryKey: screenKeys.ctrl(industry),
+    refetchInterval: 15000,
     queryFn: ({ signal }) => screenApi.industryScreen.controlDevices(industry, signal),
   })
   const environment = useQuery({
@@ -66,159 +79,308 @@ export function DetailRightColumn({
     queryFn: ({ signal }) => screenApi.industryScreen.soilMonthly(signal),
     enabled: isLiangyou,
   })
-  const trends = useQuery({
-    queryKey: screenKeys.trends(industry),
-    queryFn: ({ signal }) => screenApi.statistics.annualTrends(industry, signal),
+  const forecast = useQuery({
+    queryKey: screenKeys.forecast(industry),
+    queryFn: ({ signal }) => screenApi.statistics.industryYields(industry, signal, true),
     enabled: !isZy && !isLiangyou,
   })
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 8,
-        width: '23.5%',
-        flexShrink: 0,
-        minHeight: 0,
-      }}
-    >
+    <div className="industry-side">
       {isLiangyou ? (
         <>
           <EnvTable
-            title="环境实时数据(近 24h)"
+            title="环境实时数据"
             rows={environment.data ?? []}
             loading={environment.isPending}
           />
           <EnvTable
-            title="水土数据月统计(本月)"
+            title="水土数据月统计"
             rows={soilMonthly.data ?? []}
             loading={soilMonthly.isPending}
           />
-          <ControlDevicesCard devices={controlDevices.data ?? []} threeState={false} />
+          <ControlDevicesCard
+            devices={controlDevices.data ?? []}
+            type="rice"
+            failed={controlDevices.isError}
+            loading={controlDevices.isPending}
+          />
         </>
       ) : (
         <>
-          <ReadingsTable nodes={mapNodes.data ?? []} onSelect={onSelectSensor} />
+          {children}
           {!isZy && (
-            <Panel title="品种产量预测(吨)">
-              <YieldBar data={trends.data ?? []} />
+            <CameraPanel
+              cameras={cameras}
+              failed={points.isError}
+              loading={points.isPending}
+              onCamera={onCamera}
+            />
+          )}
+          {!isZy && (
+            <Panel title="品种产量预测">
+              {forecast.isError ? (
+                <Centered>产量预测加载失败</Centered>
+              ) : forecast.isPending ? (
+                <Centered>加载中…</Centered>
+              ) : (
+                <YieldBar data={forecast.data} />
+              )}
             </Panel>
           )}
-          <ControlDevicesCard devices={controlDevices.data ?? []} threeState={false} />
+          <ControlDevicesCard
+            type={isZy ? 'greenhouse' : 'table'}
+            devices={controlDevices.data ?? []}
+            failed={controlDevices.isError}
+            loading={controlDevices.isPending}
+          />
         </>
       )}
     </div>
   )
 }
 
-function ReadingsTable({
-  nodes,
-  onSelect,
+function CameraPanel({
+  cameras,
+  failed,
+  loading,
+  onCamera,
 }: {
-  nodes: MonitorNodeLike[]
-  onSelect: (s: { id: number; name: string; unit: string | null }) => void
+  cameras: MapPoint[]
+  failed: boolean
+  loading: boolean
+  onCamera: (p: MapPoint) => void
 }) {
-  const rows = nodes.flatMap((n) =>
-    n.sensors.filter((s) => s.latest != null).map((s) => ({ n, s })),
-  )
+  const [chosen, setChosen] = useState<number | null>(null)
+  const playable = (p?: MapPoint) => !!p?.value?.trim().match(/^https?:\/\/[^?#]+\.m3u8(?:[?#]|$)/i)
+  const preferred = playable(cameras[1]) ? 1 : Math.max(0, cameras.findIndex(playable))
+  const index = chosen != null && cameras[chosen] ? chosen : preferred
+  const camera = cameras[index]
   return (
-    <Panel title="环境实时数据">
-      <div style={{ position: 'absolute', inset: 0, overflow: 'auto', padding: 4 }}>
-        {/* 紧凑原生表格:sticky 表头,行点击选择传感器 */}
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead>
-            <tr>
-              <th style={TH_STYLE}>传感器</th>
-              <th style={TH_STYLE}>数值</th>
-              <th style={TH_STYLE}>单位</th>
-              <th style={TH_STYLE}>时间</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ s }) => (
-              <tr
-                key={s.id}
-                style={{ cursor: 'pointer' }}
-                onClick={() => onSelect({ id: s.id, name: s.name, unit: s.unit })}
-              >
-                <td style={tdStyle('#bdeee0')}>{s.name}</td>
-                <td style={tdStyle('#ffd76e')}>
-                  {s.latest != null ? FMT_2DP.format(s.latest) : null}
-                </td>
-                <td style={tdStyle('#bdeee0')}>{s.unit ?? ''}</td>
-                <td style={tdStyle('#8fd8c6')}>{formatDateTime(s.time)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {rows.length === 0 && <Centered>暂无读数</Centered>}
-      </div>
+    <Panel title="区域视频监控">
+      {camera ? (
+        <div className="region-video">
+          <div className="video-chooser">
+            <select
+              aria-label="区域摄像机"
+              value={index}
+              onChange={(e) => setChosen(Number(e.target.value))}
+            >
+              {cameras.map((p, i) => (
+                <option key={i} value={i}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            {vrLink(camera) ? null : (
+              <button type="button" disabled={!camera.value} onClick={() => onCamera(camera)}>
+                放大查看
+              </button>
+            )}
+          </div>
+          <div className="region-view">
+            {vrLink(camera) ? (
+              <Centered>
+                <button type="button" onClick={() => onCamera(camera)}>
+                  查看 VR 全景
+                </button>
+              </Centered>
+            ) : (
+              <LivePreview key={index + String(camera.value)} camera={camera} />
+            )}
+          </div>
+        </div>
+      ) : (
+        <Centered>{failed ? '监控加载失败' : loading ? '加载中…' : '暂无监控点位'}</Centered>
+      )}
     </Panel>
   )
 }
 
+function LivePreview({ camera }: { camera: MapPoint }) {
+  const { videoRef, error, autoplayBlocked, resume } = useHlsPlayer(camera.value)
+  if (error)
+    return (
+      <Centered>
+        <span className="video-error">
+          {error.startsWith('监控流播放失败')
+            ? '暂时无法播放，请检查设备是否在线或切换机位。'
+            : error}
+        </span>
+      </Centered>
+    )
+  return (
+    <>
+      <video ref={videoRef} aria-label={camera.name} controls muted autoPlay playsInline />
+      {autoplayBlocked && (
+        <Centered>
+          <button type="button" onClick={resume}>
+            点击播放
+          </button>
+        </Centered>
+      )}
+    </>
+  )
+}
+
+export function ReadingsTable({
+  nodes,
+  node,
+  activeId,
+  loading,
+  failed,
+  onNode,
+  onSelect,
+}: {
+  nodes: MonitorNodeLike[]
+  node: MonitorNodeLike | undefined
+  activeId: number | undefined
+  loading: boolean
+  failed: boolean
+  onNode: (name: string) => void
+  onSelect: (id: number) => void
+}) {
+  return (
+    <Panel
+      title={
+        <div className="reading-title">
+          <span>环境实时数据</span>
+          {node && (
+            <select
+              aria-label="监测节点"
+              value={node.name}
+              onChange={(event) => onNode(event.target.value)}
+            >
+              {nodes.map((n, i) => (
+                <option key={i} value={n.name}>
+                  {n.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      }
+    >
+      {node?.sensors.length ? (
+        <ReadingRows key={node.name} node={node} activeId={activeId} onSelect={onSelect} />
+      ) : (
+        <Centered>{failed ? '节点加载失败' : loading ? '加载中…' : '暂无读数'}</Centered>
+      )}
+    </Panel>
+  )
+}
+
+/** 表头固定，只有内容超出可视区才滚动，操作时保留当前行。 */
+function ReadingRows({
+  node,
+  activeId,
+  onSelect,
+}: {
+  node: MonitorNodeLike
+  activeId: number | undefined
+  onSelect: (id: number) => void
+}) {
+  const scroll = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = scroll.current
+    if (!el || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    let dwell = 36
+    const timer = window.setInterval(() => {
+      if (el.scrollHeight <= el.clientHeight || el.matches(':hover,:focus-within')) return
+      if (dwell > 0) {
+        dwell--
+        return
+      }
+      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 1) {
+        el.scrollTop = 0
+        dwell = 36
+        return
+      }
+      el.scrollTop++
+      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 1) dwell = 36
+    }, 55)
+    return () => window.clearInterval(timer)
+  }, [])
+  return (
+    <div ref={scroll} className="industry-list">
+      <table className="readings">
+        <thead>
+          <tr>
+            <th>传感器</th>
+            <th>上报数值</th>
+            <th>单位</th>
+            <th>上报时间</th>
+          </tr>
+        </thead>
+        <tbody>
+          {node.sensors.map((s) => {
+            const time = s.time ? formatDateTime(s.time) : null
+            return (
+              <tr
+                key={s.id}
+                className={activeId === s.id ? 'selected' : ''}
+                onClick={() => onSelect(s.id)}
+              >
+                <td>
+                  <button type="button" aria-pressed={activeId === s.id}>
+                    {s.name}
+                  </button>
+                </td>
+                <td>{s.latest == null ? '—' : FMT_2DP.format(s.latest)}</td>
+                <td>{s.unit || '—'}</td>
+                <td title={time ?? '近24小时无上报'}>
+                  {time ? (
+                    <>
+                      {time.slice(0, 10)}
+                      <br />
+                      {s.time?.slice(11, 19) || time.slice(11)}
+                    </>
+                  ) : (
+                    '—'
+                  )}
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 function EnvTable({ title, rows, loading }: { title: string; rows: EnvRow[]; loading: boolean }) {
-  const num = (v: number | null) => (v != null ? FMT_MAX_2DP.format(v) : '-')
+  const num = (v: number | null) => (v == null ? '—' : FMT_MAX_2DP.format(v))
   return (
     <Panel title={title}>
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' }}>
-        <div
-          style={{
-            display: 'flex',
-            paddingLeft: 8,
-            paddingRight: 8,
-            paddingTop: 3.2,
-            paddingBottom: 3.2,
-            flexShrink: 0,
-            color: '#8fd8c6',
-            fontSize: 11,
-            borderBottom: '1px solid #163f35',
-          }}
-        >
-          <div style={{ flexGrow: 1, minWidth: 0 }}>名称</div>
-          <div style={{ width: 52, textAlign: 'right' }}>最大</div>
-          <div style={{ width: 48, textAlign: 'right' }}>最小</div>
-          <div style={{ width: 56, textAlign: 'right' }}>均值</div>
-          <div style={{ width: 48, textAlign: 'right' }}>实时</div>
+      <div
+        style={{
+          position: 'absolute',
+          inset: '3px 6px 6px',
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
+        <div className="stat-row stat-head">
+          <span>名称</span>
+          <span>最大值</span>
+          <span>最小值</span>
+          <span>均值</span>
+          <span>实时值</span>
         </div>
         {loading ? (
           <Centered>加载中…</Centered>
-        ) : rows.length === 0 ? (
+        ) : !rows.length ? (
           <Centered>暂无数据</Centered>
         ) : (
           <AutoScroll style={{ flexGrow: 1, minHeight: 0 }}>
-            {rows.map((r) => (
-              <div
-                key={r.name}
-                style={{
-                  display: 'flex',
-                  paddingLeft: 8,
-                  paddingRight: 8,
-                  paddingTop: 3.2,
-                  paddingBottom: 3.2,
-                  color: '#bdeee0',
-                  fontSize: 11,
-                  borderBottom: '1px solid rgba(22,63,53,0.6)',
-                }}
-              >
-                <div
-                  style={{
-                    flexGrow: 1,
-                    minWidth: 0,
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {r.name}
-                </div>
-                <div style={{ width: 52, textAlign: 'right', color: '#ffd76e' }}>{num(r.max)}</div>
-                <div style={{ width: 48, textAlign: 'right', color: '#ffd76e' }}>{num(r.min)}</div>
-                <div style={{ width: 56, textAlign: 'right' }}>{num(r.avg)}</div>
-                <div style={{ width: 48, textAlign: 'right', color: '#ffd76e' }}>
-                  {num(r.latest)}
-                </div>
+            {rows.map((r, i) => (
+              <div key={r.name + i} className="stat-row" title={r.name + ' ' + (r.unit ?? '')}>
+                <span>{r.name}</span>
+                {[r.max, r.min, r.avg, r.latest].map((v, j) => (
+                  <span key={j} title={num(v) + (r.unit ?? '')}>
+                    {num(v)}
+                  </span>
+                ))}
               </div>
             ))}
           </AutoScroll>
@@ -228,112 +390,138 @@ function EnvTable({ title, rows, loading }: { title: string; rows: EnvRow[]; loa
   )
 }
 
-function YieldBar({ data }: { data: TrendRow[] }) {
+function YieldBar({ data }: { data: YieldRow[] }) {
   const option = useMemo(() => yieldBarOption(data), [data])
   return <ChartBox option={option} />
 }
 
+function controlImage(d: ControlDevice) {
+  const kind = /卷膜|内网|外网|保温|遮阳/.test(d.name)
+    ? 'roller'
+    : /风机|循环/.test(d.name)
+      ? 'fan'
+      : /水墙|湿帘/.test(d.name)
+        ? 'curtain'
+        : null
+  return kind
+    ? '/img/screen/farmland/legacy-' + kind + (d.onOff ? '-on' : '-off') + '.png'
+    : d.onOff
+      ? ICON_VALVE_ON
+      : ICON_VALVE_OFF
+}
 function ControlDevicesCard({
+  type,
   devices,
-  threeState,
+  loading,
+  failed,
 }: {
+  type: 'rice' | 'greenhouse' | 'table'
   devices: ControlDevice[]
-  threeState: boolean
+  loading: boolean
+  failed: boolean
 }) {
+  const canControl = useAuthStore((s) => s.me?.permissions.includes(PERMS.controller.control))
   const cmd = useMutation({
     mutationFn: ({ id, order }: { id: number; order: 'AC-OPEN' | 'AC-CLOSE' | 'AC-STOP' }) =>
       screenApi.industryScreen.valveCommand(id, order),
-    onSuccess: () => {
-      toast.success('控制命令已提交')
-    },
+    onSuccess: () => toast.success('控制命令已提交'),
     onError: (e) => toast.error(apiErrorMessage(e, '下发失败')),
   })
   return (
     <Panel title="设备远程控制">
-      <Can permission={PERMS.controller.control}>
-        {/* 滚动条弱化:细滚动条,半透明青绿滑块 */}
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            overflow: 'auto',
-            padding: 8,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 6,
-            scrollbarWidth: 'thin',
-            scrollbarColor: 'rgba(69,224,176,0.28) transparent',
-          }}
-        >
-          {devices.length === 0 && <Centered>暂无可控设备</Centered>}
-          {devices.map((d) => (
-            <div key={d.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <div style={{ flexGrow: 1, minWidth: 0 }}>
-                <div
-                  style={{
-                    fontSize: 12,
-                    color: '#bdeee0',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {d.name}
+      {devices.length === 0 ? (
+        <Centered>{failed ? '设备加载失败' : loading ? '加载中…' : '暂无可控设备'}</Centered>
+      ) : type !== 'table' ? (
+        <div className="industry-list control-grid">
+          {[...devices]
+            .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+            .map((d) => (
+              <div key={d.id} className="control-tile">
+                <div title={d.name}>
+                  <img width={28} height={28} alt={d.onOff ? '开' : '关'} src={controlImage(d)} />
+                  <span>{d.name}</span>
                 </div>
-                <div
-                  style={{
-                    fontSize: 10,
-                    color: '#8fd8c6',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {d.plotName}
+                <div>
+                  {canControl ? (
+                    <>
+                      <button
+                        type="button"
+                        className={d.onOff ? 'active' : ''}
+                        disabled={cmd.isPending}
+                        onClick={() => cmd.mutate({ id: d.id, order: 'AC-OPEN' })}
+                      >
+                        开
+                      </button>
+                      <button
+                        type="button"
+                        className={!d.onOff ? 'active' : ''}
+                        disabled={cmd.isPending}
+                        onClick={() => cmd.mutate({ id: d.id, order: 'AC-CLOSE' })}
+                      >
+                        关
+                      </button>
+                      {type === 'rice' && (
+                        <button
+                          type="button"
+                          disabled={cmd.isPending}
+                          onClick={() => cmd.mutate({ id: d.id, order: 'AC-STOP' })}
+                        >
+                          停
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <span>{d.onOff ? '开' : '关'}（只读）</span>
+                  )}
                 </div>
               </div>
-              {/* 开/关按钮:当前态实心(绿/橙语义色),另一态描边;禁用降透明度。
-                  大屏保留一键直发是裁定(R6 复审):投屏场景要求操作快,防误触依赖
-                  pending 禁用 + 服务端幂等仲裁 + 5s 轮询回显;二次确认仅监控中心有 */}
-              <button
-                type="button"
-                disabled={cmd.isPending}
-                onClick={() => void cmd.mutateAsync({ id: d.id, order: 'AC-OPEN' })}
-                style={{
-                  ...smallBtnStyle(d.onOff, '#2e7d32'),
-                  ...(cmd.isPending ? { opacity: 0.45, cursor: 'not-allowed' } : {}),
-                }}
-              >
-                开
-              </button>
-              <button
-                type="button"
-                disabled={cmd.isPending}
-                onClick={() => void cmd.mutateAsync({ id: d.id, order: 'AC-CLOSE' })}
-                style={{
-                  ...smallBtnStyle(!d.onOff, '#ed6c02'),
-                  ...(cmd.isPending ? { opacity: 0.45, cursor: 'not-allowed' } : {}),
-                }}
-              >
-                关
-              </button>
-              {threeState && (
-                <button
-                  type="button"
-                  disabled={cmd.isPending}
-                  onClick={() => void cmd.mutateAsync({ id: d.id, order: 'AC-STOP' })}
-                  style={{
-                    ...smallBtnStyle(false, 'rgba(0,0,0,0.87)', 'rgba(0,0,0,0.23)'),
-                    ...(cmd.isPending ? { opacity: 0.45, cursor: 'not-allowed' } : {}),
-                  }}
-                >
-                  停
-                </button>
-              )}
-            </div>
-          ))}
+            ))}
         </div>
-      </Can>
+      ) : (
+        <div className="industry-list">
+          <table className="controls">
+            <thead>
+              <tr>
+                <th>设备名称</th>
+                <th>状态</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[...devices]
+                .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true }))
+                .map((d) => (
+                  <tr key={d.id}>
+                    <td title={d.plotName ?? undefined}>{d.name}</td>
+                    <td className={d.onOff ? 'device-on' : ''}>{d.onOff ? '开' : '关'}</td>
+                    <td>
+                      {canControl ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={cmd.isPending}
+                            onClick={() => cmd.mutate({ id: d.id, order: 'AC-OPEN' })}
+                          >
+                            打开
+                          </button>
+                          <button
+                            type="button"
+                            disabled={cmd.isPending}
+                            onClick={() => cmd.mutate({ id: d.id, order: 'AC-CLOSE' })}
+                          >
+                            关闭
+                          </button>
+                        </>
+                      ) : (
+                        '只读'
+                      )}
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </Panel>
   )
 }
